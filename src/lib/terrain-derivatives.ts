@@ -1,5 +1,5 @@
 import { Coordinates, TerrainDerivatives } from "@/types";
-import { fetchElevation } from "@/lib/usgs";
+import { isLikelyUsCoordinate } from "@/lib/usgs";
 
 /**
  * Compute terrain derivatives (slope, aspect, TRI, relative relief) from a 3x3 DEM grid.
@@ -8,66 +8,115 @@ import { fetchElevation } from "@/lib/usgs";
  * @param coords Center coordinates for the analysis
  * @returns TerrainDerivatives object with computed metrics, or null if insufficient data
  */
-export async function getTerrainDerivatives(coords: Coordinates): Promise<TerrainDerivatives | null> {
-  try {
-    // Fetch 3x3 grid of elevation points (center + 8 neighbors)
-    // SRTM resolution is ~90m, so offset by 1-2 pixels
-    const gridSize = 90; // meters per pixel (approximate for SRTM 3-arc-second)
-    const positions = generateGrid3x3(coords, gridSize);
+const OPENTOPO_URL = "https://api.opentopodata.org/v1";
 
-    // Fetch all 9 elevation points in parallel
-    const promises = positions.map((pos) =>
-      fetchElevation(pos).catch(() => null),
-    );
-    const elevations = await Promise.all(promises);
+type ElevationDataset = {
+  /** OpenTopoData dataset name. */
+  id: "ned10m" | "mapzen";
+  source: NonNullable<TerrainDerivatives["source"]>;
+  resolutionM: number;
+  /** Sample spacing matched to the data, so neighbors are distinct cells. */
+  spacingM: number;
+};
 
-    // Check if we have enough valid elevation data
-    const validElevations = elevations.filter((el): el is number => el !== null);
-    if (validElevations.length < 5) {
-      // Not enough valid points to compute derivatives
-      return null;
-    }
+/** USGS 3DEP 1/3 arc-second (about 10 m) bare-earth, served by OpenTopoData as "ned10m". */
+const NED_10M: ElevationDataset = { id: "ned10m", source: "usgs_3dep_10m", resolutionM: 10, spacingM: 10 };
+/** Global blend (SRTM, ASTER, national DEMs) at about 30 m. */
+const MAPZEN_30M: ElevationDataset = { id: "mapzen", source: "mapzen_30m", resolutionM: 30, spacingM: 30 };
 
-    // Arrange elevations into 3x3 grid
-    // [0][1][2]
-    // [3][4][5]  where [4] is the center
-    // [6][7][8]
-    const dem = elevations as (number | null)[];
-    if (!dem[4]) {
-      // Center point must be valid
-      return null;
-    }
-
-    // Compute slope and aspect using Horn's method
-    const { slopeDegrees, aspectDegrees } = computeSlopeAspect(dem, gridSize);
-    const terrainRuggednessIndex = computeTRI(dem);
-    const relativeReliefM = computeRelativeRelief(dem);
-
-    return {
-      slopeDegrees: slopeDegrees ?? null,
-      aspectDegrees: aspectDegrees ?? null,
-      terrainRuggednessIndex: terrainRuggednessIndex ?? null,
-      relativeReliefM: relativeReliefM ?? null,
-    };
-  } catch {
-    return null;
+/**
+ * Slope, aspect, ruggedness and relief for a spot, from a 3x3 elevation window
+ * read in one request. In the US this uses USGS 3DEP 10 m; elsewhere, or where
+ * 3DEP has no data, a global 30 m model.
+ *
+ * Note: the USGS 3DEP image service itself doesn't answer requests from our
+ * servers, so 1 m LiDAR slope has to come from the browser (terrain worker).
+ */
+export async function getTerrainDerivatives(
+  coords: Coordinates,
+  fetchImpl: typeof fetch = fetch,
+): Promise<TerrainDerivatives | null> {
+  if (isLikelyUsCoordinate(coords)) {
+    const fromNed = await readWindow(coords, NED_10M, fetchImpl);
+    if (fromNed) return fromNed;
+    // OpenTopoData's public API allows about one request per second.
+    await new Promise((resolve) => setTimeout(resolve, 1_100));
   }
+  return readWindow(coords, MAPZEN_30M, fetchImpl);
+}
+
+async function readWindow(
+  coords: Coordinates,
+  dataset: ElevationDataset,
+  fetchImpl: typeof fetch,
+): Promise<TerrainDerivatives | null> {
+  const positions = generateGrid3x3(coords, dataset.spacingM);
+  const locations = positions.map((p) => `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`).join("|");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6_000);
+  try {
+    const response = await fetchImpl(`${OPENTOPO_URL}/${dataset.id}?locations=${locations}`, {
+      signal: controller.signal,
+      next: { revalidate: 60 * 60 * 24 * 7 },
+    } as RequestInit);
+    if (!response.ok) {
+      console.warn(`[terrain] ${dataset.id} window returned ${response.status}`);
+      return null;
+    }
+    const data = (await response.json()) as { results?: Array<{ elevation?: number | null }> };
+    const dem = positions.map((_, i) => {
+      const value = data.results?.[i]?.elevation;
+      return typeof value === "number" && Number.isFinite(value) ? value : null;
+    });
+    return deriveFromWindow(dem, dataset.spacingM, {
+      source: dataset.source,
+      resolutionM: dataset.resolutionM,
+    });
+  } catch (error) {
+    console.warn(`[terrain] ${dataset.id} window failed`, error instanceof Error ? error.message : error);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function deriveFromWindow(
+  dem: (number | null)[],
+  spacingM: number,
+  meta: Pick<TerrainDerivatives, "source" | "resolutionM">,
+): TerrainDerivatives | null {
+  const validCount = dem.filter((el) => el !== null).length;
+  // The center must be valid, and we need most of the neighbors.
+  if (validCount < 5 || dem[4] === null || dem[4] === undefined) return null;
+
+  const { slopeDegrees, aspectDegrees } = computeSlopeAspect(dem, spacingM);
+  return {
+    slopeDegrees: slopeDegrees ?? null,
+    aspectDegrees: aspectDegrees ?? null,
+    terrainRuggednessIndex: computeTRI(dem),
+    relativeReliefM: computeRelativeRelief(dem),
+    sampleSpacingM: spacingM,
+    ...meta,
+  };
 }
 
 /**
  * Generate 3x3 grid of coordinates centered on the input point.
  * Spacing is approximate based on degrees (1 degree ≈ 111 km).
  */
-function generateGrid3x3(center: Coordinates, spacingMeters: number): Coordinates[] {
-  // Convert spacing from meters to degrees (rough: 1 degree ≈ 111,000 meters)
-  const spacingDegrees = spacingMeters / 111_000;
+export function generateGrid3x3(center: Coordinates, spacingMeters: number): Coordinates[] {
+  // 1 degree of latitude is about 111 km; a degree of longitude shrinks with cos(latitude),
+  // so the east-west step is widened to keep the cells square on the ground.
+  const latStep = spacingMeters / 111_000;
+  const lngStep = spacingMeters / (111_000 * Math.max(Math.cos((center.lat * Math.PI) / 180), 0.01));
 
+  // Row 0 is the north row so the layout matches Horn's [0][1][2] / [3][4][5] / [6][7][8].
   const grid: Coordinates[] = [];
-  for (let dy = -1; dy <= 1; dy++) {
+  for (let dy = 1; dy >= -1; dy--) {
     for (let dx = -1; dx <= 1; dx++) {
       grid.push({
-        lat: center.lat + dy * spacingDegrees,
-        lng: center.lng + dx * spacingDegrees,
+        lat: center.lat + dy * latStep,
+        lng: center.lng + dx * lngStep,
       });
     }
   }
@@ -106,8 +155,10 @@ function computeSlopeAspect(
   // Slope in degrees
   const slopeDegrees = Math.atan(Math.sqrt(x * x + y * y)) * (180 / Math.PI);
 
-  // Aspect in degrees from north (0-360), clockwise
-  let aspectDegrees = Math.atan2(x, -y) * (180 / Math.PI);
+  // Aspect: the compass direction the slope faces (downhill), degrees clockwise from north.
+  // Row 0 is north, so x is the rise toward the east and y is the rise toward the south;
+  // downhill points along (-x east, +y north).
+  let aspectDegrees = Math.atan2(-x, y) * (180 / Math.PI);
   if (aspectDegrees < 0) {
     aspectDegrees += 360;
   }

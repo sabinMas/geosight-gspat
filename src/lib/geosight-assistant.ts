@@ -597,6 +597,29 @@ export function describeWeatherAlerts(geodata?: GeodataResult | null) {
   return `ACTIVE WEATHER ALERTS (National Weather Service, direct live) — ${summary.totalAlerts} in effect for this spot: ${listed.join(" | ")}${more}.`;
 }
 
+const COMPASS_POINTS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
+
+function describeSlope(geodata?: GeodataResult | null) {
+  const terrain = geodata?.terrainDerivatives;
+  if (!geodata) return null;
+  if (!terrain || terrain.slopeDegrees === null) return "Slope at this spot is currently unavailable.";
+  const source =
+    terrain.source === "usgs_3dep_10m"
+      ? "USGS 3DEP bare-earth 10 m"
+      : terrain.source === "mapzen_30m"
+        ? "global 30 m elevation model"
+        : "elevation model";
+  const faces =
+    terrain.aspectDegrees !== null && terrain.slopeDegrees >= 2
+      ? `, facing ${COMPASS_POINTS[Math.round(terrain.aspectDegrees / 45) % 8]}`
+      : "";
+  const relief =
+    terrain.relativeReliefM !== null && terrain.sampleSpacingM
+      ? `; ${Math.round(terrain.relativeReliefM)} m of relief across a ${terrain.sampleSpacingM * 2} m window`
+      : "";
+  return `Slope at this spot (${source}, derived live): about ${Math.round(terrain.slopeDegrees)} degrees${faces}${relief}.`;
+}
+
 function buildSupportedFacts(payload: AnalyzeRequestBody) {
   const topLandCover = pickTopLandCover(payload.geodata);
   const nearestGauge = getNearestStreamGauge(payload.geodata);
@@ -606,6 +629,7 @@ function buildSupportedFacts(payload: AnalyzeRequestBody) {
     payload.geodata?.elevationMeters !== null && payload.geodata?.elevationMeters !== undefined
       ? `Elevation is about ${payload.geodata.elevationMeters} m. (Mapbox DEM, direct live)`
       : "Elevation is currently unavailable.",
+    describeSlope(payload.geodata),
     payload.geodata?.climate?.currentTempC !== null &&
     payload.geodata?.climate?.currentTempC !== undefined
       ? `Current weather snapshot (Open-Meteo, direct live): ${payload.geodata.climate.currentTempC.toFixed(1)} C now, wind ${payload.geodata.climate.windSpeedKph ?? "unknown"} km/h, AQI ${payload.geodata.climate.airQualityIndex ?? "unknown"}.`

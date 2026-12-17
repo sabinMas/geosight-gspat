@@ -6,7 +6,7 @@ import {
 import { buildElevationTransect } from "@/lib/geospatial";
 import { EXTERNAL_TIMEOUTS, fetchWithTimeout } from "@/lib/network";
 
-function isLikelyUsCoordinate(coords: Coordinates) {
+export function isLikelyUsCoordinate(coords: Coordinates) {
   return coords.lat >= 18 && coords.lat <= 72 && coords.lng >= -180 && coords.lng <= -64;
 }
 
