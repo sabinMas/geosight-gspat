@@ -105,6 +105,7 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
   const online = useOnlineStatus();
   const lastRequestKeyRef = useRef<string | null>(null);
   const fieldAccessTriedRef = useRef<string | null>(null);
+  const [fieldAccessFailedKey, setFieldAccessFailedKey] = useState<string | null>(null);
 
   useEffect(() => {
     const isDefaultView =
@@ -225,6 +226,7 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
       })
       .catch((err) => {
         console.warn("[field-access] lookup from this device failed:", err);
+        setFieldAccessFailedKey(requestKey);
       });
   }, [geodata, online, savedBriefAt, coords.lat, coords.lng]);
 
@@ -237,5 +239,8 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
     setScore(calculateProfileScore(geodata, profile));
   }, [geodata, profile]);
 
-  return { geodata, score, loading, error, savedBriefAt };
+  const currentKey = `${roundCoordinate(coords.lat)}:${roundCoordinate(coords.lng)}`;
+  const fieldAccessFailed = fieldAccessFailedKey === currentKey;
+
+  return { geodata, score, loading, error, savedBriefAt, fieldAccessFailed };
 }

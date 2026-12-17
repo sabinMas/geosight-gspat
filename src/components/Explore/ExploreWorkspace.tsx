@@ -2685,6 +2685,7 @@ export function ExploreWorkspace() {
         geodata={data.geodata}
         error={data.error}
         savedBriefAt={data.savedBriefAt}
+        fieldAccessFailed={data.fieldAccessFailed}
         mapEngine={state.mapEngine}
         onMapEngineChange={state.setMapEngine}
       />

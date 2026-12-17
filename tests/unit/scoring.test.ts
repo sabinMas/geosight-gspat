@@ -752,6 +752,14 @@ describe("composite scoring", () => {
     expect(score.recommendation).toBe("Excellent");
   });
 
+  test("calculateProfileScore stays within 0 to 100 when weights add up to more than 1", () => {
+    for (const id of ["hiking", "field-research", "emergency-response", "energy-solar"]) {
+      const score = calculateProfileScore(buildGeodata(), getProfileById(id));
+      expect(score.total).toBeGreaterThanOrEqual(0);
+      expect(score.total).toBeLessThanOrEqual(100);
+    }
+  });
+
   test("buildHazardResilienceSummary exposes 7 weighted domains", () => {
     const geodata = buildGeodata({
       floodZone: {

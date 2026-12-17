@@ -10,6 +10,7 @@ interface FieldBriefProps {
   geodata: GeodataResult | null;
   loading: boolean;
   savedBriefAt: number | null;
+  fieldAccessFailed?: boolean;
   lensId?: string | null;
 }
 
@@ -89,12 +90,26 @@ function Stat({ label, value, detail }: { label: string; value: string; detail?:
   );
 }
 
-function AccessBox({ geodata, show }: { geodata: GeodataResult; show: Array<"road" | "trail" | "water" | "trailheads"> }) {
+function AccessBox({
+  geodata,
+  show,
+  failed,
+  saved,
+}: {
+  geodata: GeodataResult;
+  show: Array<"road" | "trail" | "water" | "trailheads">;
+  failed: boolean;
+  saved: boolean;
+}) {
   const access = geodata.fieldAccess;
   if (!access) {
     return (
       <p className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2 text-sm text-[var(--muted-foreground)]">
-        Looking up nearby roads, trails and water…
+        {saved
+          ? "Roads, trails and water weren't saved with this brief."
+          : failed
+            ? "Couldn't reach OpenStreetMap for roads, trails and water just now."
+            : "Looking up nearby roads, trails and water…"}
       </p>
     );
   }
@@ -146,7 +161,13 @@ function Forecast({ geodata }: { geodata: GeodataResult }) {
 }
 
 /** The few facts someone standing at the spot needs, sized for a phone. */
-export function FieldBrief({ geodata, loading, savedBriefAt, lensId = null }: FieldBriefProps) {
+export function FieldBrief({
+  geodata,
+  loading,
+  savedBriefAt,
+  fieldAccessFailed = false,
+  lensId = null,
+}: FieldBriefProps) {
   const [tab, setTab] = useState<BriefTab>(() => defaultBriefTab(lensId));
   useEffect(() => {
     setTab(defaultBriefTab(lensId));
@@ -255,7 +276,7 @@ export function FieldBrief({ geodata, loading, savedBriefAt, lensId = null }: Fi
               {elevationStat}
             </div>
             <Forecast geodata={geodata} />
-            <AccessBox geodata={geodata} show={["trail", "trailheads", "road", "water"]} />
+            <AccessBox geodata={geodata} failed={fieldAccessFailed} saved={savedBriefAt !== null} show={["trail", "trailheads", "road", "water"]} />
             {fires ? firesStat : null}
           </>
         ) : null}
@@ -266,7 +287,7 @@ export function FieldBrief({ geodata, loading, savedBriefAt, lensId = null }: Fi
               {nowStat}
               {slopeStat}
             </div>
-            <AccessBox geodata={geodata} show={["road", "water", "trail"]} />
+            <AccessBox geodata={geodata} failed={fieldAccessFailed} saved={savedBriefAt !== null} show={["road", "water", "trail"]} />
             <Forecast geodata={geodata} />
             <p className="text-sm text-[var(--muted-foreground)]">
               Land status isn&apos;t checked here yet. Confirm the ground is mapped as public (PAD-US) and read the
