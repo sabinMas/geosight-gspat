@@ -25,9 +25,9 @@ const jetBrainsMono = JetBrains_Mono({
 const SITE_URL = "https://geosight-gspat.vercel.app";
 
 export const metadata: Metadata = {
-  title: "GeoSight — Spatial Intelligence Platform",
+  title: "GeoSight — LiDAR field scout",
   description:
-    "Ask questions about any place on Earth with geospatial data, AI reasoning, and interactive 3D map context.",
+    "Scout any spot from home with bare-earth LiDAR terrain, trails, water and live conditions, then take the same brief into the field on your phone.",
   metadataBase: new URL(SITE_URL),
   alternates: {
     canonical: SITE_URL,
@@ -45,16 +45,16 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     url: SITE_URL,
-    title: "GeoSight — Spatial Intelligence Platform",
+    title: "GeoSight — LiDAR field scout",
     description:
-      "Ask questions about any place on Earth with geospatial data, AI reasoning, and interactive 3D map context.",
+      "Scout any spot from home with bare-earth LiDAR terrain, trails, water and live conditions, then take the same brief into the field on your phone.",
     siteName: "GeoSight",
   },
   twitter: {
     card: "summary_large_image",
-    title: "GeoSight — Spatial Intelligence Platform",
+    title: "GeoSight — LiDAR field scout",
     description:
-      "Ask questions about any place on Earth with geospatial data, AI reasoning, and interactive 3D map context.",
+      "Scout any spot from home with bare-earth LiDAR terrain, trails, water and live conditions, then take the same brief into the field on your phone.",
   },
 };
 

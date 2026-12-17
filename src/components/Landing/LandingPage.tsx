@@ -76,7 +76,7 @@ const HOW_IT_WORKS = [
     icon: Layers,
     step: "01",
     title: "Choose a lens",
-    body: "9 mission lenses focus analysis on your decision.",
+    body: "Discover, Trail or Hunt sets what the brief puts first.",
   },
   {
     icon: Navigation,
@@ -87,8 +87,8 @@ const HOW_IT_WORKS = [
   {
     icon: Sparkles,
     step: "03",
-    title: "Get grounded intelligence",
-    body: "40+ live datasets scored and explained.",
+    title: "Read the ground",
+    body: "LiDAR terrain, access and live conditions, each with its source.",
   },
 ] as const;
 
@@ -446,15 +446,15 @@ export function LandingPage() {
           <div className="flex flex-col gap-6">
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center rounded-full border border-[color:var(--accent-strong)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-medium text-[var(--accent-foreground)]">
-                Early Access · New releases weekly
+                Version 2 · LiDAR field scout
               </span>
             </div>
             <h1 className="text-5xl sm:text-6xl font-semibold leading-tight tracking-tight" style={{ color: "var(--foreground)" }}>
-              The new GIS tool for{" "}
-              <span style={{ color: "var(--muted-foreground)" }}>real-world decisions.</span>
+              See the ground{" "}
+              <span style={{ color: "var(--muted-foreground)" }}>under the trees.</span>
             </h1>
             <p className="max-w-xl text-base leading-relaxed" style={{ color: "var(--muted-foreground)" }}>
-              Search any place — get terrain, climate, hazard, and solar intelligence from 40+ live government sources in seconds. Built with OpenAI Codex. Actively developed, with new lenses, cards, and data sources shipping weekly.
+              Scout any spot from home with bare-earth LiDAR hillshade, slope and contours, then pull up the same brief on your phone in the field, with live weather, roads, trails and water when you have service. Built with OpenAI Codex.
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <Button

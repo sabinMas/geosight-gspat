@@ -1,4 +1,5 @@
 import type { LayerState } from "@/components/Globe/DataLayers";
+import { resolveLensId } from "@/lib/explorer-lenses";
 import { getLayerBounds, type ImportedLayer } from "@/lib/file-import";
 import { getProfileById } from "@/lib/profiles";
 import type { WmsLayerDefinition } from "@/lib/wms-layers";
@@ -287,7 +288,7 @@ export function deserializeProject(project: GeoSightProject): DeserializedProjec
     },
     selectedLocationName: project.location.name,
     activeProfileId: project.profile,
-    activeLensId: project.lensId || null,
+    activeLensId: resolveLensId(project.lensId) ?? null,
     appMode: project.appMode,
     drawnShapes: Array.isArray(project.drawnShapes) ? project.drawnShapes : [],
     openCardIds: Array.isArray(project.openCardIds) ? project.openCardIds : [],
