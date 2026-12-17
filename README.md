@@ -95,22 +95,18 @@ This project genuinely wouldn't exist at this scale without Codex. As a student 
 | Nearby Places | OpenStreetMap, Overpass API |
 | Globe & Visualization | Cesium Ion, Cesium World Terrain |
 
-### Regional Data Packs (Phase 3 — 10 Packs, 55-60% Global Population)
+### Coverage
 
-| Region | Status | Key Datasets | Population |
-|--------|--------|--------------|-----------|
-| **Japan** | ✅ Live | GSI tiles, J-SHIS seismic, JMA weather + earthquakes, hazard maps (flood/tsunami/seismic) | 125M |
-| **India** | ✅ Live | Bhuvan (hazards, LULC), IMD weather, India-WRIS hydrology, CPCB air quality | 1.4B |
-| **Canada** | ✅ Live | NRCan hydrology, CWFIS wildfires, ECCC air quality, NRCAN seismic | 40M |
-| **Australia + NZ** | ✅ Live | Geoscience AU hazards + DEM, BoM weather, LINZ topo (NZ), GeoNet seismic (NZ) | 26M |
-| **South America** | ✅ Live | INPE deforestation (PRODES/DETER), MapBiomas LULC, USGS seismic, NOAA weather hazards | 430M |
-| **MENA** | ✅ Live | USGS seismic, dust/AQ monitoring, Nile + regional water resources, regional weather | 400M+ |
-| **China + East Asia** | ✅ Live* | **Taiwan:** data.gov.tw + CWA weather; **Hong Kong:** LandsD + data.gov.hk; **South Korea:** data.go.kr + KMA weather; **Mainland:** global-only baseline (OSM, ERA5, Sentinel-2) | 1.6B |
-| **Europe** | ✅ Live | Copernicus (CDS climate, CEMS flood, CLMS LULC), DWD weather, national services | 450M |
-| **Sub-Saharan Africa** | ✅ Live | NiMet (Nigeria), KMD (Kenya), South Africa seismic, GEM Africa Mosaic | 1.2B+ |
-| **Southeast Asia** | ✅ Live | BMKG (Indonesia seismic + weather), TMD (Thailand), NCHMF (Vietnam), ASMC regional | 650M |
+GeoSight v2 rolls out region by region, and only lists a region once its sources are wired into the app and verified.
 
-**\* East Asia note:** Taiwan, Hong Kong, and South Korea have excellent dedicated government data. Mainland China coverage is limited to global-baseline datasets due to closed data infrastructure — the UI clearly labels this distinction.
+| Region | Status | What works today |
+|--------|--------|------------------|
+| **United States** | Live | USGS elevation, earthquakes, water and groundwater, NOAA NWS alerts, FEMA flood zones, EPA, NRCS soil, NASA FIRMS fires, OpenStreetMap |
+| **Canada, Mexico, Central and South America** | Next | Global baseline today (Open-Meteo weather, USGS earthquakes, NASA FIRMS, OpenStreetMap); national sources being verified |
+| **Europe and Asia** | Later | Global baseline only |
+| **Islands, Australia and New Zealand** | Later | Global baseline only |
+
+The earlier regional packs for Europe, Asia, Africa and Australia were never wired into the app and were removed in v2; they remain in git history.
 
 ### US-First Signals (Gaps Labeled Honestly Outside US)
 - Broadband: FCC Broadband Map (US only; elsewhere global fallback)
