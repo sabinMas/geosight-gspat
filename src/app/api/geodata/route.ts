@@ -3,6 +3,7 @@ import * as Sentry from "@sentry/nextjs";
 import { getGeodataCache, setGeodataCache } from "@/lib/user-storage";
 import { getClimateHistory } from "@/lib/climate-history";
 import { getNearbyGroundwaterWells } from "@/lib/groundwater";
+import { createDeadline } from "@/lib/deadline";
 import { getAirQuality } from "@/lib/air-quality";
 import { fetchCountyDemographics } from "@/lib/census";
 import { getEPAHazards } from "@/lib/epa-envirofacts";
@@ -110,6 +111,11 @@ class DatasetTracker {
   }
 }
 
+// Every upstream source shares one budget per request. The browser gives up on
+// /api/geodata after 18 seconds, so sources that haven't answered by then are
+// dropped and the brief shows what did arrive.
+const GEODATA_BUDGET_MS = 10_000;
+
 const PROVIDER_TIMEOUTS = {
   infrastructure: 20_000,
   fire: 6_500,
@@ -132,23 +138,6 @@ const PROVIDER_TIMEOUTS = {
   droughtIndices: 15_000,
   seismicHazard: 15_000,
 } as const;
-
-function withSoftTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
-  let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
-
-  return Promise.race([
-    promise,
-    new Promise<T>((_, reject) => {
-      timeoutHandle = setTimeout(() => {
-        reject(new Error(`[geodata] ${label} timed out after ${timeoutMs}ms`));
-      }, timeoutMs);
-    }),
-  ]).finally(() => {
-    if (timeoutHandle) {
-      clearTimeout(timeoutHandle);
-    }
-  });
-}
 
 function isLikelyUsCoordinate(lat: number, lng: number) {
   return lat >= 18 && lat <= 72 && lng >= -180 && lng <= -64;
@@ -305,43 +294,45 @@ export async function GET(request: NextRequest) {
   const bbox = toBoundingBox({ lat, lng }, 8);
   const isUsPoint = isLikelyUsCoordinate(lat, lng);
   const fireHazardConfigured = isFireHazardConfigured();
+  const { timed } = createDeadline(GEODATA_BUDGET_MS);
+
   const broadbandPromise = isUsPoint
-    ? withSoftTimeout(
+    ? timed(
         getFCCBroadband(lat, lng),
         PROVIDER_TIMEOUTS.broadband,
         "broadband",
       )
     : Promise.resolve(null);
-  const floodZonePromise = withSoftTimeout(
+  const floodZonePromise = timed(
     getFloodZone(lat, lng),
     PROVIDER_TIMEOUTS.flood,
     "flood zone",
   );
   const waterGaugePromise = isUsPoint
-    ? withSoftTimeout(
+    ? timed(
         getNearbyStreamGauges(lat, lng),
         PROVIDER_TIMEOUTS.water,
         "stream gauges",
       )
     : Promise.resolve([]);
   const groundwaterPromise = isUsPoint
-    ? withSoftTimeout(
+    ? timed(
         getNearbyGroundwaterWells({ lat, lng }),
         PROVIDER_TIMEOUTS.groundwater,
         "groundwater",
       )
     : Promise.resolve({ wells: [], nearestWell: null, wellCount: 0 });
-  const soilProfilePromise = withSoftTimeout(
+  const soilProfilePromise = timed(
     getSoilProfile({ lat, lng }),
     PROVIDER_TIMEOUTS.soil,
     "soil profile",
   );
-  const soilProfileExtendedPromise = withSoftTimeout(
+  const soilProfileExtendedPromise = timed(
     getSoilProfileExtended({ lat, lng }),
     PROVIDER_TIMEOUTS.soil,
     "soil profile extended",
   );
-  const seismicDesignPromise = withSoftTimeout(
+  const seismicDesignPromise = timed(
     isUsPoint
       ? getSeismicDesignParams({ lat, lng })
       : getGlobalSeismicHazard({ lat, lng }),
@@ -349,51 +340,51 @@ export async function GET(request: NextRequest) {
     "seismic design",
   );
   const seismicCurvesPromise = isUsPoint
-    ? withSoftTimeout(getSeismicHazardCurves(lat, lng), 8_000, "seismic curves")
+    ? timed(getSeismicHazardCurves(lat, lng), 8_000, "seismic curves")
     : Promise.resolve(null);
   const isEuropeanPoint = !isUsPoint && isLikelyEuropeanCoordinate(lat, lng);
   const epaHazardPromise = isUsPoint
-    ? withSoftTimeout(
+    ? timed(
         getEPAHazards(lat, lng),
         PROVIDER_TIMEOUTS.epaHazards,
         "epa hazards",
       )
     : isEuropeanPoint
-      ? withSoftTimeout(
+      ? timed(
           getEEAIndustrialFacilities(lat, lng),
           PROVIDER_TIMEOUTS.epaHazards,
           "eea industrial facilities",
         )
       : Promise.resolve(null);
-  const gdacsAlertPromise = withSoftTimeout(
+  const gdacsAlertPromise = timed(
     fetchGdacsAlertSummary({ lat, lng }),
     PROVIDER_TIMEOUTS.gdacsAlerts,
     "gdacs alerts",
   );
   const nwsAlertPromise = isUsPoint
-    ? withSoftTimeout(fetchNwsAlerts(lat, lng), 6_000, "nws alerts")
+    ? timed(fetchNwsAlerts(lat, lng), 6_000, "nws alerts")
     : Promise.resolve(null);
-  const populationDensityPromise = withSoftTimeout(
+  const populationDensityPromise = timed(
     getPopulationDensity(lat, lng),
     PROVIDER_TIMEOUTS.populationDensity,
     "population density",
   );
-  const landCoverGlobalPromise = withSoftTimeout(
+  const landCoverGlobalPromise = timed(
     getGlobalLandCover(lat, lng),
     PROVIDER_TIMEOUTS.landCoverGlobal,
     "land cover",
   );
-  const floodHazardPromise = withSoftTimeout(
+  const floodHazardPromise = timed(
     getFloodHazard(lat, lng),
     PROVIDER_TIMEOUTS.floodHazard,
     "flood hazard",
   );
-  const droughtIndicesPromise = withSoftTimeout(
+  const droughtIndicesPromise = timed(
     getDroughtIndices(lat, lng),
     PROVIDER_TIMEOUTS.droughtIndices,
     "drought indices",
   );
-  const seismicHazardPromise = withSoftTimeout(
+  const seismicHazardPromise = timed(
     getSeismicHazard(lat, lng),
     PROVIDER_TIMEOUTS.seismicHazard,
     "seismic hazard",
@@ -429,21 +420,21 @@ export async function GET(request: NextRequest) {
     seismicHazardResult,
   ] =
     await Promise.allSettled([
-      fetchElevation({ lat, lng }),
-      withSoftTimeout(
+      timed(fetchElevation({ lat, lng }), GEODATA_BUDGET_MS, "elevation"),
+      timed(
         fetchNearbyInfrastructure(bbox),
         PROVIDER_TIMEOUTS.infrastructure,
         "infrastructure",
       ),
-      fetchClimateSnapshot({ lat, lng }),
-      fetchCountyDemographics({ lat, lng }),
-      fetchEarthquakeSummary({ lat, lng }),
-      withSoftTimeout(
+      timed(fetchClimateSnapshot({ lat, lng }), GEODATA_BUDGET_MS, "climate"),
+      timed(fetchCountyDemographics({ lat, lng }), GEODATA_BUDGET_MS, "demographics"),
+      timed(fetchEarthquakeSummary({ lat, lng }), GEODATA_BUDGET_MS, "earthquakes"),
+      timed(
         fetchFireHazardSummary({ lat, lng }),
         PROVIDER_TIMEOUTS.fire,
         "fire hazard",
       ),
-      withSoftTimeout(fetchSchoolContext({ lat, lng }), PROVIDER_TIMEOUTS.schools, "schools"),
+      timed(fetchSchoolContext({ lat, lng }), PROVIDER_TIMEOUTS.schools, "schools"),
       broadbandPromise,
       floodZonePromise,
       waterGaugePromise,
@@ -452,17 +443,17 @@ export async function GET(request: NextRequest) {
       soilProfileExtendedPromise,
       seismicDesignPromise,
       seismicCurvesPromise,
-      withSoftTimeout(
+      timed(
         getClimateHistory({ lat, lng }),
         PROVIDER_TIMEOUTS.climateHistory,
         "climate history",
       ),
-      withSoftTimeout(getAirQuality(lat, lng), PROVIDER_TIMEOUTS.airQuality, "air quality"),
+      timed(getAirQuality(lat, lng), PROVIDER_TIMEOUTS.airQuality, "air quality"),
       epaHazardPromise,
       gdacsAlertPromise,
-      withSoftTimeout(getSolarResource({ lat, lng }), PROVIDER_TIMEOUTS.solar, "solar resource"),
+      timed(getSolarResource({ lat, lng }), PROVIDER_TIMEOUTS.solar, "solar resource"),
       nwsAlertPromise,
-      withSoftTimeout(
+      timed(
         getTerrainDerivatives({ lat, lng }),
         PROVIDER_TIMEOUTS.terrainDerivatives,
         "terrain derivatives",
@@ -540,7 +531,7 @@ export async function GET(request: NextRequest) {
       !isUsPoint &&
       registryContext.countryCode &&
       registryContext.scopes.includes("europe")
-        ? await withSoftTimeout(
+        ? await timed(
             fetchEurostatBroadbandBaseline(
               registryContext.countryCode,
               effectiveDemographics.countyName ?? registryContext.countryCode,
