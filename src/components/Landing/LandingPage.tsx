@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ComponentType, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -68,7 +69,7 @@ const LENS_COLORS: Record<string, string> = {
   "field-research": "#8b5cf6",
 };
 
-const TRUST_SOURCES = ["OpenAI Codex", "NASA POWER", "USGS", "NOAA", "NASA FIRMS", "FEMA", "Sentinel-2", "OpenStreetMap"];
+const TRUST_SOURCES = ["USGS 3DEP LiDAR", "NOAA", "Open-Meteo", "NASA FIRMS", "FEMA", "OpenStreetMap"];
 
 
 const HOW_IT_WORKS = [
@@ -239,7 +240,7 @@ function TrustStrip() {
       className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-4"
       style={{ borderColor: "var(--border-soft)" }}
     >
-      <span className="eyebrow">Data provenance</span>
+      <span className="eyebrow">Data from</span>
       {TRUST_SOURCES.map((src) => (
         <span
           key={src}
@@ -250,9 +251,9 @@ function TrustStrip() {
           {src}
         </span>
       ))}
-      <span className="text-xs" style={{ color: "var(--muted-foreground)" }}>
-        +34 sources
-      </span>
+      <Link href="/sources" className="text-xs underline-offset-2 hover:underline" style={{ color: "var(--muted-foreground)" }}>
+        All sources
+      </Link>
     </div>
   );
 }
@@ -912,7 +913,7 @@ export function LandingPage() {
               color: "var(--muted-foreground)",
             }}
           >
-            Open Pro workspace <ArrowRight className="h-3.5 w-3.5" />
+            Open the full workspace <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
 

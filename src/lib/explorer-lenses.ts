@@ -34,7 +34,7 @@ const ALL_EXPLORER_LENSES: ExplorerLens[] = [
       "Is this area good for hunting? Summarize terrain, access, water proximity, and hazards in plain English.",
     whyItMatters:
       "Reviews terrain ruggedness, trail and road access, water feature proximity, wildfire risk, and seasonal weather patterns.",
-    factors: ["Terrain", "Wildlife", "Access", "Season", "Regulations"],
+    factors: ["Terrain", "Wildlife", "Access", "Water", "Season"],
   },
   {
     id: "trail-scout",
@@ -127,7 +127,7 @@ const ALL_EXPLORER_LENSES: ExplorerLens[] = [
       "What's interesting or notable about this place? Give me a plain-English overview.",
     whyItMatters:
       "Checks terrain character, hazard context, flood risk, air quality, and elevation to surface what stands out.",
-    factors: ["Terrain", "Hazards", "Climate", "Infrastructure", "Culture"],
+    factors: ["LiDAR terrain", "Slope", "Hazards", "Weather", "Fires"],
   },
   {
     id: "energy-solar",
