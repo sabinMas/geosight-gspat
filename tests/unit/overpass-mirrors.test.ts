@@ -57,7 +57,7 @@ describe("fetchOverpass", () => {
   it("names every mirror's failure when all fail", async () => {
     const fetchImpl = jest.fn(async () => new Response("busy", { status: 429 }));
     await expect(fetchOverpass("q", 60, fetchImpl as typeof fetch, 1)).rejects.toThrow(
-      /overpass-api\.de: HTTP 429.*kumi/,
+      /overpass-api\.de: HTTP 429.*private\.coffee/,
     );
     expect(console.warn).toHaveBeenCalled();
   });

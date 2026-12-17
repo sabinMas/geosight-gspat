@@ -10,8 +10,8 @@ import {
 // that. Whichever answers first wins and the others are cancelled.
 export const OVERPASS_ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
   "https://overpass.private.coffee/api/interpreter",
-  "https://overpass.kumi.systems/api/interpreter",
 ];
 const OVERPASS_PER_MIRROR_TIMEOUT_MS = 12_000;
 const OVERPASS_HEDGE_MS = 3_000;
@@ -19,7 +19,6 @@ const OVERPASS_HEADERS = {
   // overpass-api.de turns away requests without an identifying User-Agent.
   "User-Agent": "GeoSight/2.0 (+https://geosight-gspat.vercel.app)",
   "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-  Accept: "application/json",
 };
 
 type FetchLike = typeof fetch;
