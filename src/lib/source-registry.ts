@@ -1448,17 +1448,41 @@ export function resolveSourceRegistryContext(input: {
   };
 }
 
+/**
+ * demographics.stateCode holds a US state code for US county lookups, a NUTS 2
+ * code for Eurostat regions, and an ISO country code elsewhere. Always read it
+ * together with geographicGranularity so "CA" (California) is never taken for
+ * Canada and "CA" (Canada) is never taken for California.
+ */
+export function resolveRegistryContextFromDemographics(
+  demographics: Pick<GeodataResult["demographics"], "stateCode" | "geographicGranularity"> | null | undefined,
+): SourceRegistryContext {
+  const code = normalizeCountryCode(demographics?.stateCode ?? null);
+  if (!demographics || !code) {
+    return resolveSourceRegistryContext({ countryCode: null, stateCode: null });
+  }
+
+  if (demographics.geographicGranularity === "county") {
+    return resolveSourceRegistryContext({
+      countryCode: "US",
+      stateCode: US_STATE_CODES.has(code) ? code : null,
+    });
+  }
+
+  if (demographics.geographicGranularity === "nuts2_region") {
+    const nutsCountry = code.slice(0, 2);
+    // Eurostat uses EL for Greece and UK for the United Kingdom.
+    const countryCode = nutsCountry === "EL" ? "GR" : nutsCountry;
+    return resolveSourceRegistryContext({ countryCode, stateCode: null });
+  }
+
+  return resolveSourceRegistryContext({ countryCode: code, stateCode: null });
+}
+
 export function inferSourceRegistryContextFromGeodata(
   geodata: GeodataResult | null,
 ): SourceRegistryContext {
-  const locationCode = geodata?.demographics.stateCode ?? null;
-  const normalizedCode = normalizeCountryCode(locationCode);
-
-  if (normalizedCode && US_STATE_CODES.has(normalizedCode)) {
-    return resolveSourceRegistryContext({ stateCode: normalizedCode, countryCode: "US" });
-  }
-
-  return resolveSourceRegistryContext({ countryCode: normalizedCode, stateCode: null });
+  return resolveRegistryContextFromDemographics(geodata?.demographics);
 }
 
 export function summarizeRegistryContext(context: SourceRegistryContext) {

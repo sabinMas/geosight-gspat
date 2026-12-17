@@ -32,8 +32,11 @@ import { fetchSchoolContext, summarizeSchoolContext } from "@/lib/schools";
 import { getGlobalSeismicHazard, getSeismicDesignParams } from "@/lib/seismic-design";
 import { getSeismicHazardCurves } from "@/lib/seismic-hazard-curves";
 import { getSoilProfile, getSoilProfileExtended } from "@/lib/soil-profile";
-import { resolveSourceRegistryContext } from "@/lib/source-registry";
-import { buildRegistryAwareSourceMeta } from "@/lib/source-metadata";
+import {
+  resolveRegistryContextFromDemographics,
+  resolveSourceRegistryContext,
+} from "@/lib/source-registry";
+import { buildRegistryAwareSourceMeta, downgradeEmptyLiveSources } from "@/lib/source-metadata";
 import { sanitizeStreamGauges } from "@/lib/stream-gauges";
 import { fetchEarthquakeSummary } from "@/lib/usgs-earthquakes";
 import { fetchElevation } from "@/lib/usgs";
@@ -145,10 +148,6 @@ function withSoftTimeout<T>(promise: Promise<T>, timeoutMs: number, label: strin
       clearTimeout(timeoutHandle);
     }
   });
-}
-
-function isLikelyCountryCode(value: string | null) {
-  return typeof value === "string" && /^[A-Z]{2}$/.test(value) && value !== "WA";
 }
 
 function isLikelyUsCoordinate(lat: number, lng: number) {
@@ -491,16 +490,18 @@ export async function GET(request: NextRequest) {
     );
     const amenitySignals = buildAmenitySignals(infrastructure);
     const now = new Date().toISOString();
-    const derivedLocationCode =
-      (demographicsResult.status === "fulfilled" ? demographicsResult.value.stateCode : null) ??
-      (schoolResult.status === "fulfilled" &&
-      schoolResult.value.coverageStatus === "state_accountability_supported"
-        ? "WA"
-        : null);
-    const registryContext = resolveSourceRegistryContext({
-      countryCode: isLikelyCountryCode(derivedLocationCode) ? derivedLocationCode : null,
-      stateCode: derivedLocationCode === "WA" ? derivedLocationCode : null,
-    });
+    const demographicsForContext =
+      demographicsResult.status === "fulfilled" && demographicsResult.value.stateCode
+        ? demographicsResult.value
+        : null;
+    const washingtonSchoolsMatched =
+      schoolResult.status === "fulfilled" &&
+      schoolResult.value.coverageStatus === "state_accountability_supported";
+    const registryContext = demographicsForContext
+      ? resolveRegistryContextFromDemographics(demographicsForContext)
+      : washingtonSchoolsMatched
+        ? resolveSourceRegistryContext({ countryCode: "US", stateCode: "WA" })
+        : resolveSourceRegistryContext({ countryCode: null, stateCode: null });
     const soilProfile =
       soilProfileResult.status === "fulfilled" ? soilProfileResult.value : null;
     const seismicDesign =
@@ -702,10 +703,12 @@ export async function GET(request: NextRequest) {
         provider: "Open-Meteo",
         domain: "weather",
         context: registryContext,
+        // Live only when both the weather reading and AQI came back.
         status:
           climateResult.status === "fulfilled" &&
           (climateResult.value.climate.currentTempC !== null || climateResult.value.climate.airQualityIndex !== null)
-            ? climateResult.value.climate.airQualityIndex === null
+            ? climateResult.value.climate.airQualityIndex === null ||
+              climateResult.value.climate.currentTempC === null
               ? "limited"
               : "live"
             : "unavailable",
@@ -919,14 +922,30 @@ export async function GET(request: NextRequest) {
       }),
       floodZone: buildRegistryAwareSourceMeta({
         id: "flood-zone",
-        label: "Flood zone",
+        label:
+          floodZoneResult.status === "fulfilled" && floodZoneResult.value?.source === "glofas"
+            ? "River discharge forecast"
+            : "Flood zone",
         provider:
           floodZoneResult.status === "fulfilled" && floodZoneResult.value?.source === "glofas"
             ? "GloFAS via Open-Meteo"
             : "FEMA NFHL",
         domain: "hazards",
         context: registryContext,
-        status: floodZoneResult.status === "fulfilled" && floodZoneResult.value ? "live" : "limited",
+        // In the US a GloFAS fallback means FEMA returned nothing, so the
+        // flood-zone row itself is limited even though the forecast is live.
+        status:
+          floodZoneResult.status === "fulfilled" && floodZoneResult.value
+            ? floodZoneResult.value.source === "glofas" && registryContext.countryCode === "US"
+              ? "limited"
+              : "live"
+            : "limited",
+        note:
+          floodZoneResult.status === "fulfilled" &&
+          floodZoneResult.value?.source === "glofas" &&
+          registryContext.countryCode === "US"
+            ? "FEMA did not return a flood-zone designation here. The river discharge forecast below is not a flood zone."
+            : undefined,
         lastUpdated: now,
         freshness:
           floodZoneResult.status === "fulfilled" && floodZoneResult.value?.source === "glofas"
@@ -1319,6 +1338,26 @@ export async function GET(request: NextRequest) {
         : null,
       ].filter((note): note is string => typeof note === "string" && note.trim().length > 0),
     };
+
+    downgradeEmptyLiveSources(geodata, {
+      elevation: geodata.elevationMeters,
+      floodZone: geodata.floodZone,
+      water: geodata.streamGauges,
+      groundwater: geodata.groundwater?.wells,
+      soilProfile: geodata.soilProfile,
+      soilProfileExtended: geodata.soilProfileExtended,
+      seismicDesign: geodata.seismicDesign,
+      climateHistory: geodata.climateHistory?.summaries,
+      solarResource: geodata.solarResource?.annualGhiKwhM2Day,
+      airQuality: geodata.airQuality,
+      epaHazards: geodata.epaHazards,
+      populationDensity: geodata.populationDensity,
+      landCoverGlobal: geodata.landCoverGlobal,
+      floodHazard: geodata.floodHazard,
+      droughtIndices: geodata.droughtIndices,
+      seismicHazard: geodata.seismicHazard,
+      terrainDerivatives: geodata.terrainDerivatives,
+    });
 
     // Cache the assembled result (fire-and-forget)
     setGeodataCache(lat, lng, geodata);

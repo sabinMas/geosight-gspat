@@ -136,6 +136,9 @@ async function getFemaFloodZone(lat: number, lng: number): Promise<FloodZoneResu
       const url = new URL(endpoint);
       url.searchParams.set("geometry", `${lng},${lat}`);
       url.searchParams.set("geometryType", "esriGeometryPoint");
+      // Without inSR the service reads lng/lat in the layer's own projection
+      // and the point lands nowhere, so FEMA silently returns no zone.
+      url.searchParams.set("inSR", "4326");
       url.searchParams.set("spatialRel", "esriSpatialRelIntersects");
       url.searchParams.set("outFields", "FLD_ZONE,FLD_ZONE_SUBTY,ZONE_SUBTY,SFHA_TF");
       url.searchParams.set("returnGeometry", "false");

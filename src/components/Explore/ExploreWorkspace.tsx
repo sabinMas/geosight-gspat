@@ -325,21 +325,8 @@ export function ExploreWorkspace() {
     }
   }, []);
 
-  useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
-
-    if (window.localStorage.getItem(WALKTHROUGH_STORAGE_KEY) === "true") {
-      return;
-    }
-
-    const timeout = window.setTimeout(() => {
-      setWalkthroughOpen(true);
-    }, 900);
-
-    return () => window.clearTimeout(timeout);
-  }, []);
+  // The walkthrough no longer opens by itself on first load; it covered the
+  // globe before people could use it. It stays in the command palette.
 
   const handleSaveCurrentSite = useCallback(() => {
     if (!geodata || !siteScore) {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AGENT_CONFIGS } from "@/lib/agents/agent-config";
 import { getAvailableCerebrasKeys } from "@/lib/groq";
+import { CEREBRAS_MODEL, cerebrasExtraParams } from "@/lib/ai-models";
 import {
   applyRateLimit,
   createRateLimitResponse,
@@ -31,8 +32,9 @@ async function probeCerebrasConnectivity(): Promise<{
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${keys[0]}` },
       body: JSON.stringify({
-        model: "llama3.1-8b",
-        max_tokens: 16,
+        model: CEREBRAS_MODEL,
+        max_tokens: 64,
+        ...cerebrasExtraParams(CEREBRAS_MODEL),
         messages: [{ role: "user", content: "Reply with one word: ready" }],
       }),
       signal: AbortSignal.timeout(8_000),

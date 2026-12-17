@@ -4,8 +4,8 @@
 import { retrieve } from "./retrieve";
 import { CoreMessage } from "./types";
 
-// Hard cap on assembled RAG context. Cerebras llama3.1-8b has 8K-token
-// context, so we keep RAG to ~750 tokens (~3000 chars). Each chunk capped
+// Hard cap on assembled RAG context. We keep RAG to ~750 tokens (~3000
+// chars) so the location data stays the main input. Each chunk capped
 // at 800 chars; we fit as many as possible under the total budget.
 const RAG_TOTAL_CHAR_BUDGET = 3000;
 const RAG_CHUNK_CHAR_LIMIT = 800;

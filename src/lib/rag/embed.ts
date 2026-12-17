@@ -7,7 +7,9 @@ import {
 } from "@google/generative-ai";
 import { EmbeddedChunk, RagChunk } from "./types";
 
-const EMBEDDING_MODELS = ["text-embedding-004", "gemini-embedding-001"] as const;
+import { GEMINI_EMBEDDING_MODELS } from "@/lib/ai-models";
+
+const EMBEDDING_MODELS = GEMINI_EMBEDDING_MODELS;
 const EMBEDDING_BATCH_SIZE = 10;
 const EMBEDDING_BATCH_DELAY_MS = 200;
 const EMBEDDING_COOLDOWN_MS = 15 * 60 * 1000;

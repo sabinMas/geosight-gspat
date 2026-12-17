@@ -8,8 +8,7 @@ import { EXTERNAL_TIMEOUTS, fetchWithTimeout } from "@/lib/network";
 import { DEFAULT_PROFILE } from "@/lib/profiles";
 import { CoreMessage } from "@/lib/rag/types";
 import { AnalyzeRequestBody, MissionProfile } from "@/types";
-
-const GEMINI_MODEL = "gemini-2.0-flash";
+import { GEMINI_MODEL } from "@/lib/ai-models";
 
 type GeminiGenerateContentResponse = {
   candidates?: Array<{

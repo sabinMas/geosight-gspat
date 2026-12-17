@@ -119,3 +119,41 @@ export function getSourceStatusTone(status: DataSourceStatus) {
       return "border-[color:var(--border-soft)] bg-[var(--surface-soft)] text-[var(--muted-foreground)]";
   }
 }
+
+/** True when a value holds at least one real reading (a finite number, text, or true). */
+export function hasMeaningfulValue(value: unknown, depth = 0): boolean {
+  if (value === null || value === undefined || depth > 4) return false;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (typeof value === "string") return value.trim().length > 0;
+  if (typeof value === "boolean") return value;
+  if (Array.isArray(value)) return value.some((item) => hasMeaningfulValue(item, depth + 1));
+  if (typeof value === "object") {
+    return Object.values(value as Record<string, unknown>).some((item) =>
+      hasMeaningfulValue(item, depth + 1),
+    );
+  }
+  return false;
+}
+
+/**
+ * A provider can answer 200 with every field empty. Never show such a row as
+ * live: downgrade it to limited and say why. Keys are GeodataResult.sources
+ * keys; values pick the data that row stands for.
+ */
+export function downgradeEmptyLiveSources<T extends { sources: Record<string, DataSourceMeta> }>(
+  geodata: T,
+  dataBySource: Partial<Record<keyof T["sources"] & string, unknown>>,
+): T {
+  for (const [key, data] of Object.entries(dataBySource)) {
+    const meta = geodata.sources[key];
+    if (!meta) continue;
+    if ((meta.status === "live" || meta.status === "derived") && !hasMeaningfulValue(data)) {
+      geodata.sources[key] = {
+        ...meta,
+        status: "limited",
+        confidence: "The provider answered but returned no values for this point.",
+      };
+    }
+  }
+  return geodata;
+}

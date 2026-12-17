@@ -8,19 +8,20 @@ import { buildGroqAnalysisMessages } from "@/lib/geosight-assistant";
 import { DEFAULT_PROFILE } from "@/lib/profiles";
 import { CoreMessage } from "@/lib/rag/types";
 import { AnalyzeRequestBody, MissionProfile } from "@/types";
+import { CEREBRAS_MODEL, cerebrasExtraParams } from "@/lib/ai-models";
 
 const CEREBRAS_BASE_URL = "https://api.cerebras.ai/v1/chat/completions";
 
-// llama3.1-8b is a confirmed production model on Cerebras free tier.
-// Override with CEREBRAS_MODEL env var (e.g. gpt-oss-120b) for higher quality.
-const DEFAULT_MODEL = process.env.CEREBRAS_MODEL?.trim() || "llama3.1-8b";
+// gpt-oss-120b is Cerebras' production model (free tier: 65K context).
+// Override with the CEREBRAS_MODEL env var.
+const DEFAULT_MODEL = CEREBRAS_MODEL;
 
-// 8K-token context window = ~32K chars total. We target ~22K chars for
-// input messages, leaving ~2.5K tokens headroom for the response.
-const MAX_INPUT_CHARS = 22_000;
-// Cap response length. 600 tokens ≈ 4-5 short paragraphs — plenty for a
-// chat reply, and keeps output costs predictable. Override via env.
-const MAX_RESPONSE_TOKENS = Number(process.env.CEREBRAS_MAX_TOKENS) || 600;
+// We stay well under the free-tier window so a request never hits the limit,
+// and leave room for the response plus the model's short reasoning pass.
+const MAX_INPUT_CHARS = 48_000;
+// Response cap includes reasoning tokens on gpt-oss. ~1200 leaves room for
+// 4-5 short paragraphs after a low-effort reasoning pass. Override via env.
+const MAX_RESPONSE_TOKENS = Number(process.env.CEREBRAS_MAX_TOKENS) || 1200;
 // Per-message hard ceiling so a single huge message can't dominate.
 const PER_MESSAGE_HARD_CAP = 8_000;
 
@@ -125,6 +126,7 @@ export async function runGroqAnalysis(
     model,
     temperature: 0.2,
     max_tokens: MAX_RESPONSE_TOKENS,
+    ...cerebrasExtraParams(model),
     messages: messages.map((m) => ({ role: m.role, content: m.content })),
   });
 
@@ -196,6 +198,7 @@ export async function runGroqAnalysisStream(
     model,
     temperature: 0.2,
     max_tokens: MAX_RESPONSE_TOKENS,
+    ...cerebrasExtraParams(model),
     stream: true,
     messages: messages.map((m) => ({ role: m.role, content: m.content })),
   });
@@ -296,6 +299,7 @@ export async function runAgentAnalysis(
     model: config.model,
     temperature: config.temperature,
     max_tokens: config.maxTokens,
+    ...cerebrasExtraParams(config.model),
     messages: messages.map((m) => ({ role: m.role, content: m.content })),
   });
 
