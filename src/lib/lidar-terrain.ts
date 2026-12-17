@@ -168,8 +168,26 @@ async function getJson(url: string): Promise<unknown> {
  * LiDAR terrain for a spot, or null where 3DEP has no LiDAR or the service
  * doesn't answer.
  */
+async function probe(label: string, url: string, init: RequestInit = {}) {
+  const t0 = Date.now();
+  try {
+    const r = await fetchWithTimeout(url, init, 15_000);
+    lidarDebug.push(`${label}:${r.type}/${r.status}/${Date.now() - t0}ms/acao=${r.headers.get("access-control-allow-origin")}`);
+  } catch (e) {
+    lidarDebug.push(`${label}:ERR ${e instanceof Error ? e.message : String(e)} ${Date.now() - t0}ms`);
+  }
+}
+
 export async function fetchLidarTerrain(center: Coordinates): Promise<TerrainDerivatives | null> {
   if (!isInsideUs3depBounds(center.lat, center.lng)) return null;
+  const tile =
+    "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=-13555000,6010000,-13554000,6011000&bboxSR=3857&imageSR=3857&size=256,256&format=png&transparent=true&renderingRule=%7B%22rasterFunction%22%3A%22Hillshade%20Multidirectional%22%7D&f=image";
+  await Promise.all([
+    probe("idCors", buildIdentifyUrl(center)),
+    probe("idNoCors", buildIdentifyUrl(center), { mode: "no-cors" }),
+    probe("tileCors", tile),
+    probe("info", `${IMAGE_SERVER}?f=json`),
+  ]);
   const grid = generateGrid3x3(center, LIDAR_SAMPLE_SPACING_M);
   const [samples, identify] = await Promise.all([
     getJson(buildSamplesUrl(grid)),
