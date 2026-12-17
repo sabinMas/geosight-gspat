@@ -8,6 +8,7 @@ import { DEFAULT_GLOBE_VIEW } from "@/lib/starter-regions";
 import { describeSavedAge, findSavedBrief, roundCoordinate, saveBrief } from "@/lib/offline-briefs";
 import { fetchFieldAccess, mergeFieldAccess, needsFieldAccess } from "@/lib/field-access";
 import { fetchDeviceWeather, mergeDeviceWeather, needsDeviceWeather } from "@/lib/weather-fallback";
+import { fetchLidarTerrain, mergeLidarTerrain, needsLidarTerrain } from "@/lib/lidar-terrain";
 import { Coordinates, GeodataResult, MissionProfile, SiteScore } from "@/types";
 
 const GEODATA_REQUEST_TIMEOUT_MS = 18_000;
@@ -107,6 +108,7 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
   const lastRequestKeyRef = useRef<string | null>(null);
   const fieldAccessTriedRef = useRef<string | null>(null);
   const weatherTriedRef = useRef<string | null>(null);
+  const lidarTriedRef = useRef<string | null>(null);
   const [fieldAccessFailedKey, setFieldAccessFailedKey] = useState<string | null>(null);
 
   useEffect(() => {
@@ -260,6 +262,38 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
       })
       .catch((err) => {
         console.warn("[weather] lookup from this device failed:", err);
+      });
+  }, [geodata, online, savedBriefAt, coords.lat, coords.lng]);
+
+  // The USGS 3DEP image service only answers browsers, so read 1 m LiDAR
+  // slope from this device and swap it in where 3DEP has LiDAR.
+  useEffect(() => {
+    if (!geodata || !online || savedBriefAt !== null || !needsLidarTerrain(geodata, { lat: coords.lat, lng: coords.lng })) {
+      return;
+    }
+    const requestKey = `${roundCoordinate(coords.lat)}:${roundCoordinate(coords.lng)}`;
+    if (lidarTriedRef.current === requestKey || lastRequestKeyRef.current !== requestKey) {
+      return;
+    }
+    lidarTriedRef.current = requestKey;
+    const lat = coords.lat;
+    const lng = coords.lng;
+
+    fetchLidarTerrain({ lat, lng })
+      .then((lidar) => {
+        if (!lidar) return;
+        const cached = geodataCache.get(requestKey);
+        if (cached) {
+          const merged = mergeLidarTerrain(cached.data, lidar);
+          geodataCache.set(requestKey, { data: merged, cachedAt: cached.cachedAt });
+          saveBrief(lat, lng, merged);
+        }
+        if (lastRequestKeyRef.current === requestKey) {
+          setGeodata((current) => (current ? mergeLidarTerrain(current, lidar) : current));
+        }
+      })
+      .catch((err) => {
+        console.warn("[lidar] slope from this device failed:", err);
       });
   }, [geodata, online, savedBriefAt, coords.lat, coords.lng]);
 

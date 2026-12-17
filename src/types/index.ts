@@ -870,11 +870,15 @@ export interface TerrainDerivatives {
   terrainRuggednessIndex: number | null;
   relativeReliefM: number | null;
   /** Which elevation model the 3x3 window came from. */
-  source?: "usgs_3dep_10m" | "mapzen_30m";
+  source?: "usgs_3dep_10m" | "mapzen_30m" | "usgs_3dep_lidar";
   /** Native resolution of the elevation data at the center, in meters, when known. */
   resolutionM?: number | null;
   /** Distance between the sampled points, in meters. */
   sampleSpacingM?: number;
+  /** Year the LiDAR under the spot was flown, when known. */
+  surveyYear?: number | null;
+  /** USGS product name for the elevation under the spot, when known. */
+  surveyName?: string | null;
 }
 
 export interface DatasetAttemptSummary {
