@@ -3,7 +3,7 @@
  * Tests focus on query building and data validation.
  */
 
-import { getWFSCapabilities, queryWFSFeatures, type WFSQuery } from "./wfs-discovery";
+import { getWFSCapabilities, queryWFSFeatures, type WFSQuery } from "@/lib/wfs-discovery";
 
 describe("WFS Discovery", () => {
   describe("WFSQuery interface", () => {
