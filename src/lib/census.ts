@@ -342,10 +342,18 @@ export async function fetchCountyDemographics(
     incomeDefinition: null,
   };
 
+  const acsUrl = new URL("https://api.census.gov/data/2022/acs/acs5");
+  acsUrl.searchParams.set("get", "NAME,B01003_001E,B19013_001E,B25077_001E");
+  acsUrl.searchParams.set("for", `county:${countyFips}`);
+  acsUrl.searchParams.set("in", `state:${stateFips}`);
+  if (process.env.CENSUS_API_KEY) {
+    acsUrl.searchParams.set("key", process.env.CENSUS_API_KEY);
+  }
+
   let censusResponse: Response;
   try {
     censusResponse = await fetchWithTimeout(
-      `https://api.census.gov/data/2022/acs/acs5?get=NAME,B01003_001E,B19013_001E,B25077_001E&for=county:${countyFips}&in=state:${stateFips}`,
+      acsUrl.toString(),
       {
         next: { revalidate: 60 * 60 * 24 },
       },
@@ -362,7 +370,14 @@ export async function fetchCountyDemographics(
     return countyOnly;
   }
 
-  const censusData = (await censusResponse.json()) as [CensusRow, CensusRow?];
+  // Without a key the ACS API can answer 200 with an HTML page instead of JSON.
+  let censusData: [CensusRow, CensusRow?];
+  try {
+    censusData = (await censusResponse.json()) as [CensusRow, CensusRow?];
+  } catch {
+    console.warn("[census] ACS returned something other than JSON.");
+    return countyOnly;
+  }
   const row = censusData[1];
 
   return {
