@@ -1,7 +1,7 @@
 import { ExploreProvider } from "@/components/Explore/ExploreProvider";
 import { ExploreWorkspace } from "@/components/Explore/ExploreWorkspace";
 import { parseAppMode } from "@/lib/app-mode";
-import { getExplorerLensById } from "@/lib/explorer-lenses";
+import { getExplorerLensById, resolveLensId } from "@/lib/explorer-lenses";
 import { ExploreInitState } from "@/types";
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -20,7 +20,7 @@ export default async function ExplorePage({
   const rawLat = firstValue(params.lat);
   const rawLng = firstValue(params.lng);
 
-  const lensId = firstValue(params.lens);
+  const lensId = resolveLensId(firstValue(params.lens));
   // If no explicit profile= param, resolve profile from the lens ID so explorer
   // lenses (e.g. trail-scout → hiking) initialise the correct profile and
   // evidence tray signals on first load.

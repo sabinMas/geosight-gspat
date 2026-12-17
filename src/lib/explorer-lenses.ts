@@ -236,6 +236,27 @@ export const EXPLORER_LENSES: ExplorerLens[] = VISIBLE_LENS_IDS.map((id) => {
   return lens;
 });
 
+/**
+ * v1 lenses folded into the three v2 lenses. Old links and saved projects that
+ * name one of these open the lens it was merged into.
+ */
+const LEGACY_LENS_ALIASES: Record<string, (typeof VISIBLE_LENS_IDS)[number]> = {
+  "road-trip": "trail-scout",
+  "land-quick-check": "hunt-planner",
+  "field-research": "general-explore",
+  "emergency-response": "general-explore",
+  "energy-solar": "general-explore",
+  agriculture: "general-explore",
+};
+
+export function resolveLensId(id: string | null | undefined): string | undefined {
+  if (!id) {
+    return undefined;
+  }
+  return LEGACY_LENS_ALIASES[id] ?? id;
+}
+
 export function getExplorerLensById(id: string): ExplorerLens | undefined {
-  return ALL_EXPLORER_LENSES.find((lens) => lens.id === id);
+  const resolved = resolveLensId(id) ?? id;
+  return ALL_EXPLORER_LENSES.find((lens) => lens.id === resolved);
 }
