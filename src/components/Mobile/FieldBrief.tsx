@@ -72,13 +72,18 @@ export function FieldBrief({ geodata, loading, savedBriefAt }: FieldBriefProps) 
   const alerts = geodata.weatherAlerts?.alerts ?? [];
   const fires = geodata.hazards?.activeFireCount7d ?? null;
   const gauge = geodata.streamGauges?.[0];
+  const alertEnd = alerts[0] ? (alerts[0].ends ?? alerts[0].expires) : null;
+  const alertEndLabel = alertEnd
+    ? new Date(alertEnd).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })
+    : null;
 
   return (
     <div className="space-y-3">
       {alerts.length > 0 ? (
         <div role="status" className="rounded-2xl border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-sm text-[var(--foreground)]">
           <span className="font-semibold">{alerts[0].event}</span>
-          {alerts.length > 1 ? ` and ${alerts.length - 1} more weather alerts` : ""} in effect here.
+          {alerts.length > 1 ? ` and ${alerts.length - 1} more weather alerts` : ""} in effect here
+          {alertEndLabel ? ` until ${alertEndLabel}` : ""}.
         </div>
       ) : null}
 

@@ -22,6 +22,7 @@ type NwsFeature = {
     headline?: string | null;
     effective?: string | null;
     expires?: string | null;
+    ends?: string | null;
     "@id"?: string | null;
   };
 };
@@ -63,6 +64,7 @@ export async function fetchNwsAlerts(lat: number, lng: number): Promise<NwsAlert
         headline: p.headline ?? null,
         effective: p.effective ?? null,
         expires: p.expires ?? null,
+        ends: p.ends ?? null,
         url: p["@id"] ?? null,
       };
     })

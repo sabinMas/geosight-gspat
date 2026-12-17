@@ -438,6 +438,8 @@ export interface NwsAlertItem {
   headline: string | null;
   effective: string | null;
   expires: string | null;
+  /** When the hazard itself is expected to end. `expires` is only when this message lapses. */
+  ends?: string | null;
   url: string | null;
 }
 

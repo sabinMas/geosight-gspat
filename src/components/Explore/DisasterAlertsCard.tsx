@@ -122,8 +122,10 @@ function nwsSeverityClasses(severity: string) {
 
 function NwsAlertRow({ alert }: { alert: NwsAlertItem }) {
   const classes = nwsSeverityClasses(alert.severity);
-  const expires = alert.expires
-    ? new Date(alert.expires).toLocaleString(undefined, {
+  // NWS "expires" is when this message lapses; "ends" is when the hazard is expected to end.
+  const endTime = alert.ends ?? alert.expires;
+  const expires = endTime
+    ? new Date(endTime).toLocaleString(undefined, {
         month: "short",
         day: "numeric",
         hour: "numeric",
@@ -147,7 +149,7 @@ function NwsAlertRow({ alert }: { alert: NwsAlertItem }) {
           </div>
           <div className="mt-1 text-xs text-[var(--muted-foreground)] line-clamp-1">
             {alert.areaDesc}
-            {expires ? ` · expires ${expires}` : ""}
+            {expires ? ` · until ${expires}` : ""}
           </div>
           {alert.headline ? (
             <p className="mt-1 text-xs leading-5 text-[var(--foreground)] opacity-75 line-clamp-2">
