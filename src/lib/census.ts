@@ -264,16 +264,36 @@ export async function fetchCountyDemographics(
     };
   }
 
-  const censusResponse = await fetchWithTimeout(
-    `https://api.census.gov/data/2022/acs/acs5?get=NAME,B01003_001E,B19013_001E,B25077_001E&for=county:${countyFips}&in=state:${stateFips}`,
-    {
-      next: { revalidate: 60 * 60 * 24 },
-    },
-    EXTERNAL_TIMEOUTS.fast,
-  );
+  const countyOnly: GeodataResult["demographics"] = {
+    countyName: county.countyName,
+    stateCode: stateCode ?? null,
+    population: null,
+    medianHouseholdIncome: null,
+    medianHomeValue: null,
+    geographicGranularity: "county",
+    populationReferenceYear: null,
+    incomeReferenceYear: null,
+    incomeDefinition: null,
+  };
+
+  let censusResponse: Response;
+  try {
+    censusResponse = await fetchWithTimeout(
+      `https://api.census.gov/data/2022/acs/acs5?get=NAME,B01003_001E,B19013_001E,B25077_001E&for=county:${countyFips}&in=state:${stateFips}`,
+      {
+        next: { revalidate: 60 * 60 * 24 },
+      },
+      EXTERNAL_TIMEOUTS.fast,
+    );
+  } catch (error) {
+    console.warn("[census] ACS request failed.", error instanceof Error ? error.message : error);
+    return countyOnly;
+  }
 
   if (!censusResponse.ok) {
-    throw new Error("ACS demographics lookup failed.");
+    // Keep the county and state so the app still knows it is in the US.
+    console.warn(`[census] ACS lookup failed (${censusResponse.status}).`);
+    return countyOnly;
   }
 
   const censusData = (await censusResponse.json()) as [CensusRow, CensusRow?];
