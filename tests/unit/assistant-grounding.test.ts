@@ -95,3 +95,24 @@ describe("answer style", () => {
     expect(block.trim().endsWith("go longer only when asked for detail.")).toBe(true);
   });
 });
+
+describe("slope in the AI context", () => {
+  it("states slope, aspect and the 3DEP source", () => {
+    const block = buildGroqAnalysisContextBlock(
+      payload(
+        geodataWith({
+          terrainDerivatives: {
+            slopeDegrees: 23.4,
+            aspectDegrees: 182,
+            terrainRuggednessIndex: 4,
+            relativeReliefM: 9,
+            source: "usgs_3dep",
+            resolutionM: 1,
+            sampleSpacingM: 10,
+          },
+        }),
+      ),
+    );
+    expect(block).toContain("Slope at this spot (USGS 3DEP bare-earth 1 m, derived live): about 23 degrees, facing south");
+  });
+});

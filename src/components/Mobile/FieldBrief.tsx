@@ -34,6 +34,14 @@ function titleCase(value: string): string {
   return value.toLowerCase().replace(/\b([a-z])/g, (letter) => letter.toUpperCase());
 }
 
+function terrainSourceLabel(terrain: GeodataResult["terrainDerivatives"]) {
+  if (!terrain?.source) return null;
+  if (terrain.source === "usgs_3dep") {
+    return terrain.resolutionM ? `USGS 3DEP ${terrain.resolutionM} m` : "USGS 3DEP";
+  }
+  return "SRTM 90 m";
+}
+
 function Stat({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
     <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
@@ -86,7 +94,12 @@ export function FieldBrief({ geodata, loading, savedBriefAt }: FieldBriefProps) 
         <Stat
           label="Slope"
           value={typeof terrain?.slopeDegrees === "number" ? `${Math.round(terrain.slopeDegrees)}°` : "—"}
-          detail={terrain?.aspectDegrees != null ? `Faces ${compass(terrain.aspectDegrees)}` : undefined}
+          detail={[
+            terrain?.aspectDegrees != null ? `Faces ${compass(terrain.aspectDegrees)}` : null,
+            terrainSourceLabel(terrain),
+          ]
+            .filter(Boolean)
+            .join(" · ") || undefined}
         />
         <Stat
           label="Fires nearby"
