@@ -5,6 +5,8 @@ import { AnalyzeRequestBody, MissionProfile } from "@/types";
 
 type AnalysisRunnerOptions = {
   fallbackAnswer?: string;
+  /** Return the built-in answer without calling any provider. */
+  skipProviders?: boolean;
   onProviderFailure?: (provider: AnalysisProviderName, error: unknown) => void;
 };
 
@@ -32,10 +34,12 @@ export async function runAnalysisWithFallback(
     ((provider: AnalysisProviderName, error: unknown) =>
       logAnalysisProviderFailure("analyze", provider, error));
 
-  try {
-    return await runGroqAnalysis(payload, profile);
-  } catch (groqError) {
-    handleFailure("groq", groqError);
+  if (!options.skipProviders) {
+    try {
+      return await runGroqAnalysis(payload, profile);
+    } catch (groqError) {
+      handleFailure("groq", groqError);
+    }
   }
 
   return {
