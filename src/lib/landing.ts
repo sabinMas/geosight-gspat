@@ -1,18 +1,9 @@
 import { ExploreInitState, LandingUseCase } from "@/types";
 import { toLensParam } from "@/lib/lenses";
 
-export const GENERAL_EXPLORATION_PROFILE_ID = "home-buying";
+export const GENERAL_EXPLORATION_PROFILE_ID = "field-research";
 
 export const EXAMPLE_STARTERS: LandingUseCase[] = [
-  {
-    id: "home-buying",
-    title: "Home Buying",
-    description: "Screen neighborhoods for schools, amenities, internet quality, and early risk signals.",
-    profileId: "home-buying",
-    accentColor: "#ffab00",
-    icon: "House",
-    suggestedQuery: "Bellevue, WA",
-  },
   {
     id: "hiking-rec",
     title: "Hike & Rec",
@@ -26,28 +17,10 @@ export const EXAMPLE_STARTERS: LandingUseCase[] = [
     id: "road-trip",
     title: "Road Trip Planning",
     description: "Use the explore workspace to inspect routes, stops, weather, and nearby places.",
-    profileId: "commercial",
+    profileId: "hiking",
     accentColor: "#a78bfa",
     icon: "Route",
     suggestedQuery: "Boise, ID",
-  },
-  {
-    id: "site-development",
-    title: "Site Development",
-    description: "Check buildability, infrastructure context, hazards, and future development fit.",
-    profileId: "site-development",
-    accentColor: "#ffab00",
-    icon: "Building2",
-    suggestedQuery: "Salem, OR",
-  },
-  {
-    id: "market-analysis",
-    title: "Market Analysis",
-    description: "Review commercial access, activity patterns, and competitive corridor signals.",
-    profileId: "commercial",
-    accentColor: "#a78bfa",
-    icon: "LineChart",
-    suggestedQuery: "Phoenix, AZ",
   },
   {
     id: "surprise-me",
@@ -59,32 +32,14 @@ export const EXAMPLE_STARTERS: LandingUseCase[] = [
     suggestedQuery: "Ulaanbaatar, Mongolia",
   },
   {
-    id: "risk-assessment",
-    title: "Risk Assessment",
-    description: "Interrogate terrain, water adjacency, and climate context around a location.",
-    profileId: "site-development",
-    accentColor: "#ffab00",
-    icon: "ShieldAlert",
-    suggestedQuery: "Sacramento, CA",
-  },
-  {
     id: "general-exploration",
     title: "General Exploration",
     description:
-      "Start with a place and explore neighborhoods, amenities, risks, and place context.",
+      "Drop a pin anywhere and see the terrain, water, access and hazards around it.",
     profileId: GENERAL_EXPLORATION_PROFILE_ID,
     accentColor: "#00e5ff",
     icon: "Globe2",
-    suggestedQuery: "Tokyo, Japan",
-  },
-  {
-    id: "infrastructure",
-    title: "Data Center Cooling",
-    description: "Evaluate water, power, climate, logistics, and industrial site-readiness.",
-    profileId: "data-center",
-    accentColor: "#00e5ff",
-    icon: "Factory",
-    suggestedQuery: "The Dalles, OR",
+    suggestedQuery: "Mount Rainier, WA",
   },
 ];
 

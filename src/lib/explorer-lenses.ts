@@ -12,7 +12,7 @@ export interface ExplorerLens {
   factors?: string[];
 }
 
-export const EXPLORER_LENSES: ExplorerLens[] = [
+const ALL_EXPLORER_LENSES: ExplorerLens[] = [
   {
     id: "hunt-planner",
     label: "Hunt Planner",
@@ -108,10 +108,10 @@ export const EXPLORER_LENSES: ExplorerLens[] = [
   },
   {
     id: "general-explore",
-    label: "General Explore",
+    label: "Discover",
     icon: "Compass",
-    tagline: "Just look around and see what stands out.",
-    profileId: "home-buying",
+    tagline: "Drop a pin anywhere and see what's on the ground.",
+    profileId: "field-research",
     defaultCards: [
       "active-location",
       "chat",
@@ -221,6 +221,21 @@ export const EXPLORER_LENSES: ExplorerLens[] = [
   },
 ];
 
+/**
+ * The three v2 lenses, in the order people see them: Discover, Trail, Hunt.
+ * Older lenses stay resolvable by id so saved links keep working, but they
+ * are no longer offered.
+ */
+const VISIBLE_LENS_IDS = ["general-explore", "trail-scout", "hunt-planner"] as const;
+
+export const EXPLORER_LENSES: ExplorerLens[] = VISIBLE_LENS_IDS.map((id) => {
+  const lens = ALL_EXPLORER_LENSES.find((candidate) => candidate.id === id);
+  if (!lens) {
+    throw new Error(`Missing lens definition: ${id}`);
+  }
+  return lens;
+});
+
 export function getExplorerLensById(id: string): ExplorerLens | undefined {
-  return EXPLORER_LENSES.find((lens) => lens.id === id);
+  return ALL_EXPLORER_LENSES.find((lens) => lens.id === id);
 }
