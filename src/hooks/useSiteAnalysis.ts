@@ -8,7 +8,7 @@ import { DEFAULT_GLOBE_VIEW } from "@/lib/starter-regions";
 import { describeSavedAge, findSavedBrief, roundCoordinate, saveBrief } from "@/lib/offline-briefs";
 import { fetchFieldAccess, mergeFieldAccess, needsFieldAccess } from "@/lib/field-access";
 import { fetchDeviceWeather, mergeDeviceWeather, needsDeviceWeather } from "@/lib/weather-fallback";
-import { fetchLidarTerrain, mergeLidarTerrain, needsLidarTerrain } from "@/lib/lidar-terrain";
+import { fetchLidarTerrain, lidarDebug, mergeLidarTerrain, needsLidarTerrain } from "@/lib/lidar-terrain";
 import { Coordinates, GeodataResult, MissionProfile, SiteScore } from "@/types";
 
 const GEODATA_REQUEST_TIMEOUT_MS = 18_000;
@@ -281,7 +281,15 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
 
     fetchLidarTerrain({ lat, lng })
       .then((lidar) => {
-        if (!lidar) return;
+        if (!lidar) {
+          const note = `DEBUG ${lidarDebug.join(" | ")}`;
+          setGeodata((current) =>
+            current && current.terrainDerivatives
+              ? { ...current, terrainDerivatives: { ...current.terrainDerivatives, surveyName: note } }
+              : current,
+          );
+          return;
+        }
         const cached = geodataCache.get(requestKey);
         if (cached) {
           const merged = mergeLidarTerrain(cached.data, lidar);

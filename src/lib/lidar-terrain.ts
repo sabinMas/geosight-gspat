@@ -150,11 +150,15 @@ export function parseIdentify(json: unknown, rasterId: number | null = null): Li
   return { resolutionM: best.resolutionM, surveyYear: best.surveyYear, surveyName: best.surveyName };
 }
 
+export const lidarDebug: string[] = [];
 async function getJson(url: string): Promise<unknown> {
   try {
     const response = await fetchWithTimeout(url, {}, REQUEST_TIMEOUT_MS);
-    return response.ok ? await response.json() : null;
+    const body = response.ok ? await response.json() : null;
+    lidarDebug.push(`${response.status}:${JSON.stringify(body).slice(0, 80)}`);
+    return body;
   } catch (error) {
+    lidarDebug.push(`ERR:${error instanceof Error ? error.name + " " + error.message : String(error)}`);
     console.warn("[lidar] 3DEP request failed:", error instanceof Error ? error.message : error);
     return null;
   }
