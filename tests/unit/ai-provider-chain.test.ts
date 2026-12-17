@@ -78,6 +78,20 @@ describe("AI provider chain", () => {
     expect(fetchMock.mock.calls[2][0]).toContain("generativelanguage.googleapis.com");
   });
 
+  it("moves to the next Gemini model when one is busy", async () => {
+    process.env.GEMINI_API_KEY = "gemini-test";
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(503, { error: "high demand" }))
+      .mockResolvedValueOnce(okReply("From the second model"));
+
+    const result = await runAgentAnalysis(agent, "Question", {});
+
+    expect(result.response).toBe("From the second model");
+    const firstModel = JSON.parse(fetchMock.mock.calls[0][1].body).model;
+    const secondModel = JSON.parse(fetchMock.mock.calls[1][1].body).model;
+    expect(firstModel).not.toBe(secondModel);
+  });
+
   it("throws a provider error when every provider fails", async () => {
     process.env.CEREBRAS_API_KEY = "cerebras-bad";
     process.env.GEMINI_API_KEY = "gemini-bad";
@@ -88,5 +102,7 @@ describe("AI provider chain", () => {
     await expect(runAgentAnalysis(agent, "Question", {})).rejects.toBeInstanceOf(
       AnalysisProviderError,
     );
+    // A rejected Gemini key isn't retried on every Gemini model.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

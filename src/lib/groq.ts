@@ -9,7 +9,7 @@ import { buildGroqAnalysisMessages } from "@/lib/geosight-assistant";
 import { DEFAULT_PROFILE } from "@/lib/profiles";
 import { CoreMessage } from "@/lib/rag/types";
 import { AnalyzeRequestBody, MissionProfile } from "@/types";
-import { CEREBRAS_MODEL, GEMINI_MODEL, cerebrasExtraParams } from "@/lib/ai-models";
+import { CEREBRAS_MODEL, GEMINI_CHAT_MODELS, cerebrasExtraParams } from "@/lib/ai-models";
 
 const CEREBRAS_BASE_URL = "https://api.cerebras.ai/v1/chat/completions";
 // Gemini's OpenAI-compatible endpoint takes the same request and SSE shape.
@@ -110,17 +110,20 @@ export function getChatProviders(): ChatProvider[] {
   }
   const geminiKey = getGeminiChatKey();
   if (geminiKey) {
-    providers.push({
-      id: "gemini",
-      errorName: "gemini",
-      url: GEMINI_BASE_URL,
-      keys: [geminiKey],
-      model: () => GEMINI_MODEL,
-      // Gemini 3 thinks at "high" by default, which can take longer than a
-      // serverless request allows. Low keeps answers quick.
-      extraParams: () => ({ reasoning_effort: "low" }),
-      maxTokens: (requested) => Math.max(requested, 4096),
-    });
+    // One entry per model: a busy or retired model falls through to the next.
+    for (const geminiModel of GEMINI_CHAT_MODELS) {
+      providers.push({
+        id: "gemini",
+        errorName: "gemini",
+        url: GEMINI_BASE_URL,
+        keys: [geminiKey],
+        model: () => geminiModel,
+        // Gemini 3 thinks at "high" by default, which can take longer than a
+        // serverless request allows. Low keeps answers quick.
+        extraParams: () => ({ reasoning_effort: "low" }),
+        maxTokens: (requested) => Math.max(requested, 4096),
+      });
+    }
   }
   return providers;
 }
@@ -135,7 +138,7 @@ function activeProviders(): ChatProvider[] {
 
 // Each attempt gets at most this long to start answering, and the whole
 // chain stays inside the route's time limit.
-const ATTEMPT_TIMEOUT_MS = 22_000;
+const ATTEMPT_TIMEOUT_MS = 12_000;
 const CHAIN_BUDGET_MS = 50_000;
 const MIN_ATTEMPT_MS = 4_000;
 
@@ -227,13 +230,26 @@ async function withProviderChain<T>(
     throw new AnalysisProviderError("groq", "missing_config");
   }
   let lastError: unknown;
+  // A rejected key fails the same way for every model on that provider.
+  const rejected = new Set<ChatProviderId>();
   for (const provider of providers) {
+    if (rejected.has(provider.id)) continue;
     try {
       if (deadline - Date.now() < MIN_ATTEMPT_MS) break;
       return await run(provider, deadline);
     } catch (error) {
       lastError = error;
-      console.warn(`[ai] ${provider.id} failed, trying next provider if any`);
+      if (
+        error instanceof AnalysisProviderError &&
+        (error.status === 401 || error.status === 403)
+      ) {
+        rejected.add(provider.id);
+      }
+      console.warn(
+        `[ai] ${provider.id}/${provider.model()} failed (${
+          error instanceof AnalysisProviderError ? `${error.category}${error.status ? ` ${error.status}` : ""}` : "error"
+        }), trying next if any`,
+      );
     }
   }
   throw lastError

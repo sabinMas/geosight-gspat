@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AGENT_CONFIGS } from "@/lib/agents/agent-config";
 import { getAvailableCerebrasKeys, getGeminiChatKey } from "@/lib/groq";
-import { CEREBRAS_MODEL, GEMINI_MODEL } from "@/lib/ai-models";
+import { CEREBRAS_MODEL, GEMINI_CHAT_MODELS } from "@/lib/ai-models";
 import {
   applyRateLimit,
   createRateLimitResponse,
@@ -66,6 +66,88 @@ async function probeModelList(
   }
 }
 
+type ChatProbe = { model: string; api: "openai" | "native"; ok: boolean; status?: number; ms: number; detail?: string };
+
+const GEMINI_API = "https://generativelanguage.googleapis.com/v1beta";
+
+async function timedPost(url: string, headers: Record<string, string>, body: unknown) {
+  const started = Date.now();
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const text = await response.text().catch(() => "");
+    return { status: response.status, ok: response.ok, text, ms: Date.now() - started };
+  } catch (err) {
+    const msg = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    return { status: undefined, ok: false, text: msg, ms: Date.now() - started };
+  }
+}
+
+/**
+ * Tiny real completions, run only when asked with ?probe=chat, to show
+ * which Gemini model and API answer and how fast. Cached like the
+ * model-list probe so it can't be used to spend the key.
+ */
+async function probeGeminiChat(): Promise<{ flashModels: string[]; results: ChatProbe[] }> {
+  const key = getGeminiChatKey();
+  if (!key) return { flashModels: [], results: [] };
+
+  const list = await fetch(`${GEMINI_API}/openai/models`, {
+    headers: { Authorization: `Bearer ${key}` },
+    signal: AbortSignal.timeout(8_000),
+  })
+    .then((r) => r.json() as Promise<{ data?: { id?: string }[] }>)
+    .catch(() => ({ data: [] as { id?: string }[] }));
+  const ids = (list.data ?? []).map((m) => String(m.id ?? "").replace(/^models\//, ""));
+  const flashModels = ids.filter((id) => id.includes("flash")).slice(0, 20);
+  const candidates = [...GEMINI_CHAT_MODELS].filter(
+    (id, i, all) => ids.includes(id) && all.indexOf(id) === i,
+  );
+
+  const prompt = "Reply with the single word OK.";
+  const jobs = candidates.flatMap((model) => [
+    timedPost(
+      `${GEMINI_API}/openai/chat/completions`,
+      { Authorization: `Bearer ${key}` },
+      {
+        model,
+        max_tokens: 512,
+        reasoning_effort: "low",
+        messages: [{ role: "user", content: prompt }],
+      },
+    ).then((r): ChatProbe => ({
+      model,
+      api: "openai",
+      ok: r.ok,
+      status: r.status,
+      ms: r.ms,
+      detail: r.text.slice(0, 160),
+    })),
+    timedPost(
+      `${GEMINI_API}/models/${model}:generateContent`,
+      { "x-goog-api-key": key },
+      { contents: [{ role: "user", parts: [{ text: prompt }] }] },
+    ).then((r): ChatProbe => ({
+      model,
+      api: "native",
+      ok: r.ok,
+      status: r.status,
+      ms: r.ms,
+      detail: r.text.slice(0, 160),
+    })),
+  ]);
+  return { flashModels, results: await Promise.all(jobs) };
+}
+
+const chatProbeCache: {
+  at: number;
+  result: Awaited<ReturnType<typeof probeGeminiChat>> | null;
+} = { at: 0, result: null };
+
 export async function GET(request: NextRequest) {
   const rateLimit = await applyRateLimit(request, "ai-status", {
     windowMs: 60_000,
@@ -84,10 +166,19 @@ export async function GET(request: NextRequest) {
       probeModelList(
         "https://generativelanguage.googleapis.com/v1beta/openai/models",
         getGeminiChatKey(),
-        GEMINI_MODEL,
+        GEMINI_CHAT_MODELS[0],
       ),
     ),
   ]);
+
+  let geminiChat: Awaited<ReturnType<typeof probeGeminiChat>> | null | undefined;
+  if (request.nextUrl.searchParams.get("probe") === "chat") {
+    if (Date.now() - chatProbeCache.at > PROBE_TTL_MS) {
+      chatProbeCache.result = await probeGeminiChat();
+      chatProbeCache.at = Date.now();
+    }
+    geminiChat = chatProbeCache.result;
+  }
 
   const usable = (p: ProviderProbe) => p.authValid && !p.lastError?.startsWith("model_not_listed");
   const activeProvider = usable(cerebras) ? "cerebras" : usable(gemini) ? "gemini" : null;
@@ -107,7 +198,7 @@ export async function GET(request: NextRequest) {
       activeProvider,
       analysisProviders: {
         cerebras: { ...cerebras, keyCount: cerebrasKeys.length },
-        gemini: { ...gemini, model: GEMINI_MODEL },
+        gemini: { ...gemini, model: GEMINI_CHAT_MODELS[0], ...(geminiChat ? { chatProbe: geminiChat } : {}) },
       },
       agents: agentStatuses,
     },
