@@ -481,6 +481,9 @@ export async function GET(request: NextRequest) {
   const partial: Partial<GeodataResult> = {};
 
   try {
+    if (infrastructureResult.status === "rejected") {
+      console.warn(`[geodata] infrastructure (Overpass) failed: ${String(infrastructureResult.reason)}`);
+    }
     const infrastructure =
       infrastructureResult.status === "fulfilled" ? infrastructureResult.value.elements ?? [] : [];
     const roads = infrastructure.filter((item) => item.tags?.highway);

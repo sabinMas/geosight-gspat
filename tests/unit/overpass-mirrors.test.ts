@@ -1,0 +1,66 @@
+import { fetchOverpass, OVERPASS_ENDPOINTS } from "@/lib/overpass";
+
+function okResponse(tag: string) {
+  return new Response(JSON.stringify({ elements: [{ id: 1, type: "node", tags: { from: tag } }] }), {
+    status: 200,
+  });
+}
+
+function delayed<T>(ms: number, value: () => T, signal?: AbortSignal | null): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve(value()), ms);
+    signal?.addEventListener("abort", () => {
+      clearTimeout(timer);
+      reject(new Error("aborted"));
+    });
+  });
+}
+
+describe("fetchOverpass", () => {
+  beforeEach(() => jest.spyOn(console, "warn").mockImplementation(() => undefined));
+  afterEach(() => jest.restoreAllMocks());
+
+  it("uses the main mirror when it answers quickly", async () => {
+    const calls: string[] = [];
+    const fetchImpl = jest.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      calls.push(String(url));
+      return delayed(5, () => okResponse(String(url)), init?.signal);
+    });
+    const response = await fetchOverpass("[out:json];node(1);out;", 60, fetchImpl as typeof fetch, 50);
+    const json = await response.json();
+    expect(json.elements[0].tags.from).toBe(OVERPASS_ENDPOINTS[0]);
+    expect(calls).toEqual([OVERPASS_ENDPOINTS[0]]);
+  });
+
+  it("starts the next mirror when the first is slow and keeps the faster answer", async () => {
+    const aborted: string[] = [];
+    const fetchImpl = jest.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      init?.signal?.addEventListener("abort", () => aborted.push(String(url)));
+      const wait = String(url) === OVERPASS_ENDPOINTS[0] ? 500 : 5;
+      return delayed(wait, () => okResponse(String(url)), init?.signal);
+    });
+    const response = await fetchOverpass("q", 60, fetchImpl as typeof fetch, 20);
+    const json = await response.json();
+    expect(json.elements[0].tags.from).toBe(OVERPASS_ENDPOINTS[1]);
+    expect(aborted).toContain(OVERPASS_ENDPOINTS[0]);
+  });
+
+  it("sends the query form-encoded with an identifying User-Agent", async () => {
+    let seen: RequestInit | undefined;
+    const fetchImpl = jest.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      seen = init;
+      return okResponse("x");
+    });
+    await fetchOverpass("[out:json];", 60, fetchImpl as typeof fetch, 50);
+    expect(seen?.body).toBe(`data=${encodeURIComponent("[out:json];")}`);
+    expect((seen?.headers as Record<string, string>)["User-Agent"]).toMatch(/GeoSight/);
+  });
+
+  it("names every mirror's failure when all fail", async () => {
+    const fetchImpl = jest.fn(async () => new Response("busy", { status: 429 }));
+    await expect(fetchOverpass("q", 60, fetchImpl as typeof fetch, 1)).rejects.toThrow(
+      /overpass-api\.de: HTTP 429.*kumi/,
+    );
+    expect(console.warn).toHaveBeenCalled();
+  });
+});
