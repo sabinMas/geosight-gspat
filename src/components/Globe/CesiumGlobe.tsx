@@ -1,5 +1,6 @@
 "use client";
 
+import { browserSupportsWebGL } from "@/lib/webgl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import {
@@ -300,16 +301,6 @@ interface CesiumGlobeProps {
   } | null) => void;
 }
 
-/** True when the browser can create a WebGL context for the 3D globe. */
-function browserSupportsWebGL() {
-  if (typeof document === "undefined") return true;
-  try {
-    const canvas = document.createElement("canvas");
-    return Boolean(canvas.getContext("webgl2") ?? canvas.getContext("webgl"));
-  } catch {
-    return false;
-  }
-}
 
 // After this many viewer resets in one session we stop retrying and hand the
 // page to the 2D map, instead of looping error popups over the globe.

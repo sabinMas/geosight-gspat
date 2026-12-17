@@ -104,9 +104,9 @@ export function FieldBrief({ geodata, loading, savedBriefAt }: FieldBriefProps) 
                 {fahrenheit(day.highTempC)} / {fahrenheit(day.lowTempC)}
               </div>
               <div className="truncate text-[11px] text-[var(--muted-foreground)]">
-                {typeof day.precipitationProbability === "number"
-                  ? `${day.precipitationProbability}% rain`
-                  : day.conditionLabel ?? ""}
+                {[day.conditionLabel, typeof day.precipitationProbability === "number" && day.precipitationProbability >= 10 ? `${day.precipitationProbability}%` : null]
+                  .filter(Boolean)
+                  .join(", ")}
               </div>
             </div>
           ))}
