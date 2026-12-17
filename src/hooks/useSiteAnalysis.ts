@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { ExternalRequestTimeoutError, fetchWithTimeout } from "@/lib/network";
 import { calculateProfileScore } from "@/lib/scoring";
 import { DEFAULT_GLOBE_VIEW } from "@/lib/starter-regions";
+import { describeSavedAge, findSavedBrief, roundCoordinate, saveBrief } from "@/lib/offline-briefs";
 import { Coordinates, GeodataResult, MissionProfile, SiteScore } from "@/types";
 
 const GEODATA_REQUEST_TIMEOUT_MS = 18_000;
@@ -61,7 +63,7 @@ async function fetchGeodataForPoint(lat: number, lng: number, requestKey: string
 
   const request = (async () => {
     const response = await fetchWithTimeout(
-      `/api/geodata?lat=${lat}&lng=${lng}`,
+      `/api/geodata?lat=${roundCoordinate(lat)}&lng=${roundCoordinate(lng)}`,
       {},
       GEODATA_REQUEST_TIMEOUT_MS,
     );
@@ -78,6 +80,8 @@ async function fetchGeodataForPoint(lat: number, lng: number, requestKey: string
       data,
       cachedAt: Date.now(),
     });
+    // Keep a copy on the device for when the signal drops.
+    saveBrief(lat, lng, data);
     return data;
   })();
 
@@ -95,6 +99,9 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
   const [score, setScore] = useState<SiteScore | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [savedBriefAt, setSavedBriefAt] = useState<number | null>(null);
+  // Re-run when the connection comes back so the brief refreshes by itself.
+  const online = useOnlineStatus();
   const lastRequestKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -110,7 +117,8 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
     }
 
     const controller = new AbortController();
-    const requestKey = `${coords.lat}:${coords.lng}`;
+    const requestKey = `${roundCoordinate(coords.lat)}:${roundCoordinate(coords.lng)}`;
+    setSavedBriefAt(null);
     const isNewLocation = lastRequestKeyRef.current !== requestKey;
     const cachedGeodata = readCachedGeodata(requestKey);
     lastRequestKeyRef.current = requestKey;
@@ -129,6 +137,23 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
       setGeodata(null);
       setScore(null);
     }
+    // No connection: show the brief saved on this device instead of waiting
+    // for a request that can't finish.
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      const saved = findSavedBrief(coords.lat, coords.lng);
+      setLoading(false);
+      if (saved) {
+        setGeodata(saved.data);
+        setSavedBriefAt(saved.savedAt);
+        setError(`You're offline. Showing the brief saved ${describeSavedAge(saved.savedAt)}.`);
+      } else {
+        setError("You're offline and there's no saved brief for this spot yet. Briefs you open with signal are kept on this device.");
+      }
+      return () => {
+        controller.abort();
+      };
+    }
+
     setLoading(true);
     setError(null);
 
@@ -141,9 +166,16 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
       } catch (err) {
         if (!controller.signal.aborted) {
           const staleGeodata = geodataCache.get(requestKey)?.data ?? null;
+          const saved = staleGeodata ? null : findSavedBrief(coords.lat, coords.lng);
           if (staleGeodata) {
             setGeodata(staleGeodata);
             setError("Live refresh timed out. Showing a recent cached location snapshot.");
+          } else if (saved) {
+            setGeodata(saved.data);
+            setSavedBriefAt(saved.savedAt);
+            setError(
+              `Couldn't reach live data. Showing the brief saved ${describeSavedAge(saved.savedAt)}.`,
+            );
           } else {
             setError(buildGeodataErrorMessage(err));
           }
@@ -160,7 +192,7 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
     return () => {
       controller.abort();
     };
-  }, [coords.lat, coords.lng, ready]);
+  }, [coords.lat, coords.lng, ready, online]);
 
   useEffect(() => {
     if (!geodata) {
@@ -171,5 +203,5 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
     setScore(calculateProfileScore(geodata, profile));
   }, [geodata, profile]);
 
-  return { geodata, score, loading, error };
+  return { geodata, score, loading, error, savedBriefAt };
 }

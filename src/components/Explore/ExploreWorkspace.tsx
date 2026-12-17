@@ -2667,6 +2667,17 @@ export function ExploreWorkspace() {
           primeAgent("geo-analyst");
           setAgentPanelOpen(true);
         }}
+        onUseMyLocation={(coords) => {
+          state.setInitError(null);
+          setCalloutDismissed(false);
+          state.selectPoint(coords, "My location");
+          data.handleLocationSelection();
+        }}
+        geodata={data.geodata}
+        error={data.error}
+        savedBriefAt={data.savedBriefAt}
+        mapEngine={state.mapEngine}
+        onMapEngineChange={state.setMapEngine}
       />
 
       {activeDemoScenario && (
