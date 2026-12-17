@@ -119,7 +119,7 @@ export function ChatPanel({
         geodata?.sources.amenities,
         geodata?.sources.infrastructure,
         geodata?.sources.climate,
-        geodata?.sources.school,
+        geodata?.sources.weatherAlerts,
       ]).slice(0, 4);
     }
 
