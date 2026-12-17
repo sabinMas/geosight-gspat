@@ -11,6 +11,18 @@ import { getNrcanSeismic, nrcanSeismicAvailable } from "@/lib/nrcan-seismic";
 describe("Canada Regional Coverage (Phase 3 Canada Pack)", () => {
   jest.setTimeout(30000);
 
+  // Unit tests must not depend on live services. With the network turned off,
+  // each provider has to fall back to its "unavailable" structure.
+  const realFetch = global.fetch;
+  beforeAll(() => {
+    global.fetch = jest.fn(() =>
+      Promise.reject(new Error("network disabled in unit tests")),
+    ) as unknown as typeof fetch;
+  });
+  afterAll(() => {
+    global.fetch = realFetch;
+  });
+
   // 10 representative Canadian cities
   const testLocations = [
     { name: "Toronto, Canada", lat: 43.6629, lng: -79.3957 },
