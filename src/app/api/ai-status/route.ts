@@ -66,48 +66,82 @@ async function probeModelList(
   }
 }
 
-type ChatProbe = { ok: boolean; status?: number; ms: number; detail?: string };
+type ChatProbe = { model: string; api: "openai" | "native"; ok: boolean; status?: number; ms: number; detail?: string };
 
-/**
- * A tiny real completion, run only when asked with ?probe=chat, to show
- * whether the provider answers and how long it takes. Cached like the
- * model-list probe so it can't be used to spend the key.
- */
-async function probeGeminiChat(): Promise<ChatProbe> {
-  const key = getGeminiChatKey();
+const GEMINI_API = "https://generativelanguage.googleapis.com/v1beta";
+
+async function timedPost(url: string, headers: Record<string, string>, body: unknown) {
   const started = Date.now();
-  if (!key) return { ok: false, ms: 0, detail: "no_key" };
   try {
-    const response = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-        body: JSON.stringify({
-          model: GEMINI_MODEL,
-          max_tokens: 512,
-          reasoning_effort: "low",
-          messages: [{ role: "user", content: "Reply with the single word OK." }],
-        }),
-        signal: AbortSignal.timeout(20_000),
-      },
-    );
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15_000),
+    });
     const text = await response.text().catch(() => "");
-    const ms = Date.now() - started;
-    if (!response.ok) {
-      return { ok: false, status: response.status, ms, detail: text.slice(0, 300) };
-    }
-    const content = (
-      JSON.parse(text) as { choices?: { message?: { content?: string } }[] }
-    ).choices?.[0]?.message?.content;
-    return { ok: Boolean(content), status: response.status, ms, detail: content?.slice(0, 40) };
+    return { status: response.status, ok: response.ok, text, ms: Date.now() - started };
   } catch (err) {
     const msg = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
-    return { ok: false, ms: Date.now() - started, detail: msg.slice(0, 200) };
+    return { status: undefined, ok: false, text: msg, ms: Date.now() - started };
   }
 }
 
-const chatProbeCache: { at: number; result: ChatProbe } = { at: 0, result: { ok: false, ms: 0 } };
+/**
+ * Tiny real completions, run only when asked with ?probe=chat, to show
+ * which Gemini model and API answer and how fast. Cached like the
+ * model-list probe so it can't be used to spend the key.
+ */
+async function probeGeminiChat(): Promise<{ flashModels: string[]; results: ChatProbe[] }> {
+  const key = getGeminiChatKey();
+  if (!key) return { flashModels: [], results: [] };
+
+  const list = await fetch(`${GEMINI_API}/openai/models`, {
+    headers: { Authorization: `Bearer ${key}` },
+    signal: AbortSignal.timeout(8_000),
+  })
+    .then((r) => r.json() as Promise<{ data?: { id?: string }[] }>)
+    .catch(() => ({ data: [] as { id?: string }[] }));
+  const ids = (list.data ?? []).map((m) => String(m.id ?? "").replace(/^models\//, ""));
+  const flashModels = ids.filter((id) => id.includes("flash")).slice(0, 20);
+  const candidates = [GEMINI_MODEL, "gemini-flash-latest", "gemini-2.5-flash"].filter(
+    (id, i, all) => ids.includes(id) && all.indexOf(id) === i,
+  );
+
+  const prompt = "Reply with the single word OK.";
+  const jobs = candidates.flatMap((model) => [
+    timedPost(
+      `${GEMINI_API}/openai/chat/completions`,
+      { Authorization: `Bearer ${key}` },
+      { model, max_tokens: 512, messages: [{ role: "user", content: prompt }] },
+    ).then((r): ChatProbe => ({
+      model,
+      api: "openai",
+      ok: r.ok,
+      status: r.status,
+      ms: r.ms,
+      detail: r.text.slice(0, 160),
+    })),
+    timedPost(
+      `${GEMINI_API}/models/${model}:generateContent`,
+      { "x-goog-api-key": key },
+      { contents: [{ role: "user", parts: [{ text: prompt }] }] },
+    ).then((r): ChatProbe => ({
+      model,
+      api: "native",
+      ok: r.ok,
+      status: r.status,
+      ms: r.ms,
+      detail: r.text.slice(0, 160),
+    })),
+  ]);
+  return { flashModels, results: await Promise.all(jobs) };
+}
+
+const chatProbeCache: {
+  at: number;
+  result: Awaited<ReturnType<typeof probeGeminiChat>> | null;
+} = { at: 0, result: null };
 
 export async function GET(request: NextRequest) {
   const rateLimit = await applyRateLimit(request, "ai-status", {
@@ -132,7 +166,7 @@ export async function GET(request: NextRequest) {
     ),
   ]);
 
-  let geminiChat: ChatProbe | undefined;
+  let geminiChat: Awaited<ReturnType<typeof probeGeminiChat>> | null | undefined;
   if (request.nextUrl.searchParams.get("probe") === "chat") {
     if (Date.now() - chatProbeCache.at > PROBE_TTL_MS) {
       chatProbeCache.result = await probeGeminiChat();
