@@ -10,21 +10,38 @@ import {
 import { generateGrid3x3 } from "@/lib/terrain-derivatives";
 import type { GeodataResult } from "@/types";
 
+// Trimmed from a real 3DEP identify answer at Chester Morse Lake, WA.
 const identify = {
-  value: "512.3",
+  value: "477.013",
+  properties: { Values: ["477.571", "477.013", "477.013", "477.013"] },
   catalogItems: {
     features: [
-      { attributes: { Resolution_X: 10, ProductName: "USGS 1/3 arc-second", AcquisitionDate: null } },
-      { attributes: { Resolution_X: 1, ProductName: "USGS 1 Meter 10 x59y526 WA_KingCounty_2016", AcquisitionDate: 1459468800000 } },
+      { attributes: { OBJECTID: 145255, Name: "Ov_i02_L01_R0000005E_C00000010.tif", LowPS: 75, Category: 2, AcquisitionDate: null } },
+      {
+        attributes: {
+          OBJECTID: 48142, Name: "WA_KingCounty_2021_B21", LowPS: 1, Category: 1, ProductName: "USGS_3DEP",
+          AcquisitionDate: 1625788800000, Resolution_X: null, StartDate: 20210401, EndDate: "20210907",
+          title: "USGS 1 Meter 10 x59y525 WA_KingCounty_2021_B21",
+        },
+      },
+      {
+        attributes: {
+          OBJECTID: 5407, Name: "n48w122", LowPS: 10.307360350155633, Category: 1, AcquisitionDate: 1625788800000,
+          Resolution_X: "9.25925926922017E-05", StartDate: 19520101, EndDate: "20210907",
+        },
+      },
+      { attributes: { OBJECTID: 333, Name: "n48w122", LowPS: 30.92, Category: 1, StartDate: 19520101, EndDate: "20210907" } },
     ],
   },
-  catalogItemVisibilities: [1, 1],
+  catalogItemVisibilities: [1, 0, 0, 0],
 };
 
 // A plane rising 1 m per 3 m to the east: about 18.4 degrees, facing west.
-function planeSamples() {
+function planeSamples(resolution = 1, rasterId = 48142) {
   const values = [0, 1, 2, 0, 1, 2, 0, 1, 2].map((v) => 500 + v);
-  return { samples: values.map((value, locationId) => ({ locationId, value: String(value) })) };
+  return {
+    samples: values.map((value, locationId) => ({ locationId, value: String(value), rasterId, resolution })),
+  };
 }
 
 describe("1 m LiDAR terrain", () => {
@@ -44,23 +61,36 @@ describe("1 m LiDAR terrain", () => {
     expect(parseSamples({ error: { code: 400 } }, 2)).toEqual([null, null]);
   });
 
-  it("picks the finest dataset and its survey year", () => {
+  it("skips overview pyramids and reads the survey year from the project name", () => {
     expect(parseIdentify(identify)).toEqual({
       resolutionM: 1,
-      surveyYear: 2016,
-      surveyName: "USGS 1 Meter 10 x59y526 WA_KingCounty_2016",
+      surveyYear: 2021,
+      surveyName: "WA_KingCounty_2021_B21",
     });
+    // Matching the sample's raster wins over the finest dataset.
+    expect(parseIdentify(identify, 5407)?.surveyYear).toBe(2021);
+    expect(parseIdentify(identify, 5407)?.resolutionM).toBeCloseTo(10.3, 1);
     expect(parseIdentify({})).toBeNull();
+  });
+
+  it("reads yyyymmdd dates when the name has no year", () => {
+    const noYearName = {
+      catalogItems: { features: [{ attributes: { OBJECTID: 1, Name: "tile_x59y525", LowPS: 1, Category: 1, EndDate: "20190907" } }] },
+    };
+    expect(parseIdentify(noYearName)?.surveyYear).toBe(2019);
   });
 
   it("computes slope in meters and skips spots without LiDAR", () => {
     const lidar = lidarTerrainFrom(planeSamples(), identify);
     expect(lidar?.source).toBe("usgs_3dep_lidar");
     expect(lidar?.slopeDegrees).toBeCloseTo(18.43, 1);
-    expect(lidar?.surveyYear).toBe(2016);
+    expect(lidar?.surveyYear).toBe(2021);
+    expect(lidar?.resolutionM).toBe(1);
 
-    const tenMeterOnly = { ...identify, catalogItems: { features: [identify.catalogItems.features[0]] }, catalogItemVisibilities: [1] };
-    expect(lidarTerrainFrom(planeSamples(), tenMeterOnly)).toBeNull();
+    expect(lidarTerrainFrom(planeSamples(10.3, 5407), identify)).toBeNull();
+    // Flat LiDAR water reads as 0 degrees.
+    const lake = { samples: Array.from({ length: 9 }, (_, locationId) => ({ locationId, value: "477.01", rasterId: 48142, resolution: 1 })) };
+    expect(lidarTerrainFrom(lake, identify)?.slopeDegrees).toBe(0);
   });
 
   it("keeps 10 m numbers that LiDAR lacks and labels the source", () => {
@@ -70,11 +100,17 @@ describe("1 m LiDAR terrain", () => {
     } as unknown as GeodataResult;
     const merged = mergeLidarTerrain(base, {
       slopeDegrees: 20, aspectDegrees: null, terrainRuggednessIndex: null, relativeReliefM: null,
-      source: "usgs_3dep_lidar", resolutionM: 1, surveyYear: 2016,
+      source: "usgs_3dep_lidar", resolutionM: 1, surveyYear: 2021,
     });
     expect(merged.terrainDerivatives?.slopeDegrees).toBe(20);
     expect(merged.terrainDerivatives?.aspectDegrees).toBe(90);
-    expect(merged.sources.terrainDerivatives?.freshness).toContain("1 m LiDAR, flown 2016");
+    expect(merged.sources.terrainDerivatives?.freshness).toContain("1 m LiDAR, flown 2021");
     expect(formatResolution(0.5)).toBe("0.5 m");
+
+    const flat = mergeLidarTerrain(base, {
+      slopeDegrees: 0, aspectDegrees: null, terrainRuggednessIndex: 0, relativeReliefM: 0,
+      source: "usgs_3dep_lidar", resolutionM: 1, surveyYear: 2021,
+    });
+    expect(flat.terrainDerivatives?.aspectDegrees).toBeNull();
   });
 });

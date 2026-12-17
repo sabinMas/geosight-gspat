@@ -81,59 +81,75 @@ export function parseSamples(json: unknown, count: number): (number | null)[] {
   return result;
 }
 
-function yearFrom(value: unknown): number | null {
+/** Which dataset 3DEP used under the center sample, and its pixel size. */
+export function parseSampleSource(json: unknown, centerIndex = 4): { rasterId: number | null; resolutionM: number | null } {
+  const samples = (json as { samples?: unknown })?.samples;
+  if (!Array.isArray(samples)) return { rasterId: null, resolutionM: null };
+  const center =
+    samples.find((sample) => toNumber((sample as { locationId?: unknown }).locationId) === centerIndex) ??
+    samples[centerIndex];
+  const c = (center ?? {}) as { rasterId?: unknown; resolution?: unknown };
+  const resolution = toNumber(c.resolution);
+  return {
+    rasterId: toNumber(c.rasterId),
+    resolutionM: resolution !== null && resolution > 0 && resolution <= 100 ? resolution : null,
+  };
+}
+
+function yearIn(value: unknown): number | null {
   const n = toNumber(value);
   if (n !== null) {
     if (n >= 1990 && n <= 2100) return Math.round(n);
+    // 3DEP writes dates as yyyymmdd, as a number or a string.
+    if (n >= 19_900_101 && n <= 21_001_231) return Math.floor(n / 10_000);
     // Epoch milliseconds
-    if (n > 6e11) {
-      const year = new Date(n).getUTCFullYear();
-      return year >= 1990 && year <= 2100 ? year : null;
-    }
+    if (n > 6e11 && n < 5e12) return new Date(n).getUTCFullYear();
     return null;
   }
   if (typeof value === "string") {
-    const match = value.match(/\b(19|20)\d{2}\b/);
-    return match ? Number(match[0]) : null;
+    const match = value.match(/(?:^|[^0-9])((?:19|20)\d{2})(?:[^0-9]|$)/);
+    return match ? Number(match[1]) : null;
   }
   return null;
 }
 
-/** Resolution and survey year of the finest dataset under the spot. */
-export function parseIdentify(json: unknown): LidarSurvey | null {
+/**
+ * Pixel size and survey year of the dataset under the spot. The 3DEP catalog
+ * mixes real datasets (Category 1) with overview pyramids (Category 2), and
+ * puts the pixel size in LowPS; Resolution_X is often empty or in degrees.
+ */
+export function parseIdentify(json: unknown, rasterId: number | null = null): LidarSurvey | null {
   const body = json as {
     catalogItems?: { features?: Array<{ attributes?: Record<string, unknown> }> };
-    catalogItemVisibilities?: unknown[];
+    properties?: { Values?: unknown[] };
   };
   const features = body?.catalogItems?.features;
   if (!Array.isArray(features) || features.length === 0) return null;
-  const visibility = Array.isArray(body.catalogItemVisibilities) ? body.catalogItemVisibilities : [];
+  const values = Array.isArray(body.properties?.Values) ? body.properties.Values : [];
 
   const candidates = features
     .map((feature, index) => {
       const a = feature.attributes ?? {};
-      const resolution = toNumber(a.Resolution_X) ?? toNumber(a.LowPS);
+      const lowPs = toNumber(a.LowPS);
+      const name = [a.Name, a.title].find((v): v is string => typeof v === "string" && v.trim() !== "") ?? null;
       return {
-        visible: visibility.length === 0 || toNumber(visibility[index]) !== 0,
-        resolutionM: resolution !== null && resolution > 0 && resolution <= 100 ? resolution : null,
+        objectId: toNumber(a.OBJECTID),
+        isDataset: toNumber(a.Category) === 1 || (a.Category === undefined && lowPs !== null),
+        hasValue: values.length === 0 || toNumber(values[index]) !== null,
+        resolutionM: lowPs !== null && lowPs > 0 && lowPs <= 100 ? lowPs : null,
         surveyYear:
-          yearFrom(a.AcquisitionDate) ?? yearFrom(a.EndDate) ?? yearFrom(a.StartDate) ?? yearFrom(a.ProductName),
-        surveyName: typeof a.ProductName === "string" && a.ProductName.trim() ? a.ProductName.trim() : null,
+          yearIn(a.Name) ?? yearIn(a.EndDate) ?? yearIn(a.StartDate) ?? yearIn(a.AcquisitionDate),
+        surveyName: name ? name.trim() : null,
       };
     })
-    .filter((c) => c.resolutionM !== null);
-  if (candidates.length === 0) return null;
+    .filter((c) => c.isDataset && c.hasValue && c.resolutionM !== null);
 
-  const pool = candidates.some((c) => c.visible) ? candidates.filter((c) => c.visible) : candidates;
-  pool.sort((a, b) => (a.resolutionM ?? 99) - (b.resolutionM ?? 99));
-  const best = pool[0];
+  const match = rasterId !== null ? candidates.find((c) => c.objectId === rasterId) : undefined;
+  const best = match ?? [...candidates].sort((a, b) => (a.resolutionM ?? 99) - (b.resolutionM ?? 99))[0];
+  if (!best) return null;
   return { resolutionM: best.resolutionM, surveyYear: best.surveyYear, surveyName: best.surveyName };
 }
 
-/**
- * LiDAR terrain for a spot, or null where 3DEP has no LiDAR or the service
- * doesn't answer. Throws only on programming errors.
- */
 async function getJson(url: string): Promise<unknown> {
   try {
     const response = await fetchWithTimeout(url, {}, REQUEST_TIMEOUT_MS);
@@ -163,14 +179,16 @@ export function lidarTerrainFrom(
   identify: unknown,
   count = 9,
 ): TerrainDerivatives | null {
-  const survey = parseIdentify(identify);
-  if (!survey || survey.resolutionM === null || survey.resolutionM > MAX_LIDAR_RESOLUTION_M) return null;
+  const source = parseSampleSource(samples, Math.floor(count / 2));
+  const survey = parseIdentify(identify, source.rasterId);
+  const resolutionM = source.resolutionM ?? survey?.resolutionM ?? null;
+  if (resolutionM === null || resolutionM > MAX_LIDAR_RESOLUTION_M) return null;
   const derived = deriveFromWindow(parseSamples(samples, count), LIDAR_SAMPLE_SPACING_M, {
     source: "usgs_3dep_lidar",
-    resolutionM: survey.resolutionM,
+    resolutionM,
   });
   if (!derived) return null;
-  return { ...derived, surveyYear: survey.surveyYear, surveyName: survey.surveyName };
+  return { ...derived, surveyYear: survey?.surveyYear ?? null, surveyName: survey?.surveyName ?? null };
 }
 
 export function needsLidarTerrain(g: GeodataResult, center: Coordinates): boolean {
@@ -182,7 +200,14 @@ export function mergeLidarTerrain(g: GeodataResult, lidar: TerrainDerivatives): 
   const previous = g.terrainDerivatives;
   const terrainDerivatives: TerrainDerivatives = {
     ...lidar,
-    aspectDegrees: lidar.aspectDegrees ?? previous?.aspectDegrees ?? null,
+    // Flat LiDAR ground (often hydro-flattened water) has no facing direction,
+    // so only borrow the 10 m aspect when LiDAR had no slope at all.
+    aspectDegrees:
+      lidar.slopeDegrees === null
+        ? (previous?.aspectDegrees ?? null)
+        : lidar.slopeDegrees < 1
+          ? null
+          : (lidar.aspectDegrees ?? previous?.aspectDegrees ?? null),
     terrainRuggednessIndex: lidar.terrainRuggednessIndex ?? previous?.terrainRuggednessIndex ?? null,
     relativeReliefM: lidar.relativeReliefM ?? previous?.relativeReliefM ?? null,
   };
