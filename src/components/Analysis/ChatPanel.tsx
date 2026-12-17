@@ -89,9 +89,6 @@ export function ChatPanel({
   const [loading, setLoading] = useState(false);
   const [aiStatus, setAiStatus] = useState<{
     liveAnalysisAvailable: boolean;
-    reachable?: boolean;
-    authValid?: boolean;
-    lastError?: string;
   } | null>(null);
   const [showSuggestions, setShowSuggestions] = useState(true);
   const [showGrounding, setShowGrounding] = useState(false);
@@ -165,17 +162,11 @@ export function ChatPanel({
 
         const payload = (await response.json()) as {
           liveAnalysisAvailable?: boolean;
-          analysisProviders?: {
-            cerebras?: { reachable?: boolean; authValid?: boolean; lastError?: string };
-          };
         };
 
         if (!cancelled) {
           setAiStatus({
             liveAnalysisAvailable: Boolean(payload.liveAnalysisAvailable),
-            reachable: payload.analysisProviders?.cerebras?.reachable,
-            authValid: payload.analysisProviders?.cerebras?.authValid,
-            lastError: payload.analysisProviders?.cerebras?.lastError,
           });
         }
       } catch {
@@ -389,11 +380,7 @@ export function ChatPanel({
         <CardTitle>{locationName}</CardTitle>
         {aiStatus?.liveAnalysisAvailable === false ? (
           <div className="inline-flex w-fit rounded-full border border-[color:var(--warning-border)] bg-[var(--warning-soft)] px-3 py-1 text-xs font-medium uppercase tracking-[0.16em] text-[var(--warning-foreground)]">
-            {aiStatus.reachable === false
-              ? "Fallback mode — API unreachable"
-              : aiStatus.authValid === false
-                ? "Fallback mode — API key invalid"
-                : "Fallback mode"}
+            AI unavailable · built-in summaries
           </div>
         ) : null}
       </CardHeader>
@@ -505,13 +492,14 @@ export function ChatPanel({
                     {message.mode === "fallback" ? (
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="inline-flex items-center rounded-full border border-[color:var(--warning-border)] bg-[var(--warning-soft)] px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--warning-foreground)]">
-                          Deterministic backup
+                          Built-in summary
                         </span>
-                        {message.fallbackReason ? (
-                          <span className="text-[10px] text-[var(--muted-foreground)]">
-                            ({message.fallbackReason})
-                          </span>
-                        ) : null}
+                        <span
+                          className="text-[10px] text-[var(--muted-foreground)]"
+                          title={message.fallbackReason}
+                        >
+                          AI is unavailable right now, so this answer comes from the data alone.
+                        </span>
                       </div>
                     ) : null}
                     <MarkdownContent content={message.content} />

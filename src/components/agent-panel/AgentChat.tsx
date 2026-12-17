@@ -543,14 +543,9 @@ export default function AgentChat() {
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       {activeResponseMode === "fallback" ? (
         <div className="rounded-xl border border-[color:var(--warning-border)] bg-[var(--warning-soft)] px-4 py-3 text-sm text-[var(--warning-foreground)]">
-          <div>
-            Fallback mode is active. This reply used GeoSight&apos;s built-in deterministic backup instead of a live model.
+          <div title={activeFallbackReason ?? undefined}>
+            AI is unavailable right now. This reply is GeoSight&apos;s built-in summary of the data for this spot.
           </div>
-          {activeFallbackReason ? (
-            <div className="mt-1 text-xs text-[var(--muted-foreground)] font-mono">
-              Reason: {activeFallbackReason}
-            </div>
-          ) : null}
         </div>
       ) : null}
 
