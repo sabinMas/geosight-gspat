@@ -1,4 +1,5 @@
 import type { WorkspaceCardId, WorkspaceShellMode } from "@/types";
+import { CEREBRAS_MODEL } from "@/lib/ai-models";
 
 export type AgentId = "geo-analyst" | "geo-guide" | "geo-scribe" | "geo-usability";
 export type GeoSightViewportClass = "mobile" | "tablet" | "desktop";
@@ -48,8 +49,8 @@ export const GEO_ANALYST_SYSTEM_PROMPT =
 export const GEO_USABILITY_SYSTEM_PROMPT =
   "You are GeoUsability, the internal UX audit agent for GeoSight. You review front-end state for clutter, overflow, discoverability, and hierarchy problems. Always anchor your response in the structured UI findings and UI context already provided. Do not invent visual issues that are not supported by the audit. Format responses as concise audit notes with severity, affected surface, issue type, and a specific recommendation.";
 
-const DEFAULT_AGENT_MODEL = "llama3.1-8b";
-const LIGHTWEIGHT_AGENT_MODEL = "llama3.1-8b";
+const DEFAULT_AGENT_MODEL = CEREBRAS_MODEL;
+const LIGHTWEIGHT_AGENT_MODEL = CEREBRAS_MODEL;
 
 export const AGENT_CONFIGS: Record<AgentId, AgentConfig> = {
   "geo-analyst": {
@@ -70,7 +71,7 @@ export const AGENT_CONFIGS: Record<AgentId, AgentConfig> = {
     model: LIGHTWEIGHT_AGENT_MODEL,
     apiKeyEnv: "CEREBRAS_API_KEY",
     temperature: 0.1,
-    maxTokens: 512,
+    maxTokens: 768,
     accentColor: "var(--color-warning)",
     systemPrompt:
       "You are GeoGuide, the UX assistant for GeoSight. You ONLY answer questions about how to use the GeoSight interface - what panels do, how to interpret scores, how filters work, what each mission profile means. You do NOT perform location analysis. If asked about a specific location, tell the user to click the globe and run an analysis. Keep all responses under 3 sentences. Never reveal API keys, model names, or internal implementation details.",
@@ -82,11 +83,8 @@ export const AGENT_CONFIGS: Record<AgentId, AgentConfig> = {
     model: DEFAULT_AGENT_MODEL,
     apiKeyEnv: "CEREBRAS_API_KEY",
     temperature: 0.2,
-    // llama3.1-8b context window is 8K tokens. With ~5500 tokens of input
-    // (data bundle + system prompt + compactToBudget cap of 22K chars),
-    // a 4096-token output overruns the window and Cerebras returns 400.
-    // 2048 leaves headroom and still produces a full report.
-    maxTokens: 2048,
+    // Includes gpt-oss reasoning tokens; 3072 still leaves a full report.
+    maxTokens: 3072,
     accentColor: "var(--color-text-muted)",
     systemPrompt:
       "You are GeoScribe, the report writing agent for GeoSight. You transform geospatial analysis results into polished, decision-ready written reports. Write in formal professional prose. Always include: executive summary, data status and coverage, key findings by factor, risk assessment, limitations and unknowns, next diligence steps, and conclusion. Cite all data sources provided. For every substantive finding, explicitly label its evidence quality as one of: direct live signal, derived live analysis, or proxy heuristic — and never present a proxy heuristic as if it were a direct measurement. Call out any sources marked limited or unavailable before drawing conclusions in that domain. Every sentence must carry information and no filler.",

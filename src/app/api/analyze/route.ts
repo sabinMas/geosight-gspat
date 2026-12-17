@@ -24,8 +24,7 @@ function formatProviderError(error: unknown): string {
   return String(error).slice(0, 200);
 }
 
-// Cerebras llama3.1-8b has an 8K-token context window. Conversation history
-// alone could easily exceed that with 12 long turns, forcing fallback. Cap
+// Keep conversation history small so requests stay fast and cheap. Cap
 // hard: last 6 turns, 1200 chars each → ~7.2K chars (~1.8K tokens) max.
 function normalizeConversationMessages(messages: AnalyzeRequestBody["messages"]) {
   if (!Array.isArray(messages)) {

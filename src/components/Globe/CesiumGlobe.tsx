@@ -300,6 +300,21 @@ interface CesiumGlobeProps {
   } | null) => void;
 }
 
+/** True when the browser can create a WebGL context for the 3D globe. */
+function browserSupportsWebGL() {
+  if (typeof document === "undefined") return true;
+  try {
+    const canvas = document.createElement("canvas");
+    return Boolean(canvas.getContext("webgl2") ?? canvas.getContext("webgl"));
+  } catch {
+    return false;
+  }
+}
+
+// After this many viewer resets in one session we stop retrying and hand the
+// page to the 2D map, instead of looping error popups over the globe.
+const MAX_VIEWER_RESETS = 3;
+
 export function CesiumGlobe({
   selectedPoint,
   selectedRegion,
@@ -354,6 +369,8 @@ export function CesiumGlobe({
   const [globeReady, setGlobeReady] = useState(false);
   const [terrainUnavailable, setTerrainUnavailable] = useState(false);
   const [viewerKey, setViewerKey] = useState(0);
+  const [fatalGlobeError, setFatalGlobeError] = useState<Error | null>(null);
+  const viewerResetCountRef = useRef(0);
   const [pointerInside, setPointerInside] = useState(false);
   const [identifyPopup, setIdentifyPopup] = useState<IdentifyPopupState | null>(null);
   const driveHudSpeedRef = useRef<HTMLSpanElement | null>(null);
@@ -434,6 +451,12 @@ export function CesiumGlobe({
       return;
     }
 
+    viewerResetCountRef.current += 1;
+    if (viewerResetCountRef.current > MAX_VIEWER_RESETS) {
+      setFatalGlobeError(new Error(`3D globe failed repeatedly (${reason})`));
+      return;
+    }
+
     console.warn(`[cesium-globe] resetting viewer after ${reason}`);
     setViewerReady(false);
     setGlobeReady(false);
@@ -456,9 +479,17 @@ export function CesiumGlobe({
     setViewerReady(false);
     setGlobeReady(false);
 
+    if (!browserSupportsWebGL()) {
+      setFatalGlobeError(new Error("WebGL is not available in this browser"));
+      return;
+    }
+
     let viewer: CesiumViewer;
     try {
       viewer = new CesiumViewer(host, {
+        // Errors are handled below (reset, then 2D fallback), so Cesium's own
+        // modal error panel must not cover the page.
+        showRenderLoopErrors: false,
         terrainProvider: new EllipsoidTerrainProvider(),
         animation: false,
         baseLayerPicker: false,
@@ -1826,6 +1857,11 @@ export function CesiumGlobe({
   });
 
   useRouteDisplay({ viewerRef, viewerReady, routeCoordinates });
+
+  // Hand off to GlobeErrorBoundary, which shows the 2D map with one notice.
+  if (fatalGlobeError) {
+    throw fatalGlobeError;
+  }
 
   if (!hasCesiumToken) {
     return (

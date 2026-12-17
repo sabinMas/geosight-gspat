@@ -18,7 +18,7 @@ function scoreFlood(geodata: GeodataResult): ResilienceDomain {
   const weight = 0.25;
   const floodZone = geodata.floodZone;
 
-  if (!floodZone) {
+  if (!floodZone || floodZone.source === "glofas") {
     return {
       key: "flood",
       label: "Flood",

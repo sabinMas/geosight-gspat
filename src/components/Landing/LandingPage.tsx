@@ -284,12 +284,8 @@ export function LandingPage() {
     }
   }, []);
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (window.localStorage.getItem(LANDING_WALKTHROUGH_STORAGE_KEY) === "true") return;
-    const timeout = window.setTimeout(() => setWalkthroughOpen(true), 900);
-    return () => window.clearTimeout(timeout);
-  }, []);
+  // The tour no longer opens by itself: first-time visitors land on the page
+  // they asked for and can start the tour from the hero.
 
   const selectedLens = useMemo(
     () => (selectedLensId ? EXPLORER_LENSES.find((l) => l.id === selectedLensId) : null) ?? null,
@@ -475,6 +471,14 @@ export function LandingPage() {
                 style={{ color: "var(--muted-foreground)" }}
               >
                 Or configure your own →
+              </button>
+              <button
+                type="button"
+                onClick={() => setWalkthroughOpen(true)}
+                className="text-sm transition hover:underline"
+                style={{ color: "var(--muted-foreground)" }}
+              >
+                Take a quick tour
               </button>
             </div>
           </div>

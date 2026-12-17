@@ -330,7 +330,8 @@ export function scoreFloodRisk(geodata: GeodataResult) {
   }
 
   const floodZone = geodata.floodZone;
-  if (!floodZone?.floodZone) {
+  // A GloFAS river-discharge forecast is not a mapped flood zone; score it as unknown.
+  if (!floodZone?.floodZone || floodZone.source === "glofas") {
     return 58;
   }
 
@@ -1454,9 +1455,12 @@ export function buildHazardResilienceSummary(geodata: GeodataResult): HazardResi
       label: "Flood",
       score: scoreFloodRisk(geodata),
       tier: getHazardTier(scoreFloodRisk(geodata)),
-      detail: geodata.floodZone?.floodZone
-        ? `FEMA zone ${geodata.floodZone.floodZone}${geodata.floodZone.label ? ` — ${geodata.floodZone.label}` : ""}`
-        : "No FEMA flood zone data — US-only coverage",
+      detail:
+        geodata.floodZone?.source === "fema" && geodata.floodZone.floodZone
+          ? `FEMA zone ${geodata.floodZone.floodZone}${geodata.floodZone.label ? ` — ${geodata.floodZone.label}` : ""}`
+          : geodata.floodZone?.source === "glofas"
+            ? `No FEMA zone returned. River discharge forecast (GloFAS): ${geodata.floodZone.dischargeRiskLabel ?? "unknown"}, not a flood zone.`
+            : "No FEMA flood zone data — US-only coverage",
       available: geodata.sources.floodZone.status !== "unavailable",
       coverage: "us_only",
     },
