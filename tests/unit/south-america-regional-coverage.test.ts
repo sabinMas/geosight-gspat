@@ -11,6 +11,19 @@ import { getNoaaWeatherHazards, noaaAvailable } from "@/lib/noaa-sa-weather-haza
 describe("South America Regional Coverage (Phase 3 South America Pack)", () => {
   jest.setTimeout(30000);
 
+  // Unit tests must not depend on live services. With the network turned off,
+  // each provider has to fall back to its "unavailable" structure, which is
+  // what these tests check. A live call made CI fail whenever MapBiomas was slow.
+  const realFetch = global.fetch;
+  beforeAll(() => {
+    global.fetch = jest.fn(() =>
+      Promise.reject(new Error("network disabled in unit tests")),
+    ) as unknown as typeof fetch;
+  });
+  afterAll(() => {
+    global.fetch = realFetch;
+  });
+
   // 10 representative South American cities
   const testLocations = [
     { name: "São Paulo, Brazil", lat: -23.5505, lng: -46.6333 },
