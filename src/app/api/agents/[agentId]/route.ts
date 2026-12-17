@@ -25,6 +25,9 @@ import {
   WorkspaceShellMode,
 } from "@/types";
 
+// Room for one provider to time out and the next to answer.
+export const maxDuration = 60;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

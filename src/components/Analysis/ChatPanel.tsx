@@ -261,7 +261,7 @@ export function ChatPanel({
 
       if (!response.ok) {
         const errData = (await response.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errData.error ?? "GeoSight couldn't analyze this request right now.");
+        throw new Error(errData.error ?? "AI is unavailable right now. Try again in a minute; the spot brief still has the live data.");
       }
 
       const contentType = response.headers.get("Content-Type") ?? "";
@@ -306,7 +306,7 @@ export function ChatPanel({
           fallbackReason?: string;
         };
         if (requestId !== analyzeRequestIdRef.current || controller.signal.aborted) return;
-        if (!data.answer) throw new Error(data.error ?? "GeoSight couldn't analyze this request right now.");
+        if (!data.answer) throw new Error(data.error ?? "AI is unavailable right now. Try again in a minute; the spot brief still has the live data.");
         const assistantMode: ChatReplyMode = data.fallbackMode ? "fallback" : "live";
         setMessages([
           ...nextMessages,
@@ -337,7 +337,7 @@ export function ChatPanel({
           content:
             error instanceof Error
               ? error.message
-              : "GeoSight couldn't analyze this request right now.",
+              : "AI is unavailable right now. Try again in a minute; the spot brief still has the live data.",
         },
       ]);
     } finally {

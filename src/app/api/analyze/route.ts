@@ -12,6 +12,9 @@ import {
 import { runGroqAnalysisStream } from "@/lib/groq";
 import { AnalyzeRequestBody } from "@/types";
 
+// Room for one provider to time out and the next to answer.
+export const maxDuration = 60;
+
 function formatProviderError(error: unknown): string {
   if (error instanceof AnalysisProviderError) {
     return error.status != null
@@ -112,8 +115,10 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // Standard (non-streaming) path — also used as fallback when streaming fails
+  // Standard (non-streaming) path. When streaming already tried every
+  // provider, go straight to the built-in answer rather than wait twice.
   const result = await runAnalysisWithFallback(payload, profile, {
+    skipProviders: Boolean(body.stream),
     fallbackAnswer: buildFallbackAssessment(payload, profile),
     onProviderFailure(provider, error) {
       if (!providerErrorReason) providerErrorReason = formatProviderError(error);

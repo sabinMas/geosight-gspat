@@ -116,7 +116,9 @@ export function getChatProviders(): ChatProvider[] {
       url: GEMINI_BASE_URL,
       keys: [geminiKey],
       model: () => GEMINI_MODEL,
-      extraParams: () => ({}),
+      // Gemini 3 thinks at "high" by default, which can take longer than a
+      // serverless request allows. Low keeps answers quick.
+      extraParams: () => ({ reasoning_effort: "low" }),
       maxTokens: (requested) => Math.max(requested, 4096),
     });
   }
@@ -131,6 +133,12 @@ function activeProviders(): ChatProvider[] {
   return ready.length > 0 ? ready : all;
 }
 
+// Each attempt gets at most this long to start answering, and the whole
+// chain stays inside the route's time limit.
+const ATTEMPT_TIMEOUT_MS = 22_000;
+const CHAIN_BUDGET_MS = 50_000;
+const MIN_ATTEMPT_MS = 4_000;
+
 type ChatRequest = {
   messages: CoreMessage[];
   temperature: number;
@@ -140,7 +148,11 @@ type ChatRequest = {
   logLabel: string;
 };
 
-async function postToProvider(provider: ChatProvider, request: ChatRequest) {
+async function postToProvider(
+  provider: ChatProvider,
+  request: ChatRequest,
+  deadline: number,
+) {
   const model = provider.model(request.requestedModel);
   const body = JSON.stringify({
     model,
@@ -152,14 +164,28 @@ async function postToProvider(provider: ChatProvider, request: ChatRequest) {
   });
 
   const send = async (key: string) => {
+    const remaining = deadline - Date.now();
+    if (remaining < MIN_ATTEMPT_MS) {
+      throw new AnalysisProviderError(provider.errorName, "out_of_time");
+    }
+    const controller = new AbortController();
+    // Abort if the provider hasn't started answering in time. Once headers
+    // arrive, a stream may keep going until the overall deadline.
+    let timer = setTimeout(() => controller.abort(), Math.min(ATTEMPT_TIMEOUT_MS, remaining));
     try {
-      return await fetch(provider.url, {
+      const response = await fetch(provider.url, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
         body,
-        signal: AbortSignal.timeout(25_000),
+        signal: controller.signal,
       });
+      clearTimeout(timer);
+      timer = setTimeout(() => controller.abort(), Math.max(deadline - Date.now(), 1_000));
+      // Let the body timer go once the caller has finished reading.
+      (timer as { unref?: () => void }).unref?.();
+      return response;
     } catch (error) {
+      clearTimeout(timer);
       throw normalizeProviderError(error, provider.errorName);
     }
   };
@@ -193,8 +219,9 @@ async function postToProvider(provider: ChatProvider, request: ChatRequest) {
  * error when none does, or missing_config when no provider is set up.
  */
 async function withProviderChain<T>(
-  run: (provider: ChatProvider) => Promise<T>,
+  run: (provider: ChatProvider, deadline: number) => Promise<T>,
 ): Promise<T> {
+  const deadline = Date.now() + CHAIN_BUDGET_MS;
   const providers = activeProviders();
   if (providers.length === 0) {
     throw new AnalysisProviderError("groq", "missing_config");
@@ -202,18 +229,21 @@ async function withProviderChain<T>(
   let lastError: unknown;
   for (const provider of providers) {
     try {
-      return await run(provider);
+      if (deadline - Date.now() < MIN_ATTEMPT_MS) break;
+      return await run(provider, deadline);
     } catch (error) {
       lastError = error;
       console.warn(`[ai] ${provider.id} failed, trying next provider if any`);
     }
   }
-  throw normalizeProviderError(lastError, providers[providers.length - 1].errorName);
+  throw lastError
+    ? normalizeProviderError(lastError, providers[providers.length - 1].errorName)
+    : new AnalysisProviderError("groq", "out_of_time");
 }
 
 async function completeJson(request: ChatRequest): Promise<AnalysisResult> {
-  return withProviderChain(async (provider) => {
-    const { response, model } = await postToProvider(provider, request);
+  return withProviderChain(async (provider, deadline) => {
+    const { response, model } = await postToProvider(provider, request, deadline);
     let json: unknown;
     try {
       json = await response.json();
@@ -318,7 +348,7 @@ export async function runGroqAnalysisStream(
   };
 
   const response = await withProviderChain(
-    async (provider) => (await postToProvider(provider, request)).response,
+    async (provider, deadline) => (await postToProvider(provider, request, deadline)).response,
   );
   return sseToTextStream(response.body!);
 }
