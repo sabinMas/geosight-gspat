@@ -674,6 +674,24 @@ export interface HousingMarketResult {
   series: HousingMarketSeriesPoint[];
 }
 
+export interface FieldAccessFeature {
+  name: string | null;
+  /** OpenStreetMap kind, for example "track", "path", "stream". */
+  kind: string;
+  distanceKm: number;
+}
+
+export interface FieldAccess {
+  nearestRoad: FieldAccessFeature | null;
+  nearestTrail: FieldAccessFeature | null;
+  nearestWater: FieldAccessFeature | null;
+  trailheadCount: number;
+  /** Roads, trails and water were searched this far out; trailheads farther. */
+  searchRadiusM: number;
+  trailheadRadiusM: number;
+  checkedAt: string;
+}
+
 export interface GeodataResult {
   coordinates: { lat: number; lng: number };
   elevationMeters: number | null;
@@ -749,6 +767,8 @@ export interface GeodataResult {
   seismicHazard: SeismicHazardResult | null;
   soilProfileExtended: SoilProfileExtended | null;
   terrainDerivatives: TerrainDerivatives | null;
+  /** Roads, trails, water and trailheads looked up from the user's own browser. */
+  fieldAccess?: FieldAccess | null;
   datasetAttempts?: DatasetAttemptSummary[];
   sources: {
     elevation: DataSourceMeta;

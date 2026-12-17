@@ -40,6 +40,35 @@ function terrainSourceLabel(terrain: GeodataResult["terrainDerivatives"]) {
   return null;
 }
 
+const KIND_LABELS: Record<string, string> = {
+  track: "dirt track",
+  service: "service road",
+  unclassified: "minor road",
+  residential: "residential road",
+  footway: "footpath",
+  bridleway: "horse trail",
+  path: "trail",
+  water: "lake or pond",
+  lake: "lake",
+  pond: "pond",
+  reservoir: "reservoir",
+};
+
+function miles(km: number): string {
+  const mi = km * 0.621371;
+  if (mi < 0.1) return `${Math.round(km * 3280.84 / 10) * 10} ft`;
+  return `${mi < 10 ? mi.toFixed(1) : Math.round(mi)} mi`;
+}
+
+function accessLine(
+  feature: { name: string | null; kind: string; distanceKm: number } | null,
+  radiusM: number,
+): string {
+  if (!feature) return `None mapped within ${miles(radiusM / 1000)}`;
+  const kind = KIND_LABELS[feature.kind] ?? feature.kind;
+  return `${feature.name ? `${feature.name} (${kind})` : titleCase(kind)}, ${miles(feature.distanceKm)}`;
+}
+
 function Stat({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
     <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
@@ -126,6 +155,29 @@ export function FieldBrief({ geodata, loading, savedBriefAt }: FieldBriefProps) 
               </div>
             </div>
           ))}
+        </div>
+      ) : null}
+
+      {geodata.fieldAccess ? (
+        <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
+          <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
+            Getting in
+          </div>
+          <dl className="mt-1 grid grid-cols-[4.5rem_1fr] gap-x-2 gap-y-1 text-sm text-[var(--foreground)]">
+            <dt className="text-[var(--muted-foreground)]">Road</dt>
+            <dd>{accessLine(geodata.fieldAccess.nearestRoad, geodata.fieldAccess.searchRadiusM)}</dd>
+            <dt className="text-[var(--muted-foreground)]">Trail</dt>
+            <dd>{accessLine(geodata.fieldAccess.nearestTrail, geodata.fieldAccess.searchRadiusM)}</dd>
+            <dt className="text-[var(--muted-foreground)]">Water</dt>
+            <dd>{accessLine(geodata.fieldAccess.nearestWater, geodata.fieldAccess.searchRadiusM)}</dd>
+            <dt className="text-[var(--muted-foreground)]">Trailheads</dt>
+            <dd>
+              {geodata.fieldAccess.trailheadCount} within {miles(geodata.fieldAccess.trailheadRadiusM / 1000)}
+            </dd>
+          </dl>
+          <div className="mt-1 text-[11px] text-[var(--muted-foreground)]">
+            Straight-line distances from OpenStreetMap. Mapped is not the same as open to the public.
+          </div>
         </div>
       ) : null}
 
