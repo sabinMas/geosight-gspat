@@ -7,6 +7,7 @@ import { calculateProfileScore } from "@/lib/scoring";
 import { DEFAULT_GLOBE_VIEW } from "@/lib/starter-regions";
 import { describeSavedAge, findSavedBrief, roundCoordinate, saveBrief } from "@/lib/offline-briefs";
 import { fetchFieldAccess, mergeFieldAccess, needsFieldAccess } from "@/lib/field-access";
+import { fetchDeviceWeather, mergeDeviceWeather, needsDeviceWeather } from "@/lib/weather-fallback";
 import { Coordinates, GeodataResult, MissionProfile, SiteScore } from "@/types";
 
 const GEODATA_REQUEST_TIMEOUT_MS = 18_000;
@@ -105,6 +106,7 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
   const online = useOnlineStatus();
   const lastRequestKeyRef = useRef<string | null>(null);
   const fieldAccessTriedRef = useRef<string | null>(null);
+  const weatherTriedRef = useRef<string | null>(null);
   const [fieldAccessFailedKey, setFieldAccessFailedKey] = useState<string | null>(null);
 
   useEffect(() => {
@@ -227,6 +229,37 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
       .catch((err) => {
         console.warn("[field-access] lookup from this device failed:", err);
         setFieldAccessFailedKey(requestKey);
+      });
+  }, [geodata, online, savedBriefAt, coords.lat, coords.lng]);
+
+  // When the server came back without weather (usually Open-Meteo's per-address
+  // limit), ask Open-Meteo from this device and fold the forecast into the brief.
+  useEffect(() => {
+    if (!geodata || !online || savedBriefAt !== null || !needsDeviceWeather(geodata)) {
+      return;
+    }
+    const requestKey = `${roundCoordinate(coords.lat)}:${roundCoordinate(coords.lng)}`;
+    if (weatherTriedRef.current === requestKey || lastRequestKeyRef.current !== requestKey) {
+      return;
+    }
+    weatherTriedRef.current = requestKey;
+    const lat = coords.lat;
+    const lng = coords.lng;
+
+    fetchDeviceWeather({ lat, lng })
+      .then((snapshot) => {
+        const cached = geodataCache.get(requestKey);
+        if (cached) {
+          const merged = mergeDeviceWeather(cached.data, snapshot);
+          geodataCache.set(requestKey, { data: merged, cachedAt: cached.cachedAt });
+          saveBrief(lat, lng, merged);
+        }
+        if (lastRequestKeyRef.current === requestKey) {
+          setGeodata((current) => (current ? mergeDeviceWeather(current, snapshot) : current));
+        }
+      })
+      .catch((err) => {
+        console.warn("[weather] lookup from this device failed:", err);
       });
   }, [geodata, online, savedBriefAt, coords.lat, coords.lng]);
 
