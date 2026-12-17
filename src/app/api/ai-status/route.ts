@@ -104,7 +104,14 @@ async function probeGeminiChat(): Promise<{ flashModels: string[]; results: Chat
     .catch(() => ({ data: [] as { id?: string }[] }));
   const ids = (list.data ?? []).map((m) => String(m.id ?? "").replace(/^models\//, ""));
   const flashModels = ids.filter((id) => id.includes("flash")).slice(0, 20);
-  const candidates = [GEMINI_MODEL, "gemini-flash-latest", "gemini-2.5-flash"].filter(
+  const candidates = [
+    GEMINI_MODEL,
+    "gemini-flash-latest",
+    "gemini-flash-lite-latest",
+    "gemini-3.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+  ].filter(
     (id, i, all) => ids.includes(id) && all.indexOf(id) === i,
   );
 
