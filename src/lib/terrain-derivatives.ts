@@ -23,7 +23,10 @@ const SRTM_SPACING_M = 90;
  */
 export async function getTerrainDerivatives(coords: Coordinates): Promise<TerrainDerivatives | null> {
   if (isLikelyUsCoordinate(coords)) {
-    const fromThreeDep = await getThreeDepDerivatives(coords).catch(() => null);
+    const fromThreeDep = await getThreeDepDerivatives(coords).catch((error: unknown) => {
+      console.warn("[terrain] 3DEP slope failed, using SRTM", error instanceof Error ? error.message : error);
+      return null;
+    });
     if (fromThreeDep) return fromThreeDep;
   }
   return getSrtmDerivatives(coords);
@@ -50,7 +53,10 @@ export async function getThreeDepDerivatives(
       signal: controller.signal,
       next: { revalidate: 60 * 60 * 24 },
     } as RequestInit);
-    if (!response.ok) return null;
+    if (!response.ok) {
+      console.warn(`[terrain] 3DEP getSamples returned ${response.status}`);
+      return null;
+    }
     const data = (await response.json()) as {
       samples?: Array<{ locationId?: number; value?: string | number; resolution?: number }>;
     };
@@ -63,6 +69,9 @@ export async function getThreeDepDerivatives(
       // 3DEP returns a large negative NoData value outside coverage.
       dem[id] = typeof value === "number" && Number.isFinite(value) && value > -1000 ? value : null;
       if (id === 4 && typeof sample.resolution === "number") centerResolution = sample.resolution;
+    }
+    if (!data.samples?.length) {
+      console.warn("[terrain] 3DEP getSamples returned no samples", JSON.stringify(data).slice(0, 200));
     }
     return deriveFromWindow(dem, THREEDEP_SPACING_M, {
       source: "usgs_3dep",
