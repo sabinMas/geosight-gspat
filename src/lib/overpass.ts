@@ -24,19 +24,47 @@ const OVERPASS_HEADERS = {
 
 type FetchLike = typeof fetch;
 
+export type OverpassJson = { elements?: OverpassElement[]; remark?: string };
+
+/** Overpass error pages carry the reason in <p><strong>Error</strong>: …</p>. */
+function overpassErrorText(text: string) {
+  const stripped = text
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const match = stripped.match(/Error\s*:?\s*(.{0,160})/i);
+  return (match ? match[1] : stripped.slice(0, 160)).trim();
+}
+
+export function parseOverpassJson(text: string): OverpassJson {
+  let json: OverpassJson;
+  try {
+    json = JSON.parse(text) as OverpassJson;
+  } catch {
+    throw new Error(`not JSON: ${overpassErrorText(text)}`);
+  }
+  // A query that runs out of time or memory still answers JSON, with a remark and
+  // whatever elements it got so far. That partial answer is not trustworthy.
+  if (json.remark && /runtime error|timed out|out of memory/i.test(json.remark)) {
+    throw new Error(`remark: ${json.remark.slice(0, 160)}`);
+  }
+  return json;
+}
+
 export async function fetchOverpass(
   query: string,
   cacheSeconds: number,
   fetchImpl: FetchLike = fetch,
   hedgeMs = OVERPASS_HEDGE_MS,
-): Promise<Response> {
+): Promise<OverpassJson> {
   const body = `data=${encodeURIComponent(query)}`;
   const controllers = OVERPASS_ENDPOINTS.map(() => new AbortController());
   const timers: Array<ReturnType<typeof setTimeout>> = [];
   const errors: string[] = [];
   let settled = false;
 
-  const attempt = async (index: number): Promise<Response> => {
+  const attempt = async (index: number): Promise<OverpassJson> => {
     const endpoint = OVERPASS_ENDPOINTS[index];
     const controller = controllers[index];
     const timeout = setTimeout(() => controller.abort("timeout"), OVERPASS_PER_MIRROR_TIMEOUT_MS);
@@ -51,7 +79,10 @@ export async function fetchOverpass(
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
-      return response;
+      // A busy or failing mirror can answer 200 with an XHTML error page, so only
+      // a reply that parses as Overpass JSON counts as an answer.
+      const text = await response.text();
+      return parseOverpassJson(text);
     } catch (err) {
       if (!settled) {
         const reason =
@@ -70,13 +101,13 @@ export async function fetchOverpass(
 
   const attempts = OVERPASS_ENDPOINTS.map(
     (_, index) =>
-      new Promise<{ index: number; response: Response }>((resolve, reject) => {
+      new Promise<{ index: number; json: OverpassJson }>((resolve, reject) => {
         const run = () => {
           if (settled) {
             reject(new Error("cancelled"));
             return;
           }
-          attempt(index).then((response) => resolve({ index, response }), reject);
+          attempt(index).then((json) => resolve({ index, json }), reject);
         };
         if (index === 0) {
           run();
@@ -87,12 +118,12 @@ export async function fetchOverpass(
   );
 
   try {
-    const { index: winner, response } = await Promise.any(attempts);
+    const { index: winner, json } = await Promise.any(attempts);
     settled = true;
     controllers.forEach((controller, index) => {
       if (index !== winner) controller.abort("lost");
     });
-    return response;
+    return json;
   } catch {
     settled = true;
     console.warn(`[overpass] all mirrors failed: ${errors.join("; ")}`);
@@ -320,11 +351,7 @@ export async function fetchNearbyInfrastructure(bbox: BoundingBox) {
     out tags center;
   `;
 
-  const response = await fetchOverpass(query, 60 * 60 * 6);
-
-  return (await response.json()) as {
-    elements?: OverpassElement[];
-  };
+  return fetchOverpass(query, 60 * 60 * 6);
 }
 
 export async function fetchNearbyPlaces(
@@ -333,9 +360,7 @@ export async function fetchNearbyPlaces(
   category: NearbyPlaceCategory,
 ) {
   const query = buildNearbyQuery(category, coords);
-  const response = await fetchOverpass(query, 60 * 30);
-
-  const json = (await response.json()) as { elements?: OverpassElement[] };
+  const json = await fetchOverpass(query, 60 * 30);
   const elements = json.elements ?? [];
 
   const mappedPlaces: Array<NearbyPlace | null> = elements

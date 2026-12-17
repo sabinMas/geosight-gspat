@@ -1,4 +1,4 @@
-import { fetchOverpass, OVERPASS_ENDPOINTS } from "@/lib/overpass";
+import { fetchOverpass, OVERPASS_ENDPOINTS, parseOverpassJson } from "@/lib/overpass";
 
 function okResponse(tag: string) {
   return new Response(JSON.stringify({ elements: [{ id: 1, type: "node", tags: { from: tag } }] }), {
@@ -26,9 +26,8 @@ describe("fetchOverpass", () => {
       calls.push(String(url));
       return delayed(5, () => okResponse(String(url)), init?.signal);
     });
-    const response = await fetchOverpass("[out:json];node(1);out;", 60, fetchImpl as typeof fetch, 50);
-    const json = await response.json();
-    expect(json.elements[0].tags.from).toBe(OVERPASS_ENDPOINTS[0]);
+    const json = await fetchOverpass("[out:json];node(1);out;", 60, fetchImpl as typeof fetch, 50);
+    expect(json.elements?.[0].tags?.from).toBe(OVERPASS_ENDPOINTS[0]);
     expect(calls).toEqual([OVERPASS_ENDPOINTS[0]]);
   });
 
@@ -39,9 +38,8 @@ describe("fetchOverpass", () => {
       const wait = String(url) === OVERPASS_ENDPOINTS[0] ? 500 : 5;
       return delayed(wait, () => okResponse(String(url)), init?.signal);
     });
-    const response = await fetchOverpass("q", 60, fetchImpl as typeof fetch, 20);
-    const json = await response.json();
-    expect(json.elements[0].tags.from).toBe(OVERPASS_ENDPOINTS[1]);
+    const json = await fetchOverpass("q", 60, fetchImpl as typeof fetch, 20);
+    expect(json.elements?.[0].tags?.from).toBe(OVERPASS_ENDPOINTS[1]);
     expect(aborted).toContain(OVERPASS_ENDPOINTS[0]);
   });
 
@@ -62,5 +60,31 @@ describe("fetchOverpass", () => {
       /overpass-api\.de: HTTP 429.*kumi/,
     );
     expect(console.warn).toHaveBeenCalled();
+  });
+
+  it("skips a mirror that answers 200 with an error page and uses the next one", async () => {
+    const errorPage =
+      '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html><html><body><p><strong style="color:#FF0000">Error</strong>: runtime error: open64: 0 Success /osm3s_osm_base Dispatcher_Client::request_read_and_idx::rate_limited. Please check /api/status for the quota of your IP address.</p></body></html>';
+    const fetchImpl = jest.fn(async (url: RequestInfo | URL) =>
+      String(url) === OVERPASS_ENDPOINTS[0]
+        ? new Response(errorPage, { status: 200 })
+        : okResponse(String(url)),
+    );
+    const json = await fetchOverpass("q", 60, fetchImpl as typeof fetch, 5);
+    expect(json.elements?.[0].tags?.from).toBe(OVERPASS_ENDPOINTS[1]);
+  });
+});
+
+describe("parseOverpassJson", () => {
+  it("pulls the reason out of an error page", () => {
+    expect(() =>
+      parseOverpassJson('<?xml version="1.0"?><html><p><strong>Error</strong>: runtime error: Query timed out</p></html>'),
+    ).toThrow(/not JSON: runtime error: Query timed out/);
+  });
+
+  it("rejects a JSON answer that says the query ran out of time", () => {
+    expect(() =>
+      parseOverpassJson(JSON.stringify({ elements: [], remark: "runtime error: Query timed out in \"query\" at line 3 after 16 seconds." })),
+    ).toThrow(/remark: runtime error/);
   });
 });
