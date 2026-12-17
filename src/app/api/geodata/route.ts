@@ -1361,8 +1361,11 @@ export async function GET(request: NextRequest) {
       terrainDerivatives: geodata.terrainDerivatives,
     });
 
-    // Cache the assembled result (fire-and-forget)
-    setGeodataCache(lat, lng, geodata);
+    // Cache the assembled result (fire-and-forget). Skip it when the weather
+    // didn't come back, so the next visitor gets a fresh try at the forecast.
+    if (geodata.weatherForecast.length > 0) {
+      setGeodataCache(lat, lng, geodata);
+    }
 
     // Optionally include dataset attempt tracking in response
     const response = includeAttempts ? { ...geodata, datasetAttempts: tracker.getAttempts() } : geodata;
