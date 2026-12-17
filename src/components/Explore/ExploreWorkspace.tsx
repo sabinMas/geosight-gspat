@@ -75,6 +75,8 @@ import { WALKTHROUGH_STEPS } from "@/lib/demos/walkthrough";
 import { EXPLORER_LENSES, getExplorerLensById } from "@/lib/explorer-lenses";
 import { toLensParam } from "@/lib/lenses";
 import { ClientErrorBoundary } from "@/components/ui/client-error-boundary";
+import { NoMapNotice } from "@/components/Globe/NoMapNotice";
+import { browserSupportsWebGL } from "@/lib/webgl";
 import { GlobeErrorBoundary } from "@/components/Globe/GlobeErrorBoundary";
 import { useAgentPanel } from "@/context/AgentPanelContext";
 import { useLeftSidebar } from "@/context/LeftSidebarContext";
@@ -234,6 +236,10 @@ export function ExploreWorkspace() {
   const [desktopRightPanelOpen, setDesktopRightPanelOpen] = useState(true);
   const [copiedLink, setCopiedLink] = useState(false);
   const [calloutDismissed, setCalloutDismissed] = useState(false);
+  const [webglAvailable, setWebglAvailable] = useState(true);
+  useEffect(() => {
+    setWebglAvailable(browserSupportsWebGL());
+  }, []);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [keyboardShortcutsOpen, setKeyboardShortcutsOpen] = useState(false);
   const [toolReferenceOpen, setToolReferenceOpen] = useState(false);
@@ -2095,7 +2101,9 @@ export function ExploreWorkspace() {
           >
             <div className="absolute inset-0">
               <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-28 bg-gradient-to-b from-[var(--surface-overlay)] to-transparent" />
-              {state.mapEngine === "maplibre" ? (
+              {!webglAvailable ? (
+                <NoMapNotice />
+              ) : state.mapEngine === "maplibre" ? (
                 <MapLibreMap
                   selectedPoint={state.selectedPoint}
                   selectedRegion={state.selectedRegion}

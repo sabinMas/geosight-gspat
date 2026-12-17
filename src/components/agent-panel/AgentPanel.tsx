@@ -91,7 +91,8 @@ function AgentPanelDrawer() {
           type="button"
           variant="secondary"
           className={cn(
-            "fixed bottom-4 z-50 h-12 rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-overlay-light)] px-4 shadow-[var(--shadow-panel)] transition-all duration-300 ease-out md:px-5 backdrop-blur-lg",
+            // Phones use the Ask button in the bottom sheet instead.
+            "fixed bottom-4 z-50 hidden h-12 rounded-full lg:inline-flex border border-[color:var(--border-soft)] bg-[var(--surface-overlay-light)] px-4 shadow-[var(--shadow-panel)] transition-all duration-300 ease-out md:px-5 backdrop-blur-lg",
             rightPanelOpen ? "xl:right-[calc(380px+1rem)]" : "xl:right-16",
             "right-4",
           )}
