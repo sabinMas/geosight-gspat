@@ -211,7 +211,6 @@ export function FieldBrief({
       detail={[
         terrain?.aspectDegrees != null ? `Faces ${compass(terrain.aspectDegrees)}` : null,
         terrainSourceLabel(terrain),
-        terrain?.surveyName?.startsWith("DEBUG") ? terrain.surveyName : null,
       ]
         .filter(Boolean)
         .join(" · ") || undefined}

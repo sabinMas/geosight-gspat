@@ -1,24 +1,28 @@
 import type { Coordinates, GeodataResult, TerrainDerivatives } from "@/types";
 import { fetchWithTimeout } from "@/lib/network";
 import { isInsideUs3depBounds } from "@/lib/map-layers";
-import { deriveFromWindow, generateGrid3x3 } from "@/lib/terrain-derivatives";
+import { deriveFromWindow } from "@/lib/terrain-derivatives";
 
 /**
  * 1 m LiDAR slope for a spot, read from this device.
  *
  * The USGS 3DEP image service doesn't answer our servers, so the brief starts
- * with 10 m slope and this swaps in LiDAR numbers where 3DEP has them. Slope is
- * computed here from a 3x3 window of elevation samples in true meters, the same
- * way as the 10 m path, so the projection of the service doesn't skew it.
+ * with 10 m slope and this swaps in LiDAR numbers where 3DEP has them. It asks
+ * for a 3x3 elevation image (the same kind of request the map tiles make, which
+ * the service allows from browsers) with cells 3 m apart on the ground, and runs
+ * the same Horn-method window as the 10 m path, so slope is in true meters.
+ * A light catalog query says which survey is under the spot and when it was flown.
  */
 
 const IMAGE_SERVER = "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer";
+const EARTH_RADIUS_M = 6_378_137;
 
 /** 3 m between samples smooths 1 m noise while staying well under 10 m. */
 export const LIDAR_SAMPLE_SPACING_M = 3;
 /** Anything coarser than this isn't LiDAR, so the 10 m numbers stay. */
 export const MAX_LIDAR_RESOLUTION_M = 3;
-const REQUEST_TIMEOUT_MS = 8_000;
+/** The service often takes 5 to 15 seconds to answer. */
+const REQUEST_TIMEOUT_MS = 20_000;
 
 export interface LidarSurvey {
   resolutionM: number | null;
@@ -26,33 +30,44 @@ export interface LidarSurvey {
   surveyName: string | null;
 }
 
-function pointsParam(points: Coordinates[]): string {
-  return JSON.stringify({
-    points: points.map((p) => [Number(p.lng.toFixed(7)), Number(p.lat.toFixed(7))]),
-    spatialReference: { wkid: 4326 },
-  });
-}
-
-export function buildSamplesUrl(points: Coordinates[]): string {
+/**
+ * A 3x3 image centered on the spot. Web Mercator is conformal, so cells that
+ * are 3 m / cos(latitude) wide in projected units are 3 m on the ground.
+ */
+export function buildElevationImageUrl(center: Coordinates): string {
+  const latRad = (center.lat * Math.PI) / 180;
+  const x = EARTH_RADIUS_M * ((center.lng * Math.PI) / 180);
+  const y = EARTH_RADIUS_M * Math.log(Math.tan(Math.PI / 4 + latRad / 2));
+  const cell = LIDAR_SAMPLE_SPACING_M / Math.max(Math.cos(latRad), 0.01);
+  const half = cell * 1.5;
+  const bbox = [x - half, y - half, x + half, y + half].map((v) => v.toFixed(2)).join(",");
   const params = new URLSearchParams({
-    geometry: pointsParam(points),
-    geometryType: "esriGeometryMultipoint",
-    returnFirstValueOnly: "true",
+    bbox,
+    bboxSR: "3857",
+    imageSR: "3857",
+    size: "3,3",
+    format: "tiff",
+    pixelType: "F32",
+    compression: "None",
+    noData: "-9999",
     interpolation: "RSP_BilinearInterpolation",
-    f: "json",
+    renderingRule: JSON.stringify({ rasterFunction: "None" }),
+    f: "image",
   });
-  return `${IMAGE_SERVER}/getSamples?${params.toString()}`;
+  return `${IMAGE_SERVER}/exportImage?${params.toString()}`;
 }
 
-export function buildIdentifyUrl(center: Coordinates): string {
+export function buildCatalogQueryUrl(center: Coordinates): string {
   const params = new URLSearchParams({
+    where: "Category = 1",
     geometry: JSON.stringify({ x: center.lng, y: center.lat, spatialReference: { wkid: 4326 } }),
     geometryType: "esriGeometryPoint",
+    spatialRel: "esriSpatialRelIntersects",
+    outFields: "OBJECTID,Name,Category,LowPS,StartDate,EndDate,AcquisitionDate",
     returnGeometry: "false",
-    returnCatalogItems: "true",
     f: "json",
   });
-  return `${IMAGE_SERVER}/identify?${params.toString()}`;
+  return `${IMAGE_SERVER}/query?${params.toString()}`;
 }
 
 function toNumber(value: unknown): number | null {
@@ -64,36 +79,88 @@ function toNumber(value: unknown): number | null {
   return null;
 }
 
-/** Elevations in the order the points were sent; null where 3DEP has no value. */
-export function parseSamples(json: unknown, count: number): (number | null)[] {
-  const result: (number | null)[] = Array.from({ length: count }, () => null);
-  const samples = (json as { samples?: unknown })?.samples;
-  if (!Array.isArray(samples)) return result;
-  samples.forEach((sample, index) => {
-    const s = sample as { locationId?: unknown; value?: unknown };
-    const id = toNumber(s.locationId) ?? index;
-    const value = toNumber(s.value);
-    // 3DEP marks missing data with very large negative numbers.
-    if (id >= 0 && id < count && value !== null && value > -1000 && value < 9000) {
-      result[id] = value;
-    }
-  });
-  return result;
-}
+/**
+ * Reads an uncompressed, single-band Float32 TIFF (strips or tiles) into
+ * row-major values, north row first. Returns null for anything else.
+ * 3DEP marks missing data with -9999 or very large negative numbers.
+ */
+export function parseFloat32Tiff(
+  buffer: ArrayBuffer,
+): { width: number; height: number; values: (number | null)[] } | null {
+  if (buffer.byteLength < 8) return null;
+  const view = new DataView(buffer);
+  const order = view.getUint16(0, false);
+  if (order !== 0x4949 && order !== 0x4d4d) return null;
+  const le = order === 0x4949;
+  if (view.getUint16(2, le) !== 42) return null;
+  const ifd = view.getUint32(4, le);
+  if (ifd + 2 > buffer.byteLength) return null;
 
-/** Which dataset 3DEP used under the center sample, and its pixel size. */
-export function parseSampleSource(json: unknown, centerIndex = 4): { rasterId: number | null; resolutionM: number | null } {
-  const samples = (json as { samples?: unknown })?.samples;
-  if (!Array.isArray(samples)) return { rasterId: null, resolutionM: null };
-  const center =
-    samples.find((sample) => toNumber((sample as { locationId?: unknown }).locationId) === centerIndex) ??
-    samples[centerIndex];
-  const c = (center ?? {}) as { rasterId?: unknown; resolution?: unknown };
-  const resolution = toNumber(c.resolution);
-  return {
-    rasterId: toNumber(c.rasterId),
-    resolutionM: resolution !== null && resolution > 0 && resolution <= 100 ? resolution : null,
+  const typeSize: Record<number, number> = { 1: 1, 3: 2, 4: 4, 16: 8 };
+  const tags = new Map<number, number[]>();
+  const entries = view.getUint16(ifd, le);
+  for (let i = 0; i < entries; i++) {
+    const at = ifd + 2 + i * 12;
+    if (at + 12 > buffer.byteLength) return null;
+    const tag = view.getUint16(at, le);
+    const type = view.getUint16(at + 2, le);
+    const count = view.getUint32(at + 4, le);
+    const size = typeSize[type];
+    if (!size || count > 1_000_000) continue;
+    const base = count * size <= 4 ? at + 8 : view.getUint32(at + 8, le);
+    if (base + count * size > buffer.byteLength) return null;
+    const read: number[] = [];
+    for (let j = 0; j < count; j++) {
+      const p = base + j * size;
+      read.push(
+        type === 1 ? view.getUint8(p)
+          : type === 3 ? view.getUint16(p, le)
+            : type === 4 ? view.getUint32(p, le)
+              : Number(view.getBigUint64(p, le)),
+      );
+    }
+    tags.set(tag, read);
+  }
+
+  const one = (tag: number, fallback?: number) => tags.get(tag)?.[0] ?? fallback;
+  const width = one(256);
+  const height = one(257);
+  if (!width || !height || width * height > 10_000) return null;
+  if (one(259, 1) !== 1 || one(258) !== 32 || one(339, 1) !== 3 || one(277, 1) !== 1) return null;
+
+  const cell = (pos: number): number | null => {
+    if (pos + 4 > buffer.byteLength) return null;
+    const v = view.getFloat32(pos, le);
+    return Number.isFinite(v) && v > -1000 && v < 9000 ? v : null;
   };
+  const values: (number | null)[] = [];
+  const tileOffsets = tags.get(324);
+  if (tileOffsets) {
+    const tw = one(322);
+    const th = one(323);
+    if (!tw || !th) return null;
+    const across = Math.ceil(width / tw);
+    for (let row = 0; row < height; row++) {
+      for (let col = 0; col < width; col++) {
+        const tile = Math.floor(row / th) * across + Math.floor(col / tw);
+        const offset = tileOffsets[tile];
+        if (offset === undefined) return null;
+        values.push(cell(offset + ((row % th) * tw + (col % tw)) * 4));
+      }
+    }
+    return { width, height, values };
+  }
+  const stripOffsets = tags.get(273);
+  if (!stripOffsets) return null;
+  const rowsPerStrip = one(278, height) ?? height;
+  for (let row = 0; row < height; row++) {
+    const offset = stripOffsets[Math.floor(row / rowsPerStrip)];
+    if (offset === undefined) return null;
+    for (let col = 0; col < width; col++) {
+      values.push(cell(offset + ((row % rowsPerStrip) * width + col) * 4));
+    }
+  }
+  return { width, height, values };
 }
 
 function yearIn(value: unknown): number | null {
@@ -118,12 +185,13 @@ function yearIn(value: unknown): number | null {
  * mixes real datasets (Category 1) with overview pyramids (Category 2), and
  * puts the pixel size in LowPS; Resolution_X is often empty or in degrees.
  */
-export function parseIdentify(json: unknown, rasterId: number | null = null): LidarSurvey | null {
+export function parseCatalog(json: unknown, rasterId: number | null = null): LidarSurvey | null {
   const body = json as {
     catalogItems?: { features?: Array<{ attributes?: Record<string, unknown> }> };
+    features?: Array<{ attributes?: Record<string, unknown> }>;
     properties?: { Values?: unknown[] };
   };
-  const features = body?.catalogItems?.features;
+  const features = body?.catalogItems?.features ?? body?.features;
   if (!Array.isArray(features) || features.length === 0) return null;
   const values = Array.isArray(body.properties?.Values) ? body.properties.Values : [];
 
@@ -150,15 +218,11 @@ export function parseIdentify(json: unknown, rasterId: number | null = null): Li
   return { resolutionM: best.resolutionM, surveyYear: best.surveyYear, surveyName: best.surveyName };
 }
 
-export const lidarDebug: string[] = [];
-async function getJson(url: string): Promise<unknown> {
+async function get<T>(url: string, read: (response: Response) => Promise<T>): Promise<T | null> {
   try {
     const response = await fetchWithTimeout(url, {}, REQUEST_TIMEOUT_MS);
-    const body = response.ok ? await response.json() : null;
-    lidarDebug.push(`${response.status}:${JSON.stringify(body).slice(0, 80)}`);
-    return body;
+    return response.ok ? await read(response) : null;
   } catch (error) {
-    lidarDebug.push(`ERR:${error instanceof Error ? error.name + " " + error.message : String(error)}`);
     console.warn("[lidar] 3DEP request failed:", error instanceof Error ? error.message : error);
     return null;
   }
@@ -168,49 +232,29 @@ async function getJson(url: string): Promise<unknown> {
  * LiDAR terrain for a spot, or null where 3DEP has no LiDAR or the service
  * doesn't answer.
  */
-async function probe(label: string, url: string, init: RequestInit = {}) {
-  const t0 = Date.now();
-  try {
-    const r = await fetchWithTimeout(url, init, 15_000);
-    lidarDebug.push(`${label}:${r.type}/${r.status}/${Date.now() - t0}ms/acao=${r.headers.get("access-control-allow-origin")}`);
-  } catch (e) {
-    lidarDebug.push(`${label}:ERR ${e instanceof Error ? e.message : String(e)} ${Date.now() - t0}ms`);
-  }
-}
-
 export async function fetchLidarTerrain(center: Coordinates): Promise<TerrainDerivatives | null> {
   if (!isInsideUs3depBounds(center.lat, center.lng)) return null;
-  const tile =
-    "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=-13555000,6010000,-13554000,6011000&bboxSR=3857&imageSR=3857&size=256,256&format=png&transparent=true&renderingRule=%7B%22rasterFunction%22%3A%22Hillshade%20Multidirectional%22%7D&f=image";
-  await Promise.all([
-    probe("idCors", buildIdentifyUrl(center)),
-    probe("idNoCors", buildIdentifyUrl(center), { mode: "no-cors" }),
-    probe("tileCors", tile),
-    probe("info", `${IMAGE_SERVER}?f=json`),
+  const [image, catalog] = await Promise.all([
+    get(buildElevationImageUrl(center), (r) => r.arrayBuffer()),
+    get(buildCatalogQueryUrl(center), (r) => r.json() as Promise<unknown>),
   ]);
-  const grid = generateGrid3x3(center, LIDAR_SAMPLE_SPACING_M);
-  const [samples, identify] = await Promise.all([
-    getJson(buildSamplesUrl(grid)),
-    getJson(buildIdentifyUrl(center)),
-  ]);
-  return lidarTerrainFrom(samples, identify, grid.length);
+  const grid = image ? parseFloat32Tiff(image) : null;
+  return lidarTerrainFrom(grid?.width === 3 && grid.height === 3 ? grid.values : null, catalog);
 }
 
 export function lidarTerrainFrom(
-  samples: unknown,
-  identify: unknown,
-  count = 9,
+  window3x3: (number | null)[] | null,
+  catalog: unknown,
 ): TerrainDerivatives | null {
-  const source = parseSampleSource(samples, Math.floor(count / 2));
-  const survey = parseIdentify(identify, source.rasterId);
-  const resolutionM = source.resolutionM ?? survey?.resolutionM ?? null;
-  if (resolutionM === null || resolutionM > MAX_LIDAR_RESOLUTION_M) return null;
-  const derived = deriveFromWindow(parseSamples(samples, count), LIDAR_SAMPLE_SPACING_M, {
+  if (!window3x3) return null;
+  const survey = parseCatalog(catalog);
+  if (!survey || survey.resolutionM === null || survey.resolutionM > MAX_LIDAR_RESOLUTION_M) return null;
+  const derived = deriveFromWindow(window3x3, LIDAR_SAMPLE_SPACING_M, {
     source: "usgs_3dep_lidar",
-    resolutionM,
+    resolutionM: survey.resolutionM,
   });
   if (!derived) return null;
-  return { ...derived, surveyYear: survey?.surveyYear ?? null, surveyName: survey?.surveyName ?? null };
+  return { ...derived, surveyYear: survey.surveyYear, surveyName: survey.surveyName };
 }
 
 export function needsLidarTerrain(g: GeodataResult, center: Coordinates): boolean {
