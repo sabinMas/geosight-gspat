@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
 
   let providerErrorReason: string | undefined;
 
-  // Streaming path — only for Groq, gracefully falls back to JSON on failure
+  // Streaming path: tries each chat provider, then falls back to JSON on failure
   if (body.stream) {
     try {
       const stream = await runGroqAnalysisStream(payload, profile);

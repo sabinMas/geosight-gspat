@@ -1,68 +1,68 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AGENT_CONFIGS } from "@/lib/agents/agent-config";
-import { getAvailableCerebrasKeys } from "@/lib/groq";
-import { CEREBRAS_MODEL } from "@/lib/ai-models";
+import { getAvailableCerebrasKeys, getGeminiChatKey } from "@/lib/groq";
+import { CEREBRAS_MODEL, GEMINI_MODEL } from "@/lib/ai-models";
 import {
   applyRateLimit,
   createRateLimitResponse,
   rateLimitHeaders,
 } from "@/lib/request-guards";
 
-function hasConfiguredEnv(envName: string) {
-  return Boolean(process.env[envName]?.trim());
-}
-
-const CEREBRAS_KEY_VARS = ["CEREBRAS_API_KEY", "CEREBRAS_API_KEY_2", "CEREBRAS_API_KEY_3"] as const;
-
-function getCerebrasKeyCount() {
-  return CEREBRAS_KEY_VARS.filter((v) => Boolean(process.env[v]?.trim())).length;
-}
-
-type CerebrasProbe = { reachable: boolean; authValid: boolean; lastError?: string };
+type ProviderProbe = {
+  configured: boolean;
+  reachable: boolean;
+  authValid: boolean;
+  lastError?: string;
+};
 
 const PROBE_TTL_MS = 5 * 60_000;
-let cachedProbe: { at: number; result: CerebrasProbe } | null = null;
+const probeCache = new Map<string, { at: number; result: ProviderProbe }>();
 
 /**
- * Checks the key against Cerebras' model list instead of running a paid
+ * Checks a key against the provider's model list instead of running a paid
  * completion, and keeps the answer for a few minutes so page loads don't
  * each hit the provider.
  */
-async function probeCerebrasConnectivity(): Promise<CerebrasProbe> {
-  if (cachedProbe && Date.now() - cachedProbe.at < PROBE_TTL_MS) {
-    return cachedProbe.result;
-  }
-  const result = await runCerebrasProbe();
-  cachedProbe = { at: Date.now(), result };
+async function cachedProbe(name: string, run: () => Promise<ProviderProbe>) {
+  const hit = probeCache.get(name);
+  if (hit && Date.now() - hit.at < PROBE_TTL_MS) return hit.result;
+  const result = await run();
+  probeCache.set(name, { at: Date.now(), result });
   return result;
 }
 
-async function runCerebrasProbe(): Promise<CerebrasProbe> {
-  const keys = getAvailableCerebrasKeys();
-  if (keys.length === 0) {
-    return { reachable: false, authValid: false, lastError: "no_keys_configured" };
+async function probeModelList(
+  url: string,
+  key: string | null,
+  model: string,
+): Promise<ProviderProbe> {
+  if (!key) {
+    return { configured: false, reachable: false, authValid: false, lastError: "no_keys_configured" };
   }
   try {
-    const response = await fetch("https://api.cerebras.ai/v1/models", {
+    const response = await fetch(url, {
       method: "GET",
-      headers: { Authorization: `Bearer ${keys[0]}` },
+      headers: { Authorization: `Bearer ${key}` },
       signal: AbortSignal.timeout(8_000),
     });
     if (response.status === 401 || response.status === 403) {
-      return { reachable: true, authValid: false, lastError: `auth_failed_${response.status}` };
+      return { configured: true, reachable: true, authValid: false, lastError: `auth_failed_${response.status}` };
     }
     if (!response.ok) {
-      return { reachable: true, authValid: false, lastError: `api_error_${response.status}` };
+      return { configured: true, reachable: true, authValid: false, lastError: `api_error_${response.status}` };
     }
     const body = (await response.json().catch(() => null)) as { data?: { id?: string }[] } | null;
-    const ids = body?.data?.map((m) => m.id).filter(Boolean) ?? [];
-    if (ids.length > 0 && !ids.includes(CEREBRAS_MODEL)) {
-      return { reachable: true, authValid: true, lastError: `model_not_listed_${CEREBRAS_MODEL}` };
+    // Gemini lists ids as "models/<name>"; Cerebras lists the bare name.
+    const ids = (body?.data?.map((m) => m.id).filter(Boolean) ?? []).map((id) =>
+      String(id).replace(/^models\//, ""),
+    );
+    if (ids.length > 0 && !ids.includes(model)) {
+      return { configured: true, reachable: true, authValid: true, lastError: `model_not_listed_${model}` };
     }
-    return { reachable: true, authValid: true };
+    return { configured: true, reachable: true, authValid: true };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    return { reachable: false, authValid: false, lastError: msg.slice(0, 120) };
+    return { configured: true, reachable: false, authValid: false, lastError: msg.slice(0, 120) };
   }
 }
 
@@ -75,33 +75,39 @@ export async function GET(request: NextRequest) {
     return createRateLimitResponse(rateLimit);
   }
 
-  const cerebrasKeyCount = getCerebrasKeyCount();
-  const cerebrasConfigured = cerebrasKeyCount > 0;
+  const cerebrasKeys = getAvailableCerebrasKeys();
+  const [cerebras, gemini] = await Promise.all([
+    cachedProbe("cerebras", () =>
+      probeModelList("https://api.cerebras.ai/v1/models", cerebrasKeys[0] ?? null, CEREBRAS_MODEL),
+    ),
+    cachedProbe("gemini", () =>
+      probeModelList(
+        "https://generativelanguage.googleapis.com/v1beta/openai/models",
+        getGeminiChatKey(),
+        GEMINI_MODEL,
+      ),
+    ),
+  ]);
+
+  const usable = (p: ProviderProbe) => p.authValid && !p.lastError?.startsWith("model_not_listed");
+  const activeProvider = usable(cerebras) ? "cerebras" : usable(gemini) ? "gemini" : null;
+  const liveAnalysisAvailable = activeProvider !== null;
+
   const agentStatuses = Object.fromEntries(
-    Object.entries(AGENT_CONFIGS).map(([agentId, config]) => [
+    Object.entries(AGENT_CONFIGS).map(([agentId]) => [
       agentId,
-      {
-        configured: hasConfiguredEnv(config.apiKeyEnv),
-        provider: "cerebras",
-        envKey: config.apiKeyEnv,
-      },
+      { configured: liveAnalysisAvailable, provider: activeProvider ?? "none" },
     ]),
   );
 
-  const cerebrasProbe = await probeCerebrasConnectivity();
-
   return NextResponse.json(
     {
-      status: cerebrasProbe.authValid ? "ok" : "degraded",
-      liveAnalysisAvailable: cerebrasProbe.authValid,
+      status: liveAnalysisAvailable ? "ok" : "degraded",
+      liveAnalysisAvailable,
+      activeProvider,
       analysisProviders: {
-        cerebras: {
-          configured: cerebrasConfigured,
-          keyCount: cerebrasKeyCount,
-          reachable: cerebrasProbe.reachable,
-          authValid: cerebrasProbe.authValid,
-          ...(cerebrasProbe.lastError ? { lastError: cerebrasProbe.lastError } : {}),
-        },
+        cerebras: { ...cerebras, keyCount: cerebrasKeys.length },
+        gemini: { ...gemini, model: GEMINI_MODEL },
       },
       agents: agentStatuses,
     },

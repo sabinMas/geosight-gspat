@@ -115,14 +115,17 @@ export function getAgentConfig(agentId: AgentId) {
 }
 
 export function validateAgentEnv() {
-  const missing = AGENT_IDS.filter((agentId) => {
-    const envKey = AGENT_CONFIGS[agentId].apiKeyEnv;
-    return !process.env[envKey]?.trim();
-  });
+  // Agents run on whichever chat provider is configured: Cerebras or Gemini.
+  const hasProvider = [
+    "CEREBRAS_API_KEY",
+    "CEREBRAS_API_KEY_2",
+    "CEREBRAS_API_KEY_3",
+    "GEMINI_API_KEY",
+  ].some((name) => Boolean(process.env[name]?.trim()));
 
-  if (missing.length) {
-    console.error(
-      `[GeoSight] Missing API keys for agents: ${missing.join(", ")}`,
+  if (!hasProvider) {
+    console.warn(
+      "[GeoSight] No AI provider key is set, so agents will use built-in summaries.",
     );
   }
 }

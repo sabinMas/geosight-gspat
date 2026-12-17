@@ -455,7 +455,7 @@ export async function POST(
     });
   }
 
-  // geo-analyst, geo-guide, geo-scribe: attempt live Cerebras call; fall back on any error.
+  // geo-analyst, geo-guide, geo-scribe: try the live chat providers; fall back on any error.
   const agentConfig = getAgentConfig(rawAgentId);
 
   let responseText: string;
@@ -471,7 +471,7 @@ export async function POST(
     const errMsg = err instanceof Error ? err.message : String(err);
     fallbackReason = `${errName}: ${errMsg.slice(0, 200)}`;
     console.warn(
-      `[agents:${rawAgentId}] cerebras failed, using fallback. reason=${fallbackReason}`,
+      `[agents:${rawAgentId}] AI providers failed, using fallback. reason=${fallbackReason}`,
     );
     responseText = buildAgentFallback(rawAgentId, message, requestContext);
     mode = "fallback";
