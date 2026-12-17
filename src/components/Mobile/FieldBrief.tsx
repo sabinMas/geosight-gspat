@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { GeodataResult } from "@/types";
 import { describeSavedAge } from "@/lib/offline-briefs";
+import { formatResolution } from "@/lib/lidar-terrain";
 import { cn } from "@/lib/utils";
 import { BRIEF_TABS, defaultBriefTab, type BriefTab } from "@/lib/brief-tabs";
 
@@ -40,6 +41,10 @@ function titleCase(value: string): string {
 }
 
 function terrainSourceLabel(terrain: GeodataResult["terrainDerivatives"]) {
+  if (terrain?.source === "usgs_3dep_lidar") {
+    const resolution = terrain.resolutionM ? `${formatResolution(terrain.resolutionM)} ` : "";
+    return `${resolution}LiDAR${terrain.surveyYear ? ` (${terrain.surveyYear})` : ""}`;
+  }
   if (terrain?.source === "usgs_3dep_10m") return "USGS 3DEP 10 m";
   if (terrain?.source === "mapzen_30m") return "30 m global";
   return null;
