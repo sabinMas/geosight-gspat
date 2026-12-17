@@ -60,9 +60,9 @@ export async function fetchNearbyHikingParks(
   const url = new URL(`${NPS_BASE}/activities/parks`);
   url.searchParams.set("id", HIKING_ACTIVITY_ID);
   url.searchParams.set("limit", "500");
-  url.searchParams.set("api_key", apiKey);
 
-  const res = await fetchWithTimeout(url.toString(), {}, 10_000);
+  // Key goes in a header so it never lands in URL logs.
+  const res = await fetchWithTimeout(url.toString(), { headers: { "X-Api-Key": apiKey } }, 10_000);
   if (!res.ok) throw new Error(`NPS API error ${res.status}`);
 
   const json = (await res.json()) as NpsApiResponse;

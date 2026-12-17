@@ -232,7 +232,9 @@ export async function POST(request: NextRequest) {
     });
 
     // Cache result and deduct tokens only for successful responses
-    if (!(narrative instanceof NextResponse)) {
+    // Fallback narratives are never cached or charged, so a live answer can
+    // replace them as soon as the provider recovers.
+    if (!(narrative instanceof NextResponse) && narrative.model !== "fallback") {
       cacheResult(cacheKey, narrative);
       deductTokens(clientIp, 1500);
     }

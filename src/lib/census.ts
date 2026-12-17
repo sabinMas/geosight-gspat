@@ -136,6 +136,104 @@ async function fetchGlobalDemographics(coords: Coordinates): Promise<GeodataResu
   }
 }
 
+type CensusGeocoderResponse = {
+  result?: {
+    geographies?: Record<
+      string,
+      Array<{ STATE?: string; COUNTY?: string; NAME?: string; BASENAME?: string }>
+    >;
+  };
+};
+
+type UsCounty = {
+  countyFips: string | null;
+  stateFips: string | null;
+  stateCode: string | null;
+  countyName: string | null;
+};
+
+const STATE_FIPS_TO_CODE: Record<string, string> = {
+  "01": "AL", "02": "AK", "04": "AZ", "05": "AR", "06": "CA", "08": "CO", "09": "CT", "10": "DE",
+  "11": "DC", "12": "FL", "13": "GA", "15": "HI", "16": "ID", "17": "IL", "18": "IN", "19": "IA",
+  "20": "KS", "21": "KY", "22": "LA", "23": "ME", "24": "MD", "25": "MA", "26": "MI", "27": "MN",
+  "28": "MS", "29": "MO", "30": "MT", "31": "NE", "32": "NV", "33": "NH", "34": "NJ", "35": "NM",
+  "36": "NY", "37": "NC", "38": "ND", "39": "OH", "40": "OK", "41": "OR", "42": "PA", "44": "RI",
+  "45": "SC", "46": "SD", "47": "TN", "48": "TX", "49": "UT", "50": "VT", "51": "VA", "53": "WA",
+  "54": "WV", "55": "WI", "56": "WY", "60": "AS", "66": "GU", "69": "MP", "72": "PR", "78": "VI",
+};
+
+/**
+ * US Census Geocoder: official county and state for a point. Returns null
+ * when the point is outside the US, throws when the service can't answer.
+ */
+async function lookupCountyViaCensusGeocoder(coords: Coordinates): Promise<UsCounty | null> {
+  const url = new URL("https://geocoding.geo.census.gov/geocoder/geographies/coordinates");
+  url.searchParams.set("x", String(coords.lng));
+  url.searchParams.set("y", String(coords.lat));
+  url.searchParams.set("benchmark", "Public_AR_Current");
+  url.searchParams.set("vintage", "Current_Current");
+  url.searchParams.set("layers", "Counties");
+  url.searchParams.set("format", "json");
+
+  const response = await fetchWithTimeout(
+    url.toString(),
+    { next: { revalidate: 60 * 60 * 24 } },
+    EXTERNAL_TIMEOUTS.standard,
+  );
+  if (!response.ok) {
+    throw new Error(`Census geocoder failed (${response.status}).`);
+  }
+  const data = (await response.json()) as CensusGeocoderResponse;
+  const geographies = data.result?.geographies;
+  if (!geographies) {
+    throw new Error("Census geocoder returned no geographies.");
+  }
+  const county = geographies.Counties?.[0];
+  if (!county?.STATE) {
+    return null;
+  }
+  return {
+    countyFips: county.COUNTY ?? null,
+    stateFips: county.STATE,
+    stateCode: STATE_FIPS_TO_CODE[county.STATE] ?? null,
+    countyName: county.NAME ?? county.BASENAME ?? null,
+  };
+}
+
+async function lookupCountyViaFcc(coords: Coordinates): Promise<UsCounty | null> {
+  const response = await fetchWithTimeout(
+    `https://geo.fcc.gov/api/census/area?lat=${coords.lat}&lon=${coords.lng}&format=json`,
+    { next: { revalidate: 60 * 60 * 24 } },
+    EXTERNAL_TIMEOUTS.fast,
+  );
+  if (!response.ok) {
+    throw new Error("FCC county lookup failed.");
+  }
+  const data = (await response.json()) as FccAreaResponse;
+  const county = data.results?.[0];
+  if (!county) {
+    return null;
+  }
+  return {
+    countyFips: county.county_fips?.slice(-3) ?? null,
+    stateFips: county.state_fips ?? null,
+    stateCode: county.state_code ?? null,
+    countyName: county.county_name ?? null,
+  };
+}
+
+async function lookupUsCounty(coords: Coordinates): Promise<UsCounty | null> {
+  try {
+    return await lookupCountyViaCensusGeocoder(coords);
+  } catch (error) {
+    console.warn(
+      "[census] Census geocoder failed, trying FCC.",
+      error instanceof Error ? error.message : error,
+    );
+    return lookupCountyViaFcc(coords);
+  }
+}
+
 export async function fetchCountyDemographics(
   coords: Coordinates,
 ): Promise<GeodataResult["demographics"]> {
@@ -143,27 +241,18 @@ export async function fetchCountyDemographics(
     return fetchGlobalDemographics(coords);
   }
 
-  const areaResponse = await fetchWithTimeout(
-    `https://geo.fcc.gov/api/census/area?lat=${coords.lat}&lon=${coords.lng}&format=json`,
-    {
-      next: { revalidate: 60 * 60 * 24 },
-    },
-    EXTERNAL_TIMEOUTS.fast,
-  );
-
-  if (!areaResponse.ok) {
-    throw new Error("FCC county lookup failed.");
+  const county = await lookupUsCounty(coords);
+  if (!county) {
+    // Inside the rough US box but not in a US county: Canada, Mexico, sea.
+    return fetchGlobalDemographics(coords);
   }
-
-  const areaData = (await areaResponse.json()) as FccAreaResponse;
-  const county = areaData.results?.[0];
-  const countyFips = county?.county_fips?.slice(-3);
-  const stateCode = county?.state_code;
-  const stateFips = county?.state_fips;
+  const countyFips = county.countyFips;
+  const stateCode = county.stateCode;
+  const stateFips = county.stateFips;
 
   if (!countyFips || !stateFips) {
     return {
-      countyName: county?.county_name ?? null,
+      countyName: county.countyName,
       stateCode: stateCode ?? null,
       population: null,
       medianHouseholdIncome: null,
@@ -191,7 +280,7 @@ export async function fetchCountyDemographics(
   const row = censusData[1];
 
   return {
-    countyName: row?.[0] ?? county.county_name ?? null,
+    countyName: row?.[0] ?? county.countyName,
     stateCode: stateCode ?? null,
     population: parseNullableNumber(row?.[1]),
     medianHouseholdIncome: parseNullableNumber(row?.[2]),

@@ -23,7 +23,7 @@ const MAX_INPUT_CHARS = 48_000;
 // 4-5 short paragraphs after a low-effort reasoning pass. Override via env.
 const MAX_RESPONSE_TOKENS = Number(process.env.CEREBRAS_MAX_TOKENS) || 1200;
 // Per-message hard ceiling so a single huge message can't dominate.
-const PER_MESSAGE_HARD_CAP = 8_000;
+const PER_MESSAGE_HARD_CAP = 24_000;
 
 const PROFILE_MODEL_MAP: Record<string, string> = {
   "data-center": DEFAULT_MODEL,
@@ -64,7 +64,7 @@ function totalChars(messages: CoreMessage[]) {
 /**
  * Final safety net before sending to Cerebras. Builders already trim
  * aggressively; this catches edge cases where total still exceeds the
- * 8K-token window. Strategy:
+ * model's context window. Strategy:
  *  1. Hard-cap any single message at PER_MESSAGE_HARD_CAP.
  *  2. If still over budget, drop conversation history (non-system) from
  *     the oldest end until we fit.
@@ -82,7 +82,8 @@ function compactToBudget(messages: CoreMessage[]): CoreMessage[] {
   // Drop oldest non-system messages first.
   const result = [...capped];
   while (totalChars(result) > MAX_INPUT_CHARS) {
-    const dropIdx = result.findIndex((m) => m.role !== "system");
+    // Never drop the final message: it carries the current question.
+    const dropIdx = result.findIndex((m, i) => m.role !== "system" && i < result.length - 1);
     if (dropIdx === -1) break;
     result.splice(dropIdx, 1);
   }
@@ -287,11 +288,13 @@ export async function runAgentAnalysis(
   if (context.dataBundle) {
     contextLines.push(`Data bundle:\n${JSON.stringify(context.dataBundle)}`);
   }
-  const contextBlock = contextLines.length ? `${contextLines.join("\n")}\n---\n` : "";
+  // Question first, data after: if the budget forces a cut, it trims the
+  // tail of the data bundle, never the user's question.
+  const contextBlock = contextLines.length ? `\n---\nContext:\n${contextLines.join("\n")}` : "";
 
   const rawMessages: CoreMessage[] = [
     { role: "system", content: config.systemPrompt },
-    { role: "user", content: `${contextBlock}${userMessage}` },
+    { role: "user", content: `Question: ${userMessage.trim()}${contextBlock}` },
   ];
   const messages = compactToBudget(rawMessages);
 

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AGENT_CONFIGS } from "@/lib/agents/agent-config";
 import { getAvailableCerebrasKeys } from "@/lib/groq";
-import { CEREBRAS_MODEL, cerebrasExtraParams } from "@/lib/ai-models";
+import { CEREBRAS_MODEL } from "@/lib/ai-models";
 import {
   applyRateLimit,
   createRateLimitResponse,
@@ -18,25 +18,34 @@ function getCerebrasKeyCount() {
   return CEREBRAS_KEY_VARS.filter((v) => Boolean(process.env[v]?.trim())).length;
 }
 
-async function probeCerebrasConnectivity(): Promise<{
-  reachable: boolean;
-  authValid: boolean;
-  lastError?: string;
-}> {
+type CerebrasProbe = { reachable: boolean; authValid: boolean; lastError?: string };
+
+const PROBE_TTL_MS = 5 * 60_000;
+let cachedProbe: { at: number; result: CerebrasProbe } | null = null;
+
+/**
+ * Checks the key against Cerebras' model list instead of running a paid
+ * completion, and keeps the answer for a few minutes so page loads don't
+ * each hit the provider.
+ */
+async function probeCerebrasConnectivity(): Promise<CerebrasProbe> {
+  if (cachedProbe && Date.now() - cachedProbe.at < PROBE_TTL_MS) {
+    return cachedProbe.result;
+  }
+  const result = await runCerebrasProbe();
+  cachedProbe = { at: Date.now(), result };
+  return result;
+}
+
+async function runCerebrasProbe(): Promise<CerebrasProbe> {
   const keys = getAvailableCerebrasKeys();
   if (keys.length === 0) {
     return { reachable: false, authValid: false, lastError: "no_keys_configured" };
   }
   try {
-    const response = await fetch("https://api.cerebras.ai/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${keys[0]}` },
-      body: JSON.stringify({
-        model: CEREBRAS_MODEL,
-        max_tokens: 64,
-        ...cerebrasExtraParams(CEREBRAS_MODEL),
-        messages: [{ role: "user", content: "Reply with one word: ready" }],
-      }),
+    const response = await fetch("https://api.cerebras.ai/v1/models", {
+      method: "GET",
+      headers: { Authorization: `Bearer ${keys[0]}` },
       signal: AbortSignal.timeout(8_000),
     });
     if (response.status === 401 || response.status === 403) {
@@ -44,6 +53,11 @@ async function probeCerebrasConnectivity(): Promise<{
     }
     if (!response.ok) {
       return { reachable: true, authValid: false, lastError: `api_error_${response.status}` };
+    }
+    const body = (await response.json().catch(() => null)) as { data?: { id?: string }[] } | null;
+    const ids = body?.data?.map((m) => m.id).filter(Boolean) ?? [];
+    if (ids.length > 0 && !ids.includes(CEREBRAS_MODEL)) {
+      return { reachable: true, authValid: true, lastError: `model_not_listed_${CEREBRAS_MODEL}` };
     }
     return { reachable: true, authValid: true };
   } catch (err) {
