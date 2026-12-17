@@ -66,6 +66,49 @@ async function probeModelList(
   }
 }
 
+type ChatProbe = { ok: boolean; status?: number; ms: number; detail?: string };
+
+/**
+ * A tiny real completion, run only when asked with ?probe=chat, to show
+ * whether the provider answers and how long it takes. Cached like the
+ * model-list probe so it can't be used to spend the key.
+ */
+async function probeGeminiChat(): Promise<ChatProbe> {
+  const key = getGeminiChatKey();
+  const started = Date.now();
+  if (!key) return { ok: false, ms: 0, detail: "no_key" };
+  try {
+    const response = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+        body: JSON.stringify({
+          model: GEMINI_MODEL,
+          max_tokens: 512,
+          reasoning_effort: "low",
+          messages: [{ role: "user", content: "Reply with the single word OK." }],
+        }),
+        signal: AbortSignal.timeout(20_000),
+      },
+    );
+    const text = await response.text().catch(() => "");
+    const ms = Date.now() - started;
+    if (!response.ok) {
+      return { ok: false, status: response.status, ms, detail: text.slice(0, 300) };
+    }
+    const content = (
+      JSON.parse(text) as { choices?: { message?: { content?: string } }[] }
+    ).choices?.[0]?.message?.content;
+    return { ok: Boolean(content), status: response.status, ms, detail: content?.slice(0, 40) };
+  } catch (err) {
+    const msg = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    return { ok: false, ms: Date.now() - started, detail: msg.slice(0, 200) };
+  }
+}
+
+const chatProbeCache: { at: number; result: ChatProbe } = { at: 0, result: { ok: false, ms: 0 } };
+
 export async function GET(request: NextRequest) {
   const rateLimit = await applyRateLimit(request, "ai-status", {
     windowMs: 60_000,
@@ -89,6 +132,15 @@ export async function GET(request: NextRequest) {
     ),
   ]);
 
+  let geminiChat: ChatProbe | undefined;
+  if (request.nextUrl.searchParams.get("probe") === "chat") {
+    if (Date.now() - chatProbeCache.at > PROBE_TTL_MS) {
+      chatProbeCache.result = await probeGeminiChat();
+      chatProbeCache.at = Date.now();
+    }
+    geminiChat = chatProbeCache.result;
+  }
+
   const usable = (p: ProviderProbe) => p.authValid && !p.lastError?.startsWith("model_not_listed");
   const activeProvider = usable(cerebras) ? "cerebras" : usable(gemini) ? "gemini" : null;
   const liveAnalysisAvailable = activeProvider !== null;
@@ -107,7 +159,7 @@ export async function GET(request: NextRequest) {
       activeProvider,
       analysisProviders: {
         cerebras: { ...cerebras, keyCount: cerebrasKeys.length },
-        gemini: { ...gemini, model: GEMINI_MODEL },
+        gemini: { ...gemini, model: GEMINI_MODEL, ...(geminiChat ? { chatProbe: geminiChat } : {}) },
       },
       agents: agentStatuses,
     },
