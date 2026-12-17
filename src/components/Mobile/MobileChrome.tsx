@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, Crosshair, MapPin, Sparkles } from "lucide-react";
+import { ChevronLeft, Crosshair, Globe, Map as MapIcon, MapPin, Sparkles, WifiOff } from "lucide-react";
 import { SearchBar } from "@/components/Shell/SearchBar";
 import { MobileBottomSheet } from "@/components/Mobile/MobileBottomSheet";
+import { FieldBrief } from "@/components/Mobile/FieldBrief";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { LocationSearchResult, MissionProfile, SiteScore } from "@/types";
+import { Coordinates, GeodataResult, LocationSearchResult, MissionProfile, SiteScore } from "@/types";
 
 type SnapPoint = "peek" | "half" | "full";
 
@@ -19,7 +21,14 @@ interface MobileChromeProps {
   loading: boolean;
   onLocate: (result: LocationSearchResult) => void;
   onUserPositionChange?: (coords: { lat: number; lng: number } | null) => void;
+  /** Called with the first GPS fix after the user taps the locate button. */
+  onUseMyLocation?: (coords: Coordinates) => void;
   onOpenChat: () => void;
+  geodata?: GeodataResult | null;
+  error?: string | null;
+  savedBriefAt?: number | null;
+  mapEngine?: "cesium" | "maplibre";
+  onMapEngineChange?: (engine: "cesium" | "maplibre") => void;
 }
 
 export function MobileChrome({
@@ -30,11 +39,20 @@ export function MobileChrome({
   loading,
   onLocate,
   onUserPositionChange,
+  onUseMyLocation,
   onOpenChat,
+  geodata = null,
+  error = null,
+  savedBriefAt = null,
+  mapEngine,
+  onMapEngineChange,
 }: MobileChromeProps) {
   const [snap, setSnap] = useState<SnapPoint>("peek");
   const [tracking, setTracking] = useState(false);
+  const [locateMessage, setLocateMessage] = useState<string | null>(null);
   const watchId = useRef<number | null>(null);
+  const awaitingFirstFix = useRef(false);
+  const online = useOnlineStatus();
 
   const stopTracking = useCallback(() => {
     if (watchId.current !== null && typeof navigator !== "undefined") {
@@ -46,22 +64,39 @@ export function MobileChrome({
   }, [onUserPositionChange]);
 
   const startTracking = useCallback(() => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setLocateMessage("This browser can't share your location.");
+      return;
+    }
     setTracking(true);
+    setLocateMessage("Finding your position…");
+    awaitingFirstFix.current = true;
     watchId.current = navigator.geolocation.watchPosition(
       (pos) => {
-        onUserPositionChange?.({
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        });
+        const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        onUserPositionChange?.(coords);
+        if (awaitingFirstFix.current) {
+          awaitingFirstFix.current = false;
+          setLocateMessage(null);
+          onUseMyLocation?.(coords);
+        }
       },
-      () => {
+      (positionError) => {
+        awaitingFirstFix.current = false;
         setTracking(false);
+        if (watchId.current !== null) {
+          navigator.geolocation.clearWatch(watchId.current);
+        }
         watchId.current = null;
+        setLocateMessage(
+          positionError.code === positionError.PERMISSION_DENIED
+            ? "Location is off for this site. Allow it in your browser settings to brief where you stand."
+            : "Couldn't get a GPS fix. Try again with a clearer view of the sky.",
+        );
       },
-      { enableHighAccuracy: true, maximumAge: 5000 },
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 },
     );
-  }, [onUserPositionChange]);
+  }, [onUserPositionChange, onUseMyLocation]);
 
   useEffect(() => () => stopTracking(), [stopTracking]);
 
@@ -106,23 +141,26 @@ export function MobileChrome({
 
   const body = (
     <div className="space-y-3">
+      {error ? (
+        <p role="status" className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2 text-sm text-[var(--foreground)]">
+          {error}
+        </p>
+      ) : null}
+
+      <FieldBrief geodata={locationReady ? geodata : null} loading={loading} savedBriefAt={savedBriefAt} />
+
       {locationReady ? (
         <Button
           type="button"
           variant="default"
-          className="w-full rounded-full"
+          className="min-h-11 w-full rounded-full"
           onClick={onOpenChat}
+          disabled={!online}
         >
           <Sparkles className="mr-2 h-4 w-4" />
-          Ask GeoSight about this place
+          {online ? "Ask GeoSight about this place" : "Ask GeoSight needs signal"}
         </Button>
       ) : null}
-
-      <p className="text-xs leading-5 text-[var(--muted-foreground)]">
-        Mobile view is streamlined for quick lookup — search any place, see its
-        score, and ask GeoSight what stands out. Open the full workspace on a
-        laptop for drawing tools, comparisons, and reports.
-      </p>
     </div>
   );
 
@@ -148,20 +186,58 @@ export function MobileChrome({
         </div>
       </div>
 
+      {!online || locateMessage ? (
+        <div className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+3.75rem)] z-30 flex flex-col items-center gap-2 px-3">
+          {!online ? (
+            <div
+              role="status"
+              className="pointer-events-auto flex items-center gap-2 rounded-full bg-amber-500 px-4 py-2 text-sm font-semibold text-black shadow-[var(--shadow-panel)]"
+            >
+              <WifiOff className="h-4 w-4" />
+              No signal. Showing saved briefs.
+            </div>
+          ) : null}
+          {locateMessage ? (
+            <button
+              type="button"
+              onClick={() => setLocateMessage(null)}
+              className="pointer-events-auto max-w-sm rounded-2xl bg-[var(--background-elevated)] px-4 py-2 text-sm text-[var(--foreground)] shadow-[var(--shadow-panel)]"
+            >
+              {locateMessage}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {mapEngine && onMapEngineChange ? (
+        <button
+          type="button"
+          onClick={() => onMapEngineChange(mapEngine === "cesium" ? "maplibre" : "cesium")}
+          aria-label={mapEngine === "cesium" ? "Switch to 2D map" : "Switch to 3D globe"}
+          className={cn(
+            "fixed left-3 z-30 flex h-12 items-center gap-2 rounded-full border border-[color:var(--border-soft)] bg-[var(--background-elevated)] px-4 text-sm font-semibold text-[var(--foreground)] shadow-[var(--shadow-panel)]",
+            "bottom-[calc(min(140px,22vh)+env(safe-area-inset-bottom)+4.5rem)]",
+          )}
+        >
+          {mapEngine === "cesium" ? <MapIcon className="h-4 w-4" /> : <Globe className="h-4 w-4" />}
+          {mapEngine === "cesium" ? "2D" : "3D"}
+        </button>
+      ) : null}
+
       {/* Floating locate-me */}
       <button
         type="button"
         onClick={() => (tracking ? stopTracking() : startTracking())}
-        aria-label={tracking ? "Stop live tracking" : "Show my location"}
+        aria-label={tracking ? "Stop following my location" : "Brief where I'm standing"}
         className={cn(
-          "fixed right-3 z-30 flex h-11 w-11 items-center justify-center rounded-full border bg-[var(--background-elevated)] shadow-[var(--shadow-panel)] transition",
-          "bottom-[calc(140px+env(safe-area-inset-bottom)+1rem)]",
+          "fixed right-3 z-30 flex h-12 w-12 items-center justify-center rounded-full border bg-[var(--background-elevated)] shadow-[var(--shadow-panel)] transition",
+          "bottom-[calc(min(140px,22vh)+env(safe-area-inset-bottom)+1rem)]",
           tracking
             ? "border-[color:var(--accent-strong)] text-[var(--accent)]"
             : "border-[color:var(--border-soft)] text-[var(--foreground)]",
         )}
       >
-        <Crosshair className="h-4 w-4" />
+        <Crosshair className="h-5 w-5" />
       </button>
 
       <MobileBottomSheet

@@ -116,7 +116,7 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
     selectedPoint,
     uploadedClassification,
   } = state;
-  const { geodata, score, loading, error } = useSiteAnalysis(
+  const { geodata, score, loading, error, savedBriefAt } = useSiteAnalysis(
     selectedPoint,
     activeProfile,
     state.locationReady,
@@ -766,6 +766,7 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
     siteScore,
     loading,
     error,
+    savedBriefAt,
     schoolContext,
     npsParks,
     npsLoading,
