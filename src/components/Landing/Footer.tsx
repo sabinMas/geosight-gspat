@@ -9,7 +9,7 @@ export function Footer() {
               <span className="text-sm font-semibold text-[var(--foreground)]">GeoSight</span>
             </div>
             <p className="mt-2 max-w-xs text-xs leading-5 text-[var(--muted-foreground)]">
-              Geospatial intelligence for first-pass location decisions. Search a place, understand what stands out.
+              A LiDAR field scout for hikers, hunters and explorers. Not for navigation.
             </p>
           </div>
           <nav className="flex flex-wrap gap-x-6 gap-y-2" aria-label="Footer navigation">
@@ -21,7 +21,7 @@ export function Footer() {
           </nav>
         </div>
         <div className="mt-8 border-t border-[color:var(--border-soft)] pt-6 text-xs text-[var(--muted-foreground)]">
-          © {new Date().getFullYear()} GeoSight. Built for first-pass location intelligence.
+          © {new Date().getFullYear()} GeoSight. Terrain from USGS 3DEP. Always check conditions and land status before you go.
         </div>
       </div>
     </footer>
