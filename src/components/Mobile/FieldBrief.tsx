@@ -1,12 +1,16 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import type { GeodataResult } from "@/types";
 import { describeSavedAge } from "@/lib/offline-briefs";
+import { cn } from "@/lib/utils";
+import { BRIEF_TABS, defaultBriefTab, type BriefTab } from "@/lib/brief-tabs";
 
 interface FieldBriefProps {
   geodata: GeodataResult | null;
   loading: boolean;
   savedBriefAt: number | null;
+  lensId?: string | null;
 }
 
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
@@ -85,8 +89,69 @@ function Stat({ label, value, detail }: { label: string; value: string; detail?:
   );
 }
 
+function AccessBox({ geodata, show }: { geodata: GeodataResult; show: Array<"road" | "trail" | "water" | "trailheads"> }) {
+  const access = geodata.fieldAccess;
+  if (!access) {
+    return (
+      <p className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2 text-sm text-[var(--muted-foreground)]">
+        Looking up nearby roads, trails and water…
+      </p>
+    );
+  }
+  const rows: Array<[string, string]> = [];
+  if (show.includes("road")) rows.push(["Road", accessLine(access.nearestRoad, access.searchRadiusM)]);
+  if (show.includes("trail")) rows.push(["Trail", accessLine(access.nearestTrail, access.searchRadiusM)]);
+  if (show.includes("water")) rows.push(["Water", accessLine(access.nearestWater, access.searchRadiusM)]);
+  if (show.includes("trailheads")) {
+    rows.push(["Trailheads", `${access.trailheadCount} within ${miles(access.trailheadRadiusM / 1000)}`]);
+  }
+  return (
+    <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
+      <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">Getting in</div>
+      <dl className="mt-1 grid grid-cols-[4.5rem_1fr] gap-x-2 gap-y-1 text-sm text-[var(--foreground)]">
+        {rows.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-[var(--muted-foreground)]">{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="mt-1 text-[11px] text-[var(--muted-foreground)]">
+        Straight-line distances from OpenStreetMap. Mapped is not the same as open to the public.
+      </div>
+    </div>
+  );
+}
+
+function Forecast({ geodata }: { geodata: GeodataResult }) {
+  const nextDays = (geodata.weatherForecast ?? []).slice(1, 4);
+  if (nextDays.length === 0) return null;
+  return (
+    <div className="grid grid-cols-3 gap-2 text-center">
+      {nextDays.map((day) => (
+        <div key={day.date} className="rounded-2xl bg-[var(--surface-soft)] px-2 py-2">
+          <div className="text-xs font-semibold text-[var(--foreground)]">{day.dayLabel}</div>
+          <div className="text-sm tabular-nums text-[var(--foreground)]">
+            {fahrenheit(day.highTempC)} / {fahrenheit(day.lowTempC)}
+          </div>
+          <div className="truncate text-[11px] text-[var(--muted-foreground)]">
+            {[day.conditionLabel, typeof day.precipitationProbability === "number" && day.precipitationProbability >= 10 ? `${day.precipitationProbability}%` : null]
+              .filter(Boolean)
+              .join(", ")}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** The few facts someone standing at the spot needs, sized for a phone. */
-export function FieldBrief({ geodata, loading, savedBriefAt }: FieldBriefProps) {
+export function FieldBrief({ geodata, loading, savedBriefAt, lensId = null }: FieldBriefProps) {
+  const [tab, setTab] = useState<BriefTab>(() => defaultBriefTab(lensId));
+  useEffect(() => {
+    setTab(defaultBriefTab(lensId));
+  }, [lensId]);
+
   if (!geodata) {
     return (
       <p className="text-sm text-[var(--muted-foreground)]">
@@ -96,7 +161,6 @@ export function FieldBrief({ geodata, loading, savedBriefAt }: FieldBriefProps) 
   }
 
   const today = geodata.weatherForecast?.[0];
-  const nextDays = (geodata.weatherForecast ?? []).slice(1, 4);
   const terrain = geodata.terrainDerivatives;
   const alerts = geodata.weatherAlerts?.alerts ?? [];
   const fires = geodata.hazards?.activeFireCount7d ?? null;
@@ -105,6 +169,36 @@ export function FieldBrief({ geodata, loading, savedBriefAt }: FieldBriefProps) 
   const alertEndLabel = alertEnd
     ? new Date(alertEnd).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })
     : null;
+
+  const nowStat = (
+    <Stat
+      label="Now"
+      value={fahrenheit(geodata.climate?.currentTempC)}
+      detail={[today?.conditionLabel, mph(geodata.climate?.windSpeedKph)].filter(Boolean).join(", ")}
+    />
+  );
+  const elevationStat = <Stat label="Elevation" value={feet(geodata.elevationMeters)} />;
+  const slopeStat = (
+    <Stat
+      label="Slope"
+      value={typeof terrain?.slopeDegrees === "number" ? `${Math.round(terrain.slopeDegrees)}°` : "—"}
+      detail={[
+        terrain?.aspectDegrees != null ? `Faces ${compass(terrain.aspectDegrees)}` : null,
+        terrainSourceLabel(terrain),
+      ]
+        .filter(Boolean)
+        .join(" · ") || undefined}
+    />
+  );
+  const firesStat = (
+    <Stat label="Fires nearby" value={fires === null ? "—" : String(fires)} detail="Satellite detections, last 7 days" />
+  );
+  const gaugeLine = gauge ? (
+    <p className="text-sm text-[var(--foreground)]">
+      Nearest stream gauge: {titleCase(gauge.siteName)} ({miles(gauge.distanceKm)} away)
+      {typeof gauge.dischargeCfs === "number" ? `, flowing ${Math.round(gauge.dischargeCfs).toLocaleString()} cfs.` : "."}
+    </p>
+  ) : null;
 
   return (
     <div className="space-y-3">
@@ -116,79 +210,71 @@ export function FieldBrief({ geodata, loading, savedBriefAt }: FieldBriefProps) 
         </div>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-2">
-        <Stat
-          label="Now"
-          value={fahrenheit(geodata.climate?.currentTempC)}
-          detail={[today?.conditionLabel, mph(geodata.climate?.windSpeedKph)].filter(Boolean).join(", ")}
-        />
-        <Stat label="Elevation" value={feet(geodata.elevationMeters)} />
-        <Stat
-          label="Slope"
-          value={typeof terrain?.slopeDegrees === "number" ? `${Math.round(terrain.slopeDegrees)}°` : "—"}
-          detail={[
-            terrain?.aspectDegrees != null ? `Faces ${compass(terrain.aspectDegrees)}` : null,
-            terrainSourceLabel(terrain),
-          ]
-            .filter(Boolean)
-            .join(" · ") || undefined}
-        />
-        <Stat
-          label="Fires nearby"
-          value={fires === null ? "—" : String(fires)}
-          detail="Satellite detections, last 7 days"
-        />
+      <div role="tablist" aria-label="Brief view" className="grid grid-cols-3 gap-1 rounded-full bg-[var(--surface-soft)] p-1">
+        {BRIEF_TABS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            id={`brief-tab-${item.id}`}
+            aria-selected={tab === item.id}
+            aria-controls="brief-tabpanel"
+            onClick={() => setTab(item.id)}
+            className={cn(
+              "min-h-11 rounded-full text-sm font-medium transition",
+              tab === item.id
+                ? "bg-[var(--accent)] text-[var(--accent-foreground)] shadow-[var(--shadow-soft)]"
+                : "text-[var(--muted-foreground)]",
+            )}
+          >
+            {item.label}
+          </button>
+        ))}
       </div>
 
-      {nextDays.length > 0 ? (
-        <div className="grid grid-cols-3 gap-2 text-center">
-          {nextDays.map((day) => (
-            <div key={day.date} className="rounded-2xl bg-[var(--surface-soft)] px-2 py-2">
-              <div className="text-xs font-semibold text-[var(--foreground)]">{day.dayLabel}</div>
-              <div className="text-sm tabular-nums text-[var(--foreground)]">
-                {fahrenheit(day.highTempC)} / {fahrenheit(day.lowTempC)}
-              </div>
-              <div className="truncate text-[11px] text-[var(--muted-foreground)]">
-                {[day.conditionLabel, typeof day.precipitationProbability === "number" && day.precipitationProbability >= 10 ? `${day.precipitationProbability}%` : null]
-                  .filter(Boolean)
-                  .join(", ")}
-              </div>
+      <div role="tabpanel" id="brief-tabpanel" aria-labelledby={`brief-tab-${tab}`} className="space-y-3">
+        {tab === "discover" ? (
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              {elevationStat}
+              {slopeStat}
+              {nowStat}
+              {firesStat}
             </div>
-          ))}
-        </div>
-      ) : null}
+            {gaugeLine}
+            <p className="text-sm text-[var(--muted-foreground)]">
+              Shapes on the LiDAR layers are terrain features, not confirmed sites. Look, don&apos;t dig.
+            </p>
+          </>
+        ) : null}
 
-      {geodata.fieldAccess ? (
-        <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
-          <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
-            Getting in
-          </div>
-          <dl className="mt-1 grid grid-cols-[4.5rem_1fr] gap-x-2 gap-y-1 text-sm text-[var(--foreground)]">
-            <dt className="text-[var(--muted-foreground)]">Road</dt>
-            <dd>{accessLine(geodata.fieldAccess.nearestRoad, geodata.fieldAccess.searchRadiusM)}</dd>
-            <dt className="text-[var(--muted-foreground)]">Trail</dt>
-            <dd>{accessLine(geodata.fieldAccess.nearestTrail, geodata.fieldAccess.searchRadiusM)}</dd>
-            <dt className="text-[var(--muted-foreground)]">Water</dt>
-            <dd>{accessLine(geodata.fieldAccess.nearestWater, geodata.fieldAccess.searchRadiusM)}</dd>
-            <dt className="text-[var(--muted-foreground)]">Trailheads</dt>
-            <dd>
-              {geodata.fieldAccess.trailheadCount} within {miles(geodata.fieldAccess.trailheadRadiusM / 1000)}
-            </dd>
-          </dl>
-          <div className="mt-1 text-[11px] text-[var(--muted-foreground)]">
-            Straight-line distances from OpenStreetMap. Mapped is not the same as open to the public.
-          </div>
-        </div>
-      ) : null}
+        {tab === "trail" ? (
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              {nowStat}
+              {elevationStat}
+            </div>
+            <Forecast geodata={geodata} />
+            <AccessBox geodata={geodata} show={["trail", "trailheads", "road", "water"]} />
+            {fires ? firesStat : null}
+          </>
+        ) : null}
 
-      {gauge ? (
-        <p className="text-sm text-[var(--foreground)]">
-          Nearest stream gauge: {titleCase(gauge.siteName)} ({gauge.distanceKm.toFixed(1)} km away)
-          {typeof gauge.dischargeCfs === "number"
-            ? `, flowing ${Math.round(gauge.dischargeCfs).toLocaleString()} cfs.`
-            : "."}
-        </p>
-      ) : null}
+        {tab === "hunt" ? (
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              {nowStat}
+              {slopeStat}
+            </div>
+            <AccessBox geodata={geodata} show={["road", "water", "trail"]} />
+            <Forecast geodata={geodata} />
+            <p className="text-sm text-[var(--muted-foreground)]">
+              Land status isn&apos;t checked here yet. Confirm the ground is mapped as public (PAD-US) and read the
+              state&apos;s hunting rules before you go.
+            </p>
+          </>
+        ) : null}
+      </div>
 
       <p className="text-[11px] leading-4 text-[var(--muted-foreground)]">
         {savedBriefAt
