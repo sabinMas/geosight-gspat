@@ -222,16 +222,82 @@ async function lookupCountyViaFcc(coords: Coordinates): Promise<UsCounty | null>
   };
 }
 
-async function lookupUsCounty(coords: Coordinates): Promise<UsCounty | null> {
-  try {
-    return await lookupCountyViaCensusGeocoder(coords);
-  } catch (error) {
-    console.warn(
-      "[census] Census geocoder failed, trying FCC.",
-      error instanceof Error ? error.message : error,
-    );
-    return lookupCountyViaFcc(coords);
+type NwsPointResponse = {
+  properties?: {
+    county?: string | null;
+    relativeLocation?: { properties?: { state?: string | null } };
+  };
+};
+
+const STATE_CODE_TO_FIPS = Object.fromEntries(
+  Object.entries(STATE_FIPS_TO_CODE).map(([fips, code]) => [code, fips]),
+) as Record<string, string>;
+
+/**
+ * NWS point metadata names the county zone (for example ".../zones/county/WAC053"),
+ * which carries the state and county FIPS. It is the same service the weather
+ * alerts use, so it is a good second source when the Census geocoder is slow.
+ */
+async function lookupCountyViaNws(coords: Coordinates): Promise<UsCounty | null> {
+  const response = await fetchWithTimeout(
+    `https://api.weather.gov/points/${coords.lat.toFixed(4)},${coords.lng.toFixed(4)}`,
+    {
+      headers: {
+        Accept: "application/geo+json",
+        "User-Agent": "GeoSight/1.0 (geosight-gspat.vercel.app)",
+      },
+      next: { revalidate: 60 * 60 * 24 },
+    },
+    EXTERNAL_TIMEOUTS.fast,
+  );
+  if (response.status === 404) {
+    // Outside NWS coverage, so not a US point.
+    return null;
   }
+  if (!response.ok) {
+    throw new Error(`NWS point lookup failed (${response.status}).`);
+  }
+  const data = (await response.json()) as NwsPointResponse;
+  const zone = data.properties?.county?.split("/").pop() ?? "";
+  const match = /^([A-Z]{2})C(\d{3})$/.exec(zone);
+  const stateCode = match?.[1] ?? data.properties?.relativeLocation?.properties?.state ?? null;
+  if (!stateCode) {
+    return null;
+  }
+  return {
+    countyFips: match?.[2] ?? null,
+    stateFips: STATE_CODE_TO_FIPS[stateCode] ?? null,
+    stateCode,
+    countyName: null,
+  };
+}
+
+async function lookupUsCounty(coords: Coordinates): Promise<UsCounty | null> {
+  // Ask the Census geocoder and NWS at the same time and take the first
+  // complete answer, so one slow service doesn't cost the brief its state.
+  const [census, nws] = await Promise.allSettled([
+    lookupCountyViaCensusGeocoder(coords),
+    lookupCountyViaNws(coords),
+  ]);
+  const censusValue = census.status === "fulfilled" ? census.value : null;
+  const nwsValue = nws.status === "fulfilled" ? nws.value : null;
+  if (censusValue?.stateCode) return censusValue;
+  if (nwsValue?.stateCode) return nwsValue;
+
+  for (const [name, result] of [["Census", census], ["NWS", nws]] as const) {
+    if (result.status === "rejected") {
+      console.warn(
+        `[census] ${name} county lookup failed.`,
+        result.reason instanceof Error ? result.reason.message : result.reason,
+      );
+    }
+  }
+
+  if (census.status === "fulfilled" || nws.status === "fulfilled") {
+    // At least one service answered and found no US county.
+    return null;
+  }
+  return lookupCountyViaFcc(coords);
 }
 
 export async function fetchCountyDemographics(
