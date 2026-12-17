@@ -2659,6 +2659,7 @@ export function ExploreWorkspace() {
         locationName={state.selectedLocationName}
         locationReady={state.locationReady}
         profile={state.activeProfile}
+        lensId={state.activeLensId}
         score={data.siteScore}
         loading={data.loading}
         onLocate={(result) => {

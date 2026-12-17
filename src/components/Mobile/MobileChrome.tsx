@@ -17,6 +17,8 @@ interface MobileChromeProps {
   locationName: string;
   locationReady: boolean;
   profile: MissionProfile;
+  /** The explorer lens the user picked, which sets the brief's opening tab. */
+  lensId?: string | null;
   score: SiteScore | null;
   loading: boolean;
   onLocate: (result: LocationSearchResult) => void;
@@ -35,6 +37,7 @@ export function MobileChrome({
   locationName,
   locationReady,
   profile,
+  lensId = null,
   score,
   loading,
   onLocate,
@@ -147,7 +150,12 @@ export function MobileChrome({
         </p>
       ) : null}
 
-      <FieldBrief geodata={locationReady ? geodata : null} loading={loading} savedBriefAt={savedBriefAt} />
+      <FieldBrief
+        geodata={locationReady ? geodata : null}
+        loading={loading}
+        savedBriefAt={savedBriefAt}
+        lensId={lensId}
+      />
 
       {locationReady ? (
         <Button
