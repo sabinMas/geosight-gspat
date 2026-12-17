@@ -9,6 +9,7 @@ import { FieldBrief } from "@/components/Mobile/FieldBrief";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { getExplorerLensById } from "@/lib/explorer-lenses";
 import { Coordinates, GeodataResult, LocationSearchResult, MissionProfile, SiteScore } from "@/types";
 
 type SnapPoint = "peek" | "half" | "full";
@@ -29,6 +30,8 @@ interface MobileChromeProps {
   geodata?: GeodataResult | null;
   error?: string | null;
   savedBriefAt?: number | null;
+  /** True when this device couldn't look up roads, trails and water. */
+  fieldAccessFailed?: boolean;
   mapEngine?: "cesium" | "maplibre";
   onMapEngineChange?: (engine: "cesium" | "maplibre") => void;
 }
@@ -47,6 +50,7 @@ export function MobileChrome({
   geodata = null,
   error = null,
   savedBriefAt = null,
+  fieldAccessFailed = false,
   mapEngine,
   onMapEngineChange,
 }: MobileChromeProps) {
@@ -103,6 +107,7 @@ export function MobileChrome({
 
   useEffect(() => () => stopTracking(), [stopTracking]);
 
+  const lensLabel = lensId ? getExplorerLensById(lensId)?.label : undefined;
   const scoreValue = score && !loading ? Math.round(score.total) : null;
 
   const peek = (
@@ -121,7 +126,7 @@ export function MobileChrome({
           {locationReady ? locationName : "Search a place to begin"}
         </div>
         <div className="truncate text-xs text-[var(--muted-foreground)]">
-          {locationReady ? profile.name : "Tap the search above"}
+          {locationReady ? (lensLabel ?? profile.name) : "Tap the search above"}
         </div>
       </div>
       {locationReady ? (
@@ -154,6 +159,7 @@ export function MobileChrome({
         geodata={locationReady ? geodata : null}
         loading={loading}
         savedBriefAt={savedBriefAt}
+        fieldAccessFailed={fieldAccessFailed}
         lensId={lensId}
       />
 

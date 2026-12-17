@@ -1355,9 +1355,11 @@ export function calculateProfileScore(
   profile: MissionProfile,
 ): SiteScore {
   const factors = buildFactorScores(geodata, profile);
-  const total = Math.round(
-    factors.reduce((acc, factor) => acc + factor.score * factor.weight, 0),
-  );
+  // Profiles' weights don't always add up to 1 (hiking's add up to about 1.5),
+  // so divide by their sum to keep the total on a 0 to 100 scale.
+  const weightSum = factors.reduce((acc, factor) => acc + factor.weight, 0);
+  const weighted = factors.reduce((acc, factor) => acc + factor.score * factor.weight, 0);
+  const total = Math.max(0, Math.min(100, Math.round(weightSum > 0 ? weighted / weightSum : 0)));
 
   return {
     total,
