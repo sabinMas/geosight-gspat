@@ -1,10 +1,21 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import type { Coordinates, RegionSelection } from "@/types";
-import type { GlobeViewMode } from "@/types";
+import type { Coordinates, GlobeViewMode, RegionSelection } from "@/types";
+import {
+  LIDAR_OVERLAYS,
+  LIDAR_SOURCE_NOTE,
+  NOT_FOR_NAVIGATION_NOTE,
+  US_3DEP_BOUNDS,
+  USGS_ATTRIBUTION,
+  basemapStyle,
+  isInsideUs3depBounds,
+  lidarSourceId,
+  lidarTileUrl,
+  type LidarOverlayId,
+} from "@/lib/map-layers";
 
 interface MapLibreMapProps {
   selectedPoint: Coordinates;
@@ -13,15 +24,98 @@ interface MapLibreMapProps {
   onPointSelect: (coords: Coordinates) => void;
 }
 
-const STYLE_URLS: Record<GlobeViewMode, string> = {
-  road: "https://demotiles.maplibre.org/style.json",
-  satellite:
-    "https://demotiles.maplibre.org/style.json",
-  "water-terrain":
-    "https://demotiles.maplibre.org/style.json",
-};
-
 const REGION_SOURCE_ID = "selected-region";
+const OVERLAY_STORAGE_KEY = "geosight.lidarOverlays";
+const DEFAULT_OVERLAYS: LidarOverlayId[] = ["hillshade"];
+
+function readStoredOverlays(): LidarOverlayId[] {
+  if (typeof window === "undefined") return DEFAULT_OVERLAYS;
+  try {
+    const raw = window.localStorage.getItem(OVERLAY_STORAGE_KEY);
+    if (!raw) return DEFAULT_OVERLAYS;
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return DEFAULT_OVERLAYS;
+    const valid = new Set<string>(LIDAR_OVERLAYS.map((overlay) => overlay.id));
+    return parsed.filter(
+      (id): id is LidarOverlayId => typeof id === "string" && valid.has(id),
+    );
+  } catch {
+    return DEFAULT_OVERLAYS;
+  }
+}
+
+function applyOverlays(map: maplibregl.Map, active: LidarOverlayId[]) {
+  for (const overlay of LIDAR_OVERLAYS) {
+    const sourceId = lidarSourceId(overlay.id);
+    const layerId = `${sourceId}-layer`;
+    if (!active.includes(overlay.id)) {
+      if (map.getLayer(layerId)) map.removeLayer(layerId);
+      if (map.getSource(sourceId)) map.removeSource(sourceId);
+      continue;
+    }
+    if (!map.getSource(sourceId)) {
+      map.addSource(sourceId, {
+        type: "raster",
+        tiles: [lidarTileUrl(overlay.rasterFunction)],
+        tileSize: 256,
+        bounds: US_3DEP_BOUNDS,
+        minzoom: 6,
+        maxzoom: 17,
+        attribution: USGS_ATTRIBUTION,
+      });
+    }
+    if (!map.getLayer(layerId)) {
+      // Keep overlays under the selected-region outline.
+      const before = map.getLayer(`${REGION_SOURCE_ID}-fill`)
+        ? `${REGION_SOURCE_ID}-fill`
+        : undefined;
+      map.addLayer(
+        {
+          id: layerId,
+          type: "raster",
+          source: sourceId,
+          minzoom: 6,
+          paint: { "raster-opacity": overlay.opacity, "raster-fade-duration": 150 },
+        },
+        before,
+      );
+    }
+  }
+}
+
+function applyRegion(map: maplibregl.Map, region: RegionSelection) {
+  if (map.getLayer(`${REGION_SOURCE_ID}-fill`)) map.removeLayer(`${REGION_SOURCE_ID}-fill`);
+  if (map.getLayer(`${REGION_SOURCE_ID}-line`)) map.removeLayer(`${REGION_SOURCE_ID}-line`);
+  if (map.getSource(REGION_SOURCE_ID)) map.removeSource(REGION_SOURCE_ID);
+
+  if (region.polygon.length < 3) return;
+
+  const coords = region.polygon.map((c) => [c.lng, c.lat]);
+  const first = coords[0];
+  const last = coords[coords.length - 1];
+  if (first[0] !== last[0] || first[1] !== last[1]) coords.push(first);
+
+  map.addSource(REGION_SOURCE_ID, {
+    type: "geojson",
+    data: {
+      type: "Feature",
+      properties: {},
+      geometry: { type: "Polygon", coordinates: [coords] },
+    },
+  });
+  map.addLayer({
+    id: `${REGION_SOURCE_ID}-fill`,
+    type: "fill",
+    source: REGION_SOURCE_ID,
+    paint: { "fill-color": "#00e5ff", "fill-opacity": 0.07 },
+  });
+  map.addLayer({
+    id: `${REGION_SOURCE_ID}-line`,
+    type: "line",
+    source: REGION_SOURCE_ID,
+    paint: { "line-color": "#00e5ff", "line-width": 1.5, "line-opacity": 0.6 },
+  });
+}
 
 export function MapLibreMap({
   selectedPoint,
@@ -32,6 +126,22 @@ export function MapLibreMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
+  const onPointSelectRef = useRef(onPointSelect);
+  const overlaysRef = useRef<LidarOverlayId[]>(DEFAULT_OVERLAYS);
+  const regionRef = useRef(selectedRegion);
+  const selectOnNextFixRef = useRef(false);
+
+  const [overlays, setOverlays] = useState<LidarOverlayId[]>(DEFAULT_OVERLAYS);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [locateError, setLocateError] = useState<string | null>(null);
+
+  onPointSelectRef.current = onPointSelect;
+  regionRef.current = selectedRegion;
+
+  // Restore the last overlay choice after mount, to avoid an SSR mismatch.
+  useEffect(() => {
+    setOverlays(readStoredOverlays());
+  }, []);
 
   // Initialize map
   useEffect(() => {
@@ -39,20 +149,55 @@ export function MapLibreMap({
 
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: STYLE_URLS[globeViewMode] ?? STYLE_URLS.road,
+      style: basemapStyle(globeViewMode),
       center: [selectedPoint.lng, selectedPoint.lat],
-      zoom: 11,
+      zoom: 12,
       attributionControl: false,
+      // Lighter on phones and weak connections.
+      maxTileCacheSize: 400,
+      fadeDuration: 150,
     });
 
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
-    map.addControl(
-      new maplibregl.AttributionControl({ compact: true }),
-      "bottom-left",
-    );
+    map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "bottom-right");
+
+    const geolocate = new maplibregl.GeolocateControl({
+      positionOptions: { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 },
+      trackUserLocation: true,
+      showAccuracyCircle: true,
+    });
+    map.addControl(geolocate, "bottom-right");
+    geolocate.on("trackuserlocationstart", () => {
+      selectOnNextFixRef.current = true;
+      setLocateError(null);
+    });
+    geolocate.on("geolocate", (event: GeolocationPosition) => {
+      if (!selectOnNextFixRef.current) return;
+      selectOnNextFixRef.current = false;
+      onPointSelectRef.current({
+        lat: event.coords.latitude,
+        lng: event.coords.longitude,
+      });
+    });
+    geolocate.on("error", (error: GeolocationPositionError) => {
+      selectOnNextFixRef.current = false;
+      setLocateError(
+        error.code === 1
+          ? "Location is off for this site. Allow it in your browser settings to use your position."
+          : "Couldn't get a GPS fix. Try again with a clearer view of the sky.",
+      );
+    });
+
+    map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-left");
+    map.addControl(new maplibregl.ScaleControl({ unit: "imperial" }), "bottom-left");
 
     map.on("click", (e) => {
-      onPointSelect({ lat: e.lngLat.lat, lng: e.lngLat.lng });
+      onPointSelectRef.current({ lat: e.lngLat.lat, lng: e.lngLat.lng });
+    });
+
+    // setStyle() drops custom sources and layers, so re-add them each time.
+    map.on("style.load", () => {
+      applyRegion(map, regionRef.current);
+      applyOverlays(map, overlaysRef.current);
     });
 
     mapRef.current = map;
@@ -63,14 +208,26 @@ export function MapLibreMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sync basemap style when view mode changes
+  // Sync basemap when the view mode changes.
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    map.setStyle(STYLE_URLS[globeViewMode] ?? STYLE_URLS.road);
+    map.setStyle(basemapStyle(globeViewMode));
   }, [globeViewMode]);
 
-  // Sync selected point marker
+  // Sync LiDAR overlays.
+  useEffect(() => {
+    overlaysRef.current = overlays;
+    try {
+      window.localStorage.setItem(OVERLAY_STORAGE_KEY, JSON.stringify(overlays));
+    } catch {
+      // Private mode or full storage: the choice just won't persist.
+    }
+    const map = mapRef.current;
+    if (map?.isStyleLoaded()) applyOverlays(map, overlays);
+  }, [overlays]);
+
+  // Sync selected point marker.
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -79,76 +236,117 @@ export function MapLibreMap({
 
     const el = document.createElement("div");
     el.style.cssText = `
-      width: 14px;
-      height: 14px;
+      width: 16px;
+      height: 16px;
       border-radius: 50%;
       background: var(--accent, #00e5ff);
       border: 2px solid white;
       box-shadow: 0 2px 6px rgba(0,0,0,0.4);
     `;
 
-    const marker = new maplibregl.Marker({ element: el })
+    markerRef.current = new maplibregl.Marker({ element: el })
       .setLngLat([selectedPoint.lng, selectedPoint.lat])
       .addTo(map);
-
-    markerRef.current = marker;
     map.easeTo({ center: [selectedPoint.lng, selectedPoint.lat], duration: 400 });
   }, [selectedPoint.lat, selectedPoint.lng]);
 
-  // Sync region polygon overlay
+  // Sync region polygon.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
-
-    const addRegion = () => {
-      if (map.getLayer(REGION_SOURCE_ID + "-fill")) map.removeLayer(REGION_SOURCE_ID + "-fill");
-      if (map.getLayer(REGION_SOURCE_ID + "-line")) map.removeLayer(REGION_SOURCE_ID + "-line");
-      if (map.getSource(REGION_SOURCE_ID)) map.removeSource(REGION_SOURCE_ID);
-
-      if (selectedRegion.polygon.length < 3) return;
-
-      const coords = selectedRegion.polygon.map((c) => [c.lng, c.lat]);
-      if (coords[0][0] !== coords[coords.length - 1][0] || coords[0][1] !== coords[coords.length - 1][1]) {
-        coords.push(coords[0]);
-      }
-
-      map.addSource(REGION_SOURCE_ID, {
-        type: "geojson",
-        data: {
-          type: "Feature",
-          properties: {},
-          geometry: { type: "Polygon", coordinates: [coords] },
-        },
-      });
-
-      map.addLayer({
-        id: REGION_SOURCE_ID + "-fill",
-        type: "fill",
-        source: REGION_SOURCE_ID,
-        paint: { "fill-color": "#00e5ff", "fill-opacity": 0.07 },
-      });
-
-      map.addLayer({
-        id: REGION_SOURCE_ID + "-line",
-        type: "line",
-        source: REGION_SOURCE_ID,
-        paint: { "line-color": "#00e5ff", "line-width": 1.5, "line-opacity": 0.6 },
-      });
-    };
-
-    if (map.isStyleLoaded()) {
-      addRegion();
-    } else {
-      map.once("styledata", addRegion);
-    }
+    if (map?.isStyleLoaded()) applyRegion(map, selectedRegion);
   }, [selectedRegion]);
 
+  const toggleOverlay = useCallback((id: LidarOverlayId) => {
+    setOverlays((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+    );
+  }, []);
+
+  const insideUs = isInsideUs3depBounds(selectedPoint.lat, selectedPoint.lng);
+  const anyOverlay = overlays.length > 0;
+
   return (
-    <div
-      ref={containerRef}
-      className="h-full w-full"
-      aria-label="2D map view"
-      role="application"
-    />
+    <div className="geosight-map relative h-full w-full">
+      <div
+        ref={containerRef}
+        className="h-full w-full"
+        aria-label="2D map view"
+        role="application"
+      />
+
+      <div className="pointer-events-none absolute right-3 top-32 z-20 flex flex-col items-end gap-2">
+        <button
+          type="button"
+          onClick={() => setPanelOpen((open) => !open)}
+          aria-expanded={panelOpen}
+          aria-controls="lidar-layer-panel"
+          className="pointer-events-auto inline-flex min-h-11 items-center gap-2 rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-panel)] px-4 text-sm font-semibold text-[var(--foreground)] shadow-lg backdrop-blur"
+        >
+          LiDAR layers
+          {anyOverlay ? (
+            <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs text-[var(--accent)]">
+              {overlays.length}
+            </span>
+          ) : null}
+        </button>
+
+        {panelOpen ? (
+          <div
+            id="lidar-layer-panel"
+            className="pointer-events-auto w-[min(18rem,calc(100vw-1.5rem))] rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-panel)] p-3 text-sm text-[var(--foreground)] shadow-xl backdrop-blur"
+          >
+            <ul className="space-y-1">
+              {LIDAR_OVERLAYS.map((overlay) => (
+                <li key={overlay.id}>
+                  <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl px-2 py-2 hover:bg-[var(--surface-soft)]">
+                    <input
+                      type="checkbox"
+                      className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent)]"
+                      checked={overlays.includes(overlay.id)}
+                      onChange={() => toggleOverlay(overlay.id)}
+                    />
+                    <span>
+                      <span className="block font-medium">{overlay.label}</span>
+                      <span className="block text-xs text-[var(--muted-foreground)]">
+                        {overlay.description}
+                      </span>
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 border-t border-[color:var(--border-soft)] pt-2 text-xs text-[var(--muted-foreground)]">
+              {LIDAR_SOURCE_NOTE} They show once you zoom in past county level.
+            </p>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="geosight-map-footer pointer-events-none absolute inset-x-0 bottom-9 z-10 flex justify-center px-20">
+        <p className="rounded-full bg-black/55 px-3 py-1 text-center text-[11px] leading-tight text-white/90">
+          {anyOverlay && !insideUs ? "LiDAR layers cover the US for now. " : null}
+          {NOT_FOR_NAVIGATION_NOTE}
+        </p>
+      </div>
+
+      {locateError ? (
+        <div
+          role="alert"
+          className="absolute inset-x-3 top-20 z-30 mx-auto max-w-sm rounded-xl bg-[var(--surface-panel)] p-3 text-sm text-[var(--foreground)] shadow-xl"
+        >
+          <div className="flex items-start gap-3">
+            <p className="flex-1">{locateError}</p>
+            <button
+              type="button"
+              onClick={() => setLocateError(null)}
+              className="min-h-11 min-w-11 rounded-lg text-[var(--muted-foreground)]"
+              aria-label="Dismiss"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }

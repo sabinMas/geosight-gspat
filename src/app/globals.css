@@ -418,3 +418,38 @@ textarea {
   white-space: nowrap;
   vertical-align: bottom;
 }
+
+/* Thumb-sized MapLibre controls for phones in the field. */
+.geosight-map .maplibregl-ctrl-group button {
+  width: 40px;
+  height: 40px;
+}
+@media (pointer: coarse) {
+  .geosight-map .maplibregl-ctrl-group button {
+    width: 48px;
+    height: 48px;
+  }
+}
+
+/* On phones the bottom sheet covers the lower edge of the map, so lift the
+   map controls and footer above it. The sheet already has its own locate button. */
+@media (max-width: 1023px) {
+  .geosight-map .maplibregl-ctrl-bottom-right {
+    bottom: calc(min(140px, 22vh) + env(safe-area-inset-bottom, 0px) + 4.25rem);
+  }
+  .geosight-map .maplibregl-ctrl-bottom-left {
+    bottom: calc(min(140px, 22vh) + env(safe-area-inset-bottom, 0px) + 0.5rem);
+  }
+  .geosight-map .maplibregl-ctrl-geolocate {
+    display: none;
+  }
+  .geosight-map .geosight-map-footer {
+    bottom: calc(min(140px, 22vh) + env(safe-area-inset-bottom, 0px) + 0.5rem);
+  }
+}
+@media (min-width: 1024px) {
+  /* Sit above the 3D/2D switch pill in the lower right corner. */
+  .geosight-map .maplibregl-ctrl-bottom-right {
+    bottom: 9.5rem;
+  }
+}
