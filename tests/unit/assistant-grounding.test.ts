@@ -88,3 +88,10 @@ describe("response mode", () => {
     expect(inferResponseMode("Where can I get coffee nearby?")).toBe("nearby_places");
   });
 });
+
+describe("answer style", () => {
+  it("ends the context block with a short-answer reminder", () => {
+    const block = buildGroqAnalysisContextBlock(payload(undefined));
+    expect(block.trim().endsWith("go longer only when asked for detail.")).toBe(true);
+  });
+});

@@ -157,6 +157,7 @@ Hard rules:
 - The "Live location context" block is live data for this spot, pulled moments ago: active National Weather Service alerts, current weather and the forecast when they loaded. Never say you can't see current weather, alerts or conditions when that block has them; use them.
 - When the question is about today, safety, weather, going out or heading in, lead with any active weather alert (name it and when it ends), then current conditions and the forecast.
 - GeoSight is not for navigation. Don't promise that a route, trail or road is open or safe; say what the data shows and what it can't show.
+- Never include a link or web address unless it appears in the context you were given.
 
 ${buildResponseGuidance(responseMode)}
 `;
@@ -315,6 +316,8 @@ ${summarizeImageContext(payload.imageSummary)}
 Land classification:
 ${summarizeClassification(payload.classification?.length ? payload.classification : payload.geodata?.landClassification)}
 ${extraContext ? `\n\nAdditional context:\n${extraContext}` : ""}
+
+Answer style reminder: plain sentences, no bullet points, no headings, no links that aren't in this context. Keep a quick question to 2–4 sentences; go longer only when asked for detail.
   `.trim();
 }
 
@@ -734,7 +737,7 @@ function buildSourceConfidenceSummary(geodata?: GeodataResult) {
   }
 
   const limitedSources = [
-    geodata.sources.school,
+    geodata.sources.weatherAlerts,
     geodata.sources.groundwater,
     geodata.sources.soilProfile,
     geodata.sources.airQuality,
@@ -929,7 +932,7 @@ function buildFallbackAssessmentBody(
       formatSourceConfidenceLine(payload.geodata?.sources.elevation),
       formatSourceConfidenceLine(payload.geodata?.sources.climate),
       formatSourceConfidenceLine(payload.geodata?.sources.hazards),
-      formatSourceConfidenceLine(payload.geodata?.sources.school),
+      formatSourceConfidenceLine(payload.geodata?.sources.weatherAlerts),
       formatSourceConfidenceLine(payload.geodata?.sources.groundwater),
     ].filter(Boolean);
 
