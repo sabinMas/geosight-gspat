@@ -116,3 +116,21 @@ describe("slope in the AI context", () => {
     expect(block).toContain("Slope at this spot (USGS 3DEP bare-earth 10 m, derived live): about 23 degrees, facing south");
   });
 });
+
+describe("weather alert end time", () => {
+  it("uses when the hazard ends, not when the NWS message expires", () => {
+    const alert = {
+      ...stormAlert,
+      expires: "2026-12-17T17:45:00-08:00",
+      ends: "2026-12-20T16:00:00-08:00",
+    };
+    const geodata = geodataWith({
+      weatherAlerts: { totalAlerts: 1, extremeOrSevere: 1, alerts: [alert] },
+    } as Partial<GeodataResult>);
+    const line = describeWeatherAlerts(geodata);
+    expect(line).toContain("until 2026-12-20T16:00:00-08:00");
+    expect(line).not.toContain("17:45");
+    const fallback = buildFallbackAssessment(payload(geodata));
+    expect(fallback).toContain("until 2026-12-20T16:00:00-08:00");
+  });
+});

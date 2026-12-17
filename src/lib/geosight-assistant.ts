@@ -589,7 +589,7 @@ export function describeWeatherAlerts(geodata?: GeodataResult | null) {
     return "Active weather alerts (National Weather Service, direct live): none in effect for this spot right now.";
   }
   const listed = summary.alerts.slice(0, 4).map((alert) => {
-    const ends = formatAlertTime(alert.expires);
+    const ends = formatAlertTime(alert.ends ?? alert.expires);
     const headline = alert.headline?.trim();
     return `${alert.event} (${alert.severity.toLowerCase()} severity${ends ? `, until ${ends}` : ""})${headline ? `: ${headline}` : ""}`;
   });
@@ -912,7 +912,7 @@ export function buildFallbackAssessment(
   // built-in answer opens with it the same way the AI answer is told to.
   if (alerts?.alerts.length && responseMode !== "nearby_places") {
     const first = alerts.alerts[0];
-    const ends = formatAlertTime(first.expires);
+    const ends = formatAlertTime(first.ends ?? first.expires);
     const others = alerts.totalAlerts > 1 ? ` (${alerts.totalAlerts} alerts in effect)` : "";
     return `Heads up: the National Weather Service has a ${first.event} in effect here${ends ? ` until ${ends}` : ""}${others}. ${answer}`;
   }
