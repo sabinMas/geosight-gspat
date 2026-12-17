@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AGENT_CONFIGS } from "@/lib/agents/agent-config";
 import { getAvailableCerebrasKeys, getGeminiChatKey } from "@/lib/groq";
-import { CEREBRAS_MODEL, GEMINI_MODEL } from "@/lib/ai-models";
+import { CEREBRAS_MODEL, GEMINI_CHAT_MODELS } from "@/lib/ai-models";
 import {
   applyRateLimit,
   createRateLimitResponse,
@@ -104,14 +104,7 @@ async function probeGeminiChat(): Promise<{ flashModels: string[]; results: Chat
     .catch(() => ({ data: [] as { id?: string }[] }));
   const ids = (list.data ?? []).map((m) => String(m.id ?? "").replace(/^models\//, ""));
   const flashModels = ids.filter((id) => id.includes("flash")).slice(0, 20);
-  const candidates = [
-    GEMINI_MODEL,
-    "gemini-flash-latest",
-    "gemini-flash-lite-latest",
-    "gemini-3.5-flash",
-    "gemini-3.5-flash-lite",
-    "gemini-3.1-flash-lite",
-  ].filter(
+  const candidates = [...GEMINI_CHAT_MODELS].filter(
     (id, i, all) => ids.includes(id) && all.indexOf(id) === i,
   );
 
@@ -120,7 +113,12 @@ async function probeGeminiChat(): Promise<{ flashModels: string[]; results: Chat
     timedPost(
       `${GEMINI_API}/openai/chat/completions`,
       { Authorization: `Bearer ${key}` },
-      { model, max_tokens: 512, messages: [{ role: "user", content: prompt }] },
+      {
+        model,
+        max_tokens: 512,
+        reasoning_effort: "low",
+        messages: [{ role: "user", content: prompt }],
+      },
     ).then((r): ChatProbe => ({
       model,
       api: "openai",
@@ -168,7 +166,7 @@ export async function GET(request: NextRequest) {
       probeModelList(
         "https://generativelanguage.googleapis.com/v1beta/openai/models",
         getGeminiChatKey(),
-        GEMINI_MODEL,
+        GEMINI_CHAT_MODELS[0],
       ),
     ),
   ]);
@@ -200,7 +198,7 @@ export async function GET(request: NextRequest) {
       activeProvider,
       analysisProviders: {
         cerebras: { ...cerebras, keyCount: cerebrasKeys.length },
-        gemini: { ...gemini, model: GEMINI_MODEL, ...(geminiChat ? { chatProbe: geminiChat } : {}) },
+        gemini: { ...gemini, model: GEMINI_CHAT_MODELS[0], ...(geminiChat ? { chatProbe: geminiChat } : {}) },
       },
       agents: agentStatuses,
     },
