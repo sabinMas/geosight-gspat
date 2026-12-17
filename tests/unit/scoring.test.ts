@@ -699,7 +699,7 @@ describe("scoreWeatherRisk", () => {
 
 describe("composite scoring", () => {
   test("buildFactorScores returns one score per profile factor", () => {
-    const profile = getProfileById("home-buying");
+    const profile = getProfileById("hiking");
     const factorScores = buildFactorScores(buildGeodata(), profile);
 
     expect(factorScores).toHaveLength(profile.factors.length);

@@ -9,13 +9,7 @@ export const LENS_LABELS = {
 export type PublicLensId = keyof typeof LENS_LABELS;
 
 const PUBLIC_TO_PROFILE_ID = {
-  residential: "site-development",
-  "home-buying": "home-buying",
-  "site-development": "site-development",
-  commercial: "commercial",
-  infrastructure: "data-center",
   hiking: "hiking",
-  "data-center": "data-center",
 } as const;
 
 const PROFILE_TO_PUBLIC_LENS_ID = {
@@ -26,8 +20,15 @@ const PROFILE_TO_PUBLIC_LENS_ID = {
   "data-center": "infrastructure",
 } as const;
 
+// Profiles retired in GeoSight v2 resolve to the default outdoor profile.
 const LEGACY_PROFILE_ID_MAP = {
-  residential: "site-development",
+  residential: "hiking",
+  "home-buying": "hiking",
+  "site-development": "hiking",
+  commercial: "hiking",
+  infrastructure: "hiking",
+  "data-center": "hiking",
+  agriculture: "hiking",
 } as const;
 
 export function normalizeProfileId(profileId?: string | null) {

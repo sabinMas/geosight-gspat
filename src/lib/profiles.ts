@@ -1,7 +1,7 @@
 import { getLensLabel, normalizeProfileId } from "@/lib/lenses";
 import { MissionProfile } from "@/types";
 
-export const PROFILES: MissionProfile[] = [
+const ALL_PROFILES: MissionProfile[] = [
   {
     id: "data-center",
     name: getLensLabel("data-center"),
@@ -973,6 +973,21 @@ export const PROFILES: MissionProfile[] = [
     ],
   },
 ];
+
+/**
+ * GeoSight v2 is a field scout for the outdoors. These profiles are the ones
+ * people can pick. Home buying, site development, commercial, data center and
+ * agriculture were retired in v2; their ids resolve to the default profile.
+ */
+const VISIBLE_PROFILE_IDS = ["hiking", "field-research", "emergency-response", "energy-solar"] as const;
+
+export const PROFILES: MissionProfile[] = VISIBLE_PROFILE_IDS.map((id) => {
+  const profile = ALL_PROFILES.find((candidate) => candidate.id === id);
+  if (!profile) {
+    throw new Error(`Missing profile definition: ${id}`);
+  }
+  return profile;
+});
 
 export const DEFAULT_PROFILE = PROFILES[0];
 
