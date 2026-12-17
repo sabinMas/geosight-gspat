@@ -4,34 +4,132 @@ import {
   describeRelativeLocation,
   shortLocationLabel,
 } from "@/lib/nearby-places";
-import { fetchWithTimeout } from "@/lib/network";
 
-// Primary and fallback Overpass API mirrors — overpass-api.de is rate-limited on the free tier.
-// Each mirror gets a 6s timeout so all three can be attempted within ~18s total,
-// well inside the 30s Vercel function budget.
-const OVERPASS_ENDPOINTS = [
+// Public Overpass mirrors. The main instance is often busy, so a second mirror is
+// started if the first hasn't answered within OVERPASS_HEDGE_MS, and the third after
+// that. Whichever answers first wins and the others are cancelled.
+export const OVERPASS_ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
-  "https://overpass.kumi.systems/api/interpreter",
-  "https://overpass.openstreetmap.ru/api/interpreter",
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
 ];
-const OVERPASS_PER_MIRROR_TIMEOUT_MS = 6_000;
+const OVERPASS_PER_MIRROR_TIMEOUT_MS = 12_000;
+const OVERPASS_HEDGE_MS = 3_000;
+const OVERPASS_HEADERS = {
+  // overpass-api.de turns away requests without an identifying User-Agent.
+  "User-Agent": "GeoSight/2.0 (+https://geosight-gspat.vercel.app)",
+  "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+};
 
-async function fetchOverpass(body: string, cacheSeconds: number): Promise<Response> {
-  let lastError: unknown;
-  for (const endpoint of OVERPASS_ENDPOINTS) {
-    try {
-      const response = await fetchWithTimeout(
-        endpoint,
-        { method: "POST", body, next: { revalidate: cacheSeconds } },
-        OVERPASS_PER_MIRROR_TIMEOUT_MS,
-      );
-      if (response.ok) return response;
-      lastError = new Error(`Overpass ${endpoint} returned ${response.status}`);
-    } catch (err) {
-      lastError = err;
-    }
+type FetchLike = typeof fetch;
+
+export type OverpassJson = { elements?: OverpassElement[]; remark?: string };
+
+/** Overpass error pages carry the reason in <p><strong>Error</strong>: …</p>. */
+function overpassErrorText(text: string) {
+  const stripped = text
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const match = stripped.match(/Error\s*:?\s*(.{0,160})/i);
+  return (match ? match[1] : stripped.slice(0, 160)).trim();
+}
+
+export function parseOverpassJson(text: string): OverpassJson {
+  let json: OverpassJson;
+  try {
+    json = JSON.parse(text) as OverpassJson;
+  } catch {
+    throw new Error(`not JSON: ${overpassErrorText(text)}`);
   }
-  throw lastError ?? new Error("All Overpass mirrors failed.");
+  // A query that runs out of time or memory still answers JSON, with a remark and
+  // whatever elements it got so far. That partial answer is not trustworthy.
+  if (json.remark && /runtime error|timed out|out of memory/i.test(json.remark)) {
+    throw new Error(`remark: ${json.remark.slice(0, 160)}`);
+  }
+  return json;
+}
+
+export async function fetchOverpass(
+  query: string,
+  cacheSeconds: number,
+  fetchImpl: FetchLike = fetch,
+  hedgeMs = OVERPASS_HEDGE_MS,
+): Promise<OverpassJson> {
+  const body = `data=${encodeURIComponent(query)}`;
+  const controllers = OVERPASS_ENDPOINTS.map(() => new AbortController());
+  const timers: Array<ReturnType<typeof setTimeout>> = [];
+  const errors: string[] = [];
+  let settled = false;
+
+  const attempt = async (index: number): Promise<OverpassJson> => {
+    const endpoint = OVERPASS_ENDPOINTS[index];
+    const controller = controllers[index];
+    const timeout = setTimeout(() => controller.abort("timeout"), OVERPASS_PER_MIRROR_TIMEOUT_MS);
+    try {
+      const response = await fetchImpl(endpoint, {
+        method: "POST",
+        body,
+        headers: OVERPASS_HEADERS,
+        signal: controller.signal,
+        next: { revalidate: cacheSeconds },
+      } as RequestInit);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      // A busy or failing mirror can answer 200 with an XHTML error page, so only
+      // a reply that parses as Overpass JSON counts as an answer.
+      const text = await response.text();
+      return parseOverpassJson(text);
+    } catch (err) {
+      if (!settled) {
+        const reason =
+          controller.signal.reason === "timeout"
+            ? `no answer in ${OVERPASS_PER_MIRROR_TIMEOUT_MS / 1000}s`
+            : err instanceof Error
+              ? err.message
+              : String(err);
+        errors.push(`${new URL(endpoint).host}: ${reason}`);
+      }
+      throw err;
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+
+  const attempts = OVERPASS_ENDPOINTS.map(
+    (_, index) =>
+      new Promise<{ index: number; json: OverpassJson }>((resolve, reject) => {
+        const run = () => {
+          if (settled) {
+            reject(new Error("cancelled"));
+            return;
+          }
+          attempt(index).then((json) => resolve({ index, json }), reject);
+        };
+        if (index === 0) {
+          run();
+        } else {
+          timers.push(setTimeout(run, hedgeMs * index));
+        }
+      }),
+  );
+
+  try {
+    const { index: winner, json } = await Promise.any(attempts);
+    settled = true;
+    controllers.forEach((controller, index) => {
+      if (index !== winner) controller.abort("lost");
+    });
+    return json;
+  } catch {
+    settled = true;
+    console.warn(`[overpass] all mirrors failed: ${errors.join("; ")}`);
+    throw new Error(`All Overpass mirrors failed (${errors.join("; ")})`);
+  } finally {
+    timers.forEach(clearTimeout);
+  }
 }
 
 export type OverpassElement = {
@@ -217,8 +315,10 @@ function buildSummary(
 
 export async function fetchNearbyInfrastructure(bbox: BoundingBox) {
   const safeBox = sanitizeBoundingBox(bbox);
+  // Relations for land use, forests, shops and the like are left out: in forested
+  // country they are huge multipolygons that made this query time out.
   const query = `
-    [out:json][timeout:20];
+    [out:json][timeout:15];
     (
       node["highway"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
       way["highway"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
@@ -229,39 +329,28 @@ export async function fetchNearbyInfrastructure(bbox: BoundingBox) {
       relation["waterway"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
       node["natural"~"water|wood|scrub|wetland|grassland|heath|bare_rock|beach|sand"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
       way["natural"~"water|wood|scrub|wetland|grassland|heath|bare_rock|beach|sand"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
-      relation["natural"~"water|wood|scrub|wetland|grassland|heath|bare_rock|beach|sand"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
       node["landuse"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
       way["landuse"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
-      relation["landuse"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
       node["amenity"~"school|college|university|kindergarten|hospital|clinic|doctors|pharmacy|restaurant|cafe|fast_food|bar|pub|bus_station|ferry_terminal"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
       way["amenity"~"school|college|university|kindergarten|hospital|clinic|doctors|pharmacy|restaurant|cafe|fast_food|bar|pub|bus_station|ferry_terminal"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
-      relation["amenity"~"school|college|university|kindergarten|hospital|clinic|doctors|pharmacy|restaurant|cafe|fast_food|bar|pub|bus_station|ferry_terminal"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
       node["shop"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
       way["shop"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
-      relation["shop"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
       node["office"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
       way["office"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
-      relation["office"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
       node["public_transport"~"platform|station|stop_position"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
       way["public_transport"~"platform|station"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
-      relation["public_transport"~"platform|station"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
       node["railway"~"station|halt|tram_stop|subway_entrance"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
       node["highway"="bus_stop"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
       node["highway"="trailhead"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
       way["leisure"="park"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
       node["leisure"="park"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
-      relation["leisure"="park"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
       way["tourism"~"museum|gallery|attraction"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
       node["tourism"~"museum|gallery|attraction"](${safeBox.south},${safeBox.west},${safeBox.north},${safeBox.east});
     );
     out tags center;
   `;
 
-  const response = await fetchOverpass(query, 60 * 60 * 6);
-
-  return (await response.json()) as {
-    elements?: OverpassElement[];
-  };
+  return fetchOverpass(query, 60 * 60 * 6);
 }
 
 export async function fetchNearbyPlaces(
@@ -270,9 +359,7 @@ export async function fetchNearbyPlaces(
   category: NearbyPlaceCategory,
 ) {
   const query = buildNearbyQuery(category, coords);
-  const response = await fetchOverpass(query, 60 * 30);
-
-  const json = (await response.json()) as { elements?: OverpassElement[] };
+  const json = await fetchOverpass(query, 60 * 30);
   const elements = json.elements ?? [];
 
   const mappedPlaces: Array<NearbyPlace | null> = elements
