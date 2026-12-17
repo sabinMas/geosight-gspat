@@ -16,6 +16,12 @@ import {
   lidarTileUrl,
   type LidarOverlayId,
 } from "@/lib/map-layers";
+import {
+  SWIPE_DEFAULT,
+  forestClipPath,
+  swipeFromKey,
+  swipePercentFromPointer,
+} from "@/lib/swipe";
 
 interface MapLibreMapProps {
   selectedPoint: Coordinates;
@@ -83,6 +89,47 @@ function applyOverlays(map: maplibregl.Map, active: LidarOverlayId[]) {
   }
 }
 
+const SWIPE_SOURCE_ID = "lidar-swipe-bare-earth";
+const SWIPE_LAYER_ID = `${SWIPE_SOURCE_ID}-layer`;
+const BARE_EARTH_RASTER_FUNCTION =
+  LIDAR_OVERLAYS.find((overlay) => overlay.id === "hillshade")?.rasterFunction ??
+  "Hillshade Multidirectional";
+
+/** Full-strength bare-earth hillshade for the right side of the swipe. */
+function applySwipeLayer(map: maplibregl.Map, on: boolean) {
+  if (!on) {
+    if (map.getLayer(SWIPE_LAYER_ID)) map.removeLayer(SWIPE_LAYER_ID);
+    if (map.getSource(SWIPE_SOURCE_ID)) map.removeSource(SWIPE_SOURCE_ID);
+    return;
+  }
+  if (!map.getSource(SWIPE_SOURCE_ID)) {
+    map.addSource(SWIPE_SOURCE_ID, {
+      type: "raster",
+      tiles: [lidarTileUrl(BARE_EARTH_RASTER_FUNCTION)],
+      tileSize: 256,
+      bounds: US_3DEP_BOUNDS,
+      minzoom: 6,
+      maxzoom: 17,
+      attribution: USGS_ATTRIBUTION,
+    });
+  }
+  if (!map.getLayer(SWIPE_LAYER_ID)) {
+    const before = map.getLayer(`${REGION_SOURCE_ID}-fill`)
+      ? `${REGION_SOURCE_ID}-fill`
+      : undefined;
+    map.addLayer(
+      {
+        id: SWIPE_LAYER_ID,
+        type: "raster",
+        source: SWIPE_SOURCE_ID,
+        minzoom: 6,
+        paint: { "raster-opacity": 1, "raster-fade-duration": 150 },
+      },
+      before,
+    );
+  }
+}
+
 function applyRegion(map: maplibregl.Map, region: RegionSelection) {
   if (map.getLayer(`${REGION_SOURCE_ID}-fill`)) map.removeLayer(`${REGION_SOURCE_ID}-fill`);
   if (map.getLayer(`${REGION_SOURCE_ID}-line`)) map.removeLayer(`${REGION_SOURCE_ID}-line`);
@@ -130,10 +177,18 @@ export function MapLibreMap({
   const overlaysRef = useRef<LidarOverlayId[]>(DEFAULT_OVERLAYS);
   const regionRef = useRef(selectedRegion);
   const selectOnNextFixRef = useRef(false);
+  const swipeContainerRef = useRef<HTMLDivElement | null>(null);
+  const swipeMapRef = useRef<maplibregl.Map | null>(null);
+  const swipeOnRef = useRef(false);
+  const draggingRef = useRef(false);
+  const swipePercentRef = useRef(SWIPE_DEFAULT);
 
   const [overlays, setOverlays] = useState<LidarOverlayId[]>(DEFAULT_OVERLAYS);
   const [panelOpen, setPanelOpen] = useState(false);
   const [locateError, setLocateError] = useState<string | null>(null);
+  const [swipeOn, setSwipeOn] = useState(false);
+  const [swipePercent, setSwipePercent] = useState(SWIPE_DEFAULT);
+  const [zoom, setZoom] = useState(12);
 
   onPointSelectRef.current = onPointSelect;
   regionRef.current = selectedRegion;
@@ -198,7 +253,10 @@ export function MapLibreMap({
     map.on("style.load", () => {
       applyRegion(map, regionRef.current);
       applyOverlays(map, overlaysRef.current);
+      applySwipeLayer(map, swipeOnRef.current);
     });
+
+    map.on("zoomend", () => setZoom(map.getZoom()));
 
     mapRef.current = map;
     return () => {
@@ -226,6 +284,72 @@ export function MapLibreMap({
     const map = mapRef.current;
     if (map?.isStyleLoaded()) applyOverlays(map, overlays);
   }, [overlays]);
+
+  // Forest vs bare-earth swipe: a second, non-interactive map shows satellite
+  // imagery left of the divider, and follows the main map's camera.
+  useEffect(() => {
+    swipeOnRef.current = swipeOn;
+    const map = mapRef.current;
+    if (map?.isStyleLoaded()) applySwipeLayer(map, swipeOn);
+    if (!swipeOn || !map) return;
+
+    // Sit just above the main canvas, so markers and controls stay on top.
+    const holder = document.createElement("div");
+    holder.setAttribute("aria-hidden", "true");
+    holder.style.cssText = "position:absolute;inset:0;pointer-events:none;";
+    holder.style.clipPath = forestClipPath(swipePercentRef.current);
+    const canvas = map.getCanvas();
+    canvas.parentElement?.insertBefore(holder, canvas.nextSibling);
+    swipeContainerRef.current = holder;
+
+    const forest = new maplibregl.Map({
+      container: holder,
+      style: basemapStyle("satellite"),
+      center: map.getCenter(),
+      zoom: map.getZoom(),
+      bearing: map.getBearing(),
+      pitch: map.getPitch(),
+      interactive: false,
+      attributionControl: false,
+      maxTileCacheSize: 200,
+      fadeDuration: 150,
+    });
+    swipeMapRef.current = forest;
+
+    const follow = () => {
+      forest.jumpTo({
+        center: map.getCenter(),
+        zoom: map.getZoom(),
+        bearing: map.getBearing(),
+        pitch: map.getPitch(),
+      });
+    };
+    const resize = () => forest.resize();
+    map.on("move", follow);
+    map.on("resize", resize);
+
+    return () => {
+      map.off("move", follow);
+      map.off("resize", resize);
+      forest.remove();
+      holder.remove();
+      swipeMapRef.current = null;
+      swipeContainerRef.current = null;
+    };
+  }, [swipeOn]);
+
+  useEffect(() => {
+    swipePercentRef.current = swipePercent;
+    if (swipeContainerRef.current) {
+      swipeContainerRef.current.style.clipPath = forestClipPath(swipePercent);
+    }
+  }, [swipePercent]);
+
+  const moveDivider = useCallback((clientX: number) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setSwipePercent(swipePercentFromPointer(clientX, rect));
+  }, []);
 
   // Sync selected point marker.
   useEffect(() => {
@@ -263,6 +387,7 @@ export function MapLibreMap({
   }, []);
 
   const insideUs = isInsideUs3depBounds(selectedPoint.lat, selectedPoint.lng);
+  const swipeNeedsZoom = swipeOn && zoom < 6;
   const anyOverlay = overlays.length > 0;
 
   return (
@@ -273,6 +398,72 @@ export function MapLibreMap({
         aria-label="2D map view"
         role="application"
       />
+
+      {swipeOn ? (
+        <>
+          <div
+            className="absolute inset-y-0 z-[2] w-0"
+            style={{ left: `${swipePercent}%` }}
+          >
+            <div className="pointer-events-none absolute inset-y-0 -left-px w-0.5 bg-white/90 shadow-[0_0_6px_rgba(0,0,0,0.6)]" />
+            <div
+              role="slider"
+              tabIndex={0}
+              aria-label="Forest vs bare earth divider"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(swipePercent)}
+              aria-valuetext={`${Math.round(swipePercent)}% satellite imagery`}
+              onPointerDown={(event) => {
+                draggingRef.current = true;
+                event.currentTarget.setPointerCapture(event.pointerId);
+                event.preventDefault();
+              }}
+              onPointerMove={(event) => {
+                if (draggingRef.current) moveDivider(event.clientX);
+              }}
+              onPointerUp={(event) => {
+                draggingRef.current = false;
+                event.currentTarget.releasePointerCapture(event.pointerId);
+              }}
+              onPointerCancel={() => {
+                draggingRef.current = false;
+              }}
+              onKeyDown={(event) => {
+                const next = swipeFromKey(event.key, swipePercent);
+                if (next === null) return;
+                event.preventDefault();
+                setSwipePercent(next);
+              }}
+              className="absolute top-1/2 flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 touch-none cursor-ew-resize items-center justify-center rounded-full border-2 border-white bg-black/60 text-lg text-white shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+            >
+              <span aria-hidden="true">⇆</span>
+            </div>
+          </div>
+          <div className="pointer-events-none absolute inset-x-3 top-20 z-[3] flex justify-between text-xs font-semibold text-white">
+            <span className="rounded-full bg-black/60 px-3 py-1">Forest (satellite)</span>
+            <span className="rounded-full bg-black/60 px-3 py-1">Bare earth (3DEP LiDAR)</span>
+          </div>
+          <div className="absolute inset-x-0 top-28 z-[3] flex justify-center px-3">
+            <div className="flex items-center gap-2 rounded-full bg-black/65 py-1 pl-3 pr-1 text-xs text-white">
+              <span>
+                {swipeNeedsZoom
+                  ? "Zoom in past county level to see bare earth."
+                  : !insideUs
+                    ? "Bare earth covers the US for now."
+                    : "1 m LiDAR where flown, otherwise about 10 m."}
+              </span>
+              <button
+                type="button"
+                onClick={() => setSwipeOn(false)}
+                className="min-h-9 rounded-full bg-white/15 px-3 font-semibold"
+              >
+                Exit swipe
+              </button>
+            </div>
+          </div>
+        </>
+      ) : null}
 
       <div className="pointer-events-none absolute right-3 top-32 z-20 flex flex-col items-end gap-2">
         <button
@@ -315,6 +506,25 @@ export function MapLibreMap({
                 </li>
               ))}
             </ul>
+            <button
+              type="button"
+              onClick={() => {
+                setSwipeOn((on) => !on);
+                setPanelOpen(false);
+              }}
+              aria-pressed={swipeOn}
+              className="mt-2 flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border border-[color:var(--border-soft)] px-3 py-2 text-left hover:bg-[var(--surface-soft)]"
+            >
+              <span>
+                <span className="block font-medium">Forest vs bare earth</span>
+                <span className="block text-xs text-[var(--muted-foreground)]">
+                  Drag a divider between satellite imagery and the ground under the trees.
+                </span>
+              </span>
+              <span className="shrink-0 text-xs font-semibold text-[var(--accent)]">
+                {swipeOn ? "On" : "Off"}
+              </span>
+            </button>
             <p className="mt-2 border-t border-[color:var(--border-soft)] pt-2 text-xs text-[var(--muted-foreground)]">
               {LIDAR_SOURCE_NOTE} They show once you zoom in past county level.
             </p>
