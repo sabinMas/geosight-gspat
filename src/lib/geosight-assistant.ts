@@ -24,9 +24,15 @@ export function inferResponseMode(question: string, resultsMode: ResultsMode = "
 
   if (
     resultsMode === "nearby_places" ||
+    // Only questions that ask GeoSight to find places. "Is it safe to hike here
+    // today?" is about conditions at this spot, so plain "hike" or "trail" no
+    // longer switches to a place list.
     includesAny(normalized, [
-      "hike",
-      "trail",
+      "trailheads near",
+      "trails near",
+      "hikes near",
+      "find a trail",
+      "find a hike",
       "restaurant",
       "food",
       "coffee",
@@ -148,6 +154,9 @@ Hard rules:
 - If something is unavailable, say so in one sentence — don't dwell on it.
 - Don't present a proxy estimate as if it's a direct measurement.
 - No markdown headers. No bullet lists. No report structure.
+- The "Live location context" block is live data for this spot, pulled moments ago: active National Weather Service alerts, current weather and the forecast when they loaded. Never say you can't see current weather, alerts or conditions when that block has them; use them.
+- When the question is about today, safety, weather, going out or heading in, lead with any active weather alert (name it and when it ends), then current conditions and the forecast.
+- GeoSight is not for navigation. Don't promise that a route, trail or road is open or safe; say what the data shows and what it can't show.
 
 ${buildResponseGuidance(responseMode)}
 `;
@@ -273,7 +282,7 @@ export function buildGroqAnalysisContextBlock(
   const visibleLayers = options.visibleLayers?.filter((layer) => layer.trim()).join(", ");
   const retrievedKnowledge = options.ragContext?.trim() || "No retrieved knowledge context.";
   const supportedFacts = buildSupportedFacts(payload)
-    .slice(0, 22)
+    .slice(0, 26)
     .map((fact) => `- ${fact}`)
     .join("\n");
   const extraContext = (options.extraContext ?? [])
@@ -292,7 +301,7 @@ Retrieved knowledge:
 ${retrievedKnowledge}
 
 Live location context:
-${supportedFacts || "- No live location context loaded."}
+${payload.geodata ? supportedFacts || "- No live location context loaded." : LIVE_DATA_LOADING_NOTE}
 
 Nearby place context:
 ${summarizeNearbyPlaces(payload.nearbyPlaces)}
@@ -556,11 +565,41 @@ function classifyFallbackQuestion(
   return "general_analysis";
 }
 
+export const LIVE_DATA_LOADING_NOTE =
+  "- Live data for this spot (weather alerts, current weather, forecast, terrain) was still loading when this question was asked. Say so in one short sentence, answer from what is here, and suggest asking again in a moment for current conditions.";
+
+function formatAlertTime(value: string | null) {
+  // NWS sends ISO times with the spot's own UTC offset (e.g. 2026-12-18T04:00:00-08:00).
+  // Keep that offset so the model can say the local time.
+  const trimmed = value?.trim();
+  if (!trimmed || Number.isNaN(new Date(trimmed).getTime())) return null;
+  return trimmed;
+}
+
+export function describeWeatherAlerts(geodata?: GeodataResult | null) {
+  if (!geodata) return null;
+  const summary = geodata.weatherAlerts;
+  if (!summary) {
+    return "National Weather Service alerts are currently unavailable for this spot (US only).";
+  }
+  if (!summary.alerts.length) {
+    return "Active weather alerts (National Weather Service, direct live): none in effect for this spot right now.";
+  }
+  const listed = summary.alerts.slice(0, 4).map((alert) => {
+    const ends = formatAlertTime(alert.expires);
+    const headline = alert.headline?.trim();
+    return `${alert.event} (${alert.severity.toLowerCase()} severity${ends ? `, until ${ends}` : ""})${headline ? `: ${headline}` : ""}`;
+  });
+  const more = summary.totalAlerts > listed.length ? `; plus ${summary.totalAlerts - listed.length} more` : "";
+  return `ACTIVE WEATHER ALERTS (National Weather Service, direct live) — ${summary.totalAlerts} in effect for this spot: ${listed.join(" | ")}${more}.`;
+}
+
 function buildSupportedFacts(payload: AnalyzeRequestBody) {
   const topLandCover = pickTopLandCover(payload.geodata);
   const nearestGauge = getNearestStreamGauge(payload.geodata);
 
   return [
+    describeWeatherAlerts(payload.geodata),
     payload.geodata?.elevationMeters !== null && payload.geodata?.elevationMeters !== undefined
       ? `Elevation is about ${payload.geodata.elevationMeters} m. (Mapbox DEM, direct live)`
       : "Elevation is currently unavailable.",
@@ -577,6 +616,10 @@ function buildSupportedFacts(payload: AnalyzeRequestBody) {
           )
           .join(" | ")}.`
       : "7-day weather forecast is currently unavailable.",
+    payload.geodata?.hazards?.activeFireCount7d !== null &&
+    payload.geodata?.hazards?.activeFireCount7d !== undefined
+      ? `Wildfire proximity (NASA FIRMS, direct live): ${payload.geodata.hazards.activeFireCount7d} active fire detections within range over the last 7 days; nearest fire ${payload.geodata.hazards.nearestFireKm !== null ? `${payload.geodata.hazards.nearestFireKm.toFixed(0)} km away` : "distance unknown"}.`
+      : "NASA FIRMS wildfire proximity data is currently unavailable (fire proximity score defaults to 0).",
     payload.geodata?.nearestWaterBody
       ? `Nearest mapped water feature (OpenStreetMap, derived live): ${payload.geodata.nearestWaterBody.name} (${payload.geodata.nearestWaterBody.distanceKm ?? "unknown"} km).`
       : "Water proximity is currently unavailable.",
@@ -617,19 +660,10 @@ function buildSupportedFacts(payload: AnalyzeRequestBody) {
     payload.geodata?.hazardAlerts
       ? `Global disaster alerts (GDACS, direct live): ${payload.geodata.hazardAlerts.totalCurrentAlerts} current events worldwide; ${payload.geodata.hazardAlerts.elevatedCurrentAlerts} elevated (orange/red); nearest event ${payload.geodata.hazardAlerts.nearestAlert ? `${payload.geodata.hazardAlerts.nearestAlert.eventLabel} at ${payload.geodata.hazardAlerts.nearestAlert.distanceKm ?? "unknown"} km (${payload.geodata.hazardAlerts.nearestAlert.alertLevel})` : "none with known distance"}.`
       : "Global disaster alert context (GDACS) is currently unavailable.",
-    payload.geodata?.demographics?.population !== null &&
-    payload.geodata?.demographics?.population !== undefined
-      ? `Area demographics (${payload.geodata.sources.demographics.provider}, derived live — ${payload.geodata.demographics.geographicGranularity}-level, ${payload.geodata.demographics.populationReferenceYear ?? "latest"}): ${new Intl.NumberFormat("en-US").format(payload.geodata.demographics.population)} population; median income ${payload.geodata.demographics.medianHouseholdIncome !== null ? `${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(payload.geodata.demographics.medianHouseholdIncome)}` : "unavailable"}${payload.geodata.demographics.medianHomeValue !== null ? `; median home value ${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(payload.geodata.demographics.medianHomeValue)}` : ""}. ${payload.geodata.demographics.incomeDefinition ?? ""}`
-      : "Area demographics are currently unavailable.",
     payload.geodata?.amenities?.schoolCount !== null &&
     payload.geodata?.amenities?.schoolCount !== undefined
-      ? `Mapped amenities (OpenStreetMap, derived live): ${payload.geodata.amenities.schoolCount} schools, ${payload.geodata.amenities.healthcareCount ?? "unknown"} healthcare sites, ${payload.geodata.amenities.transitStopCount ?? "unknown"} transit stops, ${payload.geodata.amenities.commercialCount ?? "unknown"} commercial venues, and ${payload.geodata.amenities.trailheadCount ?? "unknown"} mapped trailheads in the active analysis area. Note: trailhead counts are available but detailed names, coordinates, and trail descriptions are not in the live dataset.`
+      ? `Mapped amenities (OpenStreetMap, derived live): ${payload.geodata.amenities.healthcareCount ?? "unknown"} healthcare sites, ${payload.geodata.amenities.transitStopCount ?? "unknown"} transit stops, ${payload.geodata.amenities.commercialCount ?? "unknown"} commercial venues, and ${payload.geodata.amenities.trailheadCount ?? "unknown"} mapped trailheads in the active analysis area.`
       : "Mapped amenity counts are currently unavailable.",
-    payload.geodata?.schoolContext
-      ? payload.geodata.schoolContext.score === null
-        ? `School context (derived live): ${payload.geodata.schoolContext.explanation}`
-        : `GeoSight school context score (derived live): ${payload.geodata.schoolContext.score}/100 (${payload.geodata.schoolContext.band}). ${payload.geodata.schoolContext.explanation}`
-      : "School context is currently unavailable.",
     topLandCover
       ? `Dominant land cover signal (ML classification, derived live): ${topLandCover.label} (${topLandCover.value}%).`
       : "Land cover is currently unavailable.",
@@ -659,10 +693,6 @@ function buildSupportedFacts(payload: AnalyzeRequestBody) {
     payload.geodata?.climate?.averageTempC !== null
       ? `Thermal load context (Open-Meteo, derived live): average temperature ${payload.geodata.climate.averageTempC?.toFixed(1) ?? "unknown"}°C, cooling degree days ${payload.geodata.climate.coolingDegreeDays}, wind ${payload.geodata.climate.windSpeedKph ?? "unknown"} km/h.`
       : null,
-    payload.geodata?.hazards?.activeFireCount7d !== null &&
-    payload.geodata?.hazards?.activeFireCount7d !== undefined
-      ? `Wildfire proximity (NASA FIRMS, direct live): ${payload.geodata.hazards.activeFireCount7d} active fire detections within range over the last 7 days; nearest fire ${payload.geodata.hazards.nearestFireKm !== null ? `${payload.geodata.hazards.nearestFireKm.toFixed(0)} km away` : "distance unknown"}.`
-      : "NASA FIRMS wildfire proximity data is currently unavailable (fire proximity score defaults to 0).",
     payload.geodata?.groundwater?.wellCount !== null &&
     payload.geodata?.groundwater?.wellCount !== undefined
       ? payload.geodata.groundwater.wellCount > 0
@@ -847,6 +877,24 @@ const GEO_KEYWORDS = [
 export function buildFallbackAssessment(
   payload: AnalyzeRequestBody,
   profile: MissionProfile = DEFAULT_PROFILE,
+) {
+  const answer = buildFallbackAssessmentBody(payload, profile);
+  const alerts = payload.geodata?.weatherAlerts;
+  const responseMode = inferResponseMode(payload.question, payload.resultsMode);
+  // An active weather alert matters for almost any question about a spot, so the
+  // built-in answer opens with it the same way the AI answer is told to.
+  if (alerts?.alerts.length && responseMode !== "nearby_places") {
+    const first = alerts.alerts[0];
+    const ends = formatAlertTime(first.expires);
+    const others = alerts.totalAlerts > 1 ? ` (${alerts.totalAlerts} alerts in effect)` : "";
+    return `Heads up: the National Weather Service has a ${first.event} in effect here${ends ? ` until ${ends}` : ""}${others}. ${answer}`;
+  }
+  return answer;
+}
+
+function buildFallbackAssessmentBody(
+  payload: AnalyzeRequestBody,
+  profile: MissionProfile,
 ) {
   const responseMode = inferResponseMode(payload.question, payload.resultsMode);
   const questionType = classifyFallbackQuestion(payload, profile);

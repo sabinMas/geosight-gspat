@@ -82,11 +82,14 @@ export function ChatPanel({
       id: "assistant-intro",
       role: "assistant",
       content:
-        "Ask about this place in whatever way is useful: siting, schools, trails, neighborhoods, hazards, land use, or infrastructure.",
+        "Ask about this spot: terrain, trails, hunting access, today's weather and alerts, or hazards.",
     },
   ]);
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(false);
+  // A question asked before the spot's live data has loaded waits for it, so the
+  // answer can use the weather alerts and forecast instead of guessing.
+  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
   const [aiStatus, setAiStatus] = useState<{
     liveAnalysisAvailable: boolean;
   } | null>(null);
@@ -364,13 +367,45 @@ export function ChatPanel({
     loading,
   ]);
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!draft.trim()) {
+  const waitingForLiveData = geodataLoading && !geodata;
+
+  const askQuestion = useCallback(
+    (question: string) => {
+      const trimmed = question.trim();
+      if (!trimmed || loading || pendingQuestion) return;
+      if (waitingForLiveData) {
+        setPendingQuestion(trimmed);
+        setDraft("");
+        return;
+      }
+      void submitQuestion(trimmed);
+    },
+    [loading, pendingQuestion, submitQuestion, waitingForLiveData],
+  );
+
+  useEffect(() => {
+    if (!pendingQuestion) return;
+    if (!waitingForLiveData) {
+      const question = pendingQuestion;
+      setPendingQuestion(null);
+      void submitQuestion(question);
       return;
     }
+    // Don't hold the question forever on a slow connection.
+    const timer = window.setTimeout(() => {
+      setPendingQuestion(null);
+      void submitQuestion(pendingQuestion);
+    }, 15_000);
+    return () => window.clearTimeout(timer);
+  }, [pendingQuestion, submitQuestion, waitingForLiveData]);
 
-    await submitQuestion(draft);
+  useEffect(() => {
+    setPendingQuestion(null);
+  }, [location.lat, location.lng]);
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    askQuestion(draft);
   };
 
   return (
@@ -410,7 +445,7 @@ export function ChatPanel({
                 <button
                     key={prompt}
                     type="button"
-                    onClick={() => void submitQuestion(prompt)}
+                    onClick={() => askQuestion(prompt)}
                     className="rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-raised)] px-3 py-1.5 text-xs text-[var(--foreground-soft)] transition hover:bg-[var(--surface-soft)]"
                   >
                     {prompt}
@@ -528,15 +563,21 @@ export function ChatPanel({
           })}
         </div>
 
+        {pendingQuestion ? (
+          <p className="text-xs text-[var(--foreground-soft)]" role="status">
+            Waiting for live data for this spot, then I&apos;ll answer &ldquo;{pendingQuestion}&rdquo;.
+          </p>
+        ) : null}
+
         <form onSubmit={handleSubmit} className="space-y-3">
           <Textarea
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             placeholder="Ask anything about this place…"
           />
-          <Button type="submit" className="w-full rounded-full" disabled={loading}>
+          <Button type="submit" className="w-full rounded-full" disabled={loading || Boolean(pendingQuestion)}>
             <Send className="mr-2 h-4 w-4" />
-            {loading ? "Analyzing" : "Ask GeoSight"}
+            {loading ? "Analyzing" : pendingQuestion ? "Loading live data" : "Ask GeoSight"}
           </Button>
         </form>
       </CardContent>
