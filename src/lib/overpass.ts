@@ -15,11 +15,19 @@ export const OVERPASS_ENDPOINTS = [
 ];
 const OVERPASS_PER_MIRROR_TIMEOUT_MS = 12_000;
 const OVERPASS_HEDGE_MS = 3_000;
-const OVERPASS_HEADERS = {
-  // overpass-api.de turns away requests without an identifying User-Agent.
-  "User-Agent": "GeoSight/2.0 (+https://geosight-gspat.vercel.app)",
-  "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-};
+const FORM_CONTENT_TYPE = "application/x-www-form-urlencoded; charset=UTF-8";
+
+function overpassHeaders(): Record<string, string> {
+  // In the browser only a form content type is sent, so the request needs no CORS
+  // preflight. On the server, overpass-api.de wants an identifying User-Agent.
+  if (typeof window !== "undefined") {
+    return { "Content-Type": FORM_CONTENT_TYPE };
+  }
+  return {
+    "User-Agent": "GeoSight/2.0 (+https://geosight-gspat.vercel.app)",
+    "Content-Type": FORM_CONTENT_TYPE,
+  };
+}
 
 type FetchLike = typeof fetch;
 
@@ -71,7 +79,7 @@ export async function fetchOverpass(
       const response = await fetchImpl(endpoint, {
         method: "POST",
         body,
-        headers: OVERPASS_HEADERS,
+        headers: overpassHeaders(),
         signal: controller.signal,
         next: { revalidate: cacheSeconds },
       } as RequestInit);
@@ -138,6 +146,8 @@ export type OverpassElement = {
   lat?: number;
   lon?: number;
   center?: { lat: number; lon: number };
+  /** Present when the query asks for `out geom`. */
+  geometry?: Array<{ lat: number; lon: number } | null>;
   tags?: Record<string, string>;
 };
 

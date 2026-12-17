@@ -6,6 +6,7 @@ import { ExternalRequestTimeoutError, fetchWithTimeout } from "@/lib/network";
 import { calculateProfileScore } from "@/lib/scoring";
 import { DEFAULT_GLOBE_VIEW } from "@/lib/starter-regions";
 import { describeSavedAge, findSavedBrief, roundCoordinate, saveBrief } from "@/lib/offline-briefs";
+import { fetchFieldAccess, mergeFieldAccess, needsFieldAccess } from "@/lib/field-access";
 import { Coordinates, GeodataResult, MissionProfile, SiteScore } from "@/types";
 
 const GEODATA_REQUEST_TIMEOUT_MS = 18_000;
@@ -103,6 +104,7 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
   // Re-run when the connection comes back so the brief refreshes by itself.
   const online = useOnlineStatus();
   const lastRequestKeyRef = useRef<string | null>(null);
+  const fieldAccessTriedRef = useRef<string | null>(null);
 
   useEffect(() => {
     const isDefaultView =
@@ -193,6 +195,38 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
       controller.abort();
     };
   }, [coords.lat, coords.lng, ready, online]);
+
+  // Our servers often can't reach OpenStreetMap's Overpass service, so when the
+  // brief comes back without roads, trails and water, look them up from this
+  // device's own connection and fold them into the brief.
+  useEffect(() => {
+    if (!geodata || !online || savedBriefAt !== null || !needsFieldAccess(geodata)) {
+      return;
+    }
+    const requestKey = `${roundCoordinate(coords.lat)}:${roundCoordinate(coords.lng)}`;
+    if (fieldAccessTriedRef.current === requestKey || lastRequestKeyRef.current !== requestKey) {
+      return;
+    }
+    fieldAccessTriedRef.current = requestKey;
+    const lat = coords.lat;
+    const lng = coords.lng;
+
+    fetchFieldAccess({ lat, lng })
+      .then((access) => {
+        const cached = geodataCache.get(requestKey);
+        if (cached) {
+          const merged = mergeFieldAccess(cached.data, access);
+          geodataCache.set(requestKey, { data: merged, cachedAt: cached.cachedAt });
+          saveBrief(lat, lng, merged);
+        }
+        if (lastRequestKeyRef.current === requestKey) {
+          setGeodata((current) => (current ? mergeFieldAccess(current, access) : current));
+        }
+      })
+      .catch((err) => {
+        console.warn("[field-access] lookup from this device failed:", err);
+      });
+  }, [geodata, online, savedBriefAt, coords.lat, coords.lng]);
 
   useEffect(() => {
     if (!geodata) {
