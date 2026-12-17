@@ -509,6 +509,14 @@ export async function GET(request: NextRequest) {
     if (seismicDesign && seismicCurvesResult.status === "fulfilled" && seismicCurvesResult.value) {
       seismicDesign.hazardCurve = seismicCurvesResult.value;
     }
+    if (demographicsResult.status === "rejected") {
+      console.warn(
+        "[geodata] demographics lookup failed:",
+        demographicsResult.reason instanceof Error
+          ? demographicsResult.reason.message
+          : demographicsResult.reason,
+      );
+    }
     const effectiveDemographics =
       demographicsResult.status === "fulfilled"
         ? demographicsResult.value

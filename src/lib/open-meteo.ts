@@ -6,6 +6,7 @@ type ForecastResponse = {
     temperature_2m?: number;
     wind_speed_10m?: number;
     weathercode?: number;
+    weather_code?: number;
   };
   daily?: {
     time?: string[];
@@ -15,6 +16,7 @@ type ForecastResponse = {
     precipitation_sum?: number[];
     precipitation_probability_max?: number[];
     weathercode?: number[];
+    weather_code?: number[];
     wind_speed_10m_max?: number[];
     uv_index_max?: number[];
   };
@@ -81,7 +83,7 @@ function buildForecastDay(
   const [year, month, day] = dateString.split("-").map(Number);
   const localDate = new Date(year, month - 1, day);
   const dayLabel = DAY_LABELS[localDate.getDay()] ?? dateString;
-  const weatherCode = parseNullableNumber(daily.weathercode?.[index]);
+  const weatherCode = parseNullableNumber(daily.weather_code?.[index] ?? daily.weathercode?.[index]);
 
   return {
     date: dateString,
@@ -103,13 +105,15 @@ export async function fetchClimateSnapshot(coords: Coordinates): Promise<{
 }> {
   const [forecastResult, airQualityResult] = await Promise.allSettled([
     fetchWithTimeout(
-      `https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lng}&current=temperature_2m,wind_speed_10m,weathercode&daily=time,temperature_2m_mean,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,weathercode,wind_speed_10m_max,uv_index_max&timezone=auto&forecast_days=7`,
+      `https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lng}&current=temperature_2m,wind_speed_10m,weather_code&daily=temperature_2m_mean,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,weather_code,wind_speed_10m_max,uv_index_max&timezone=auto&forecast_days=7`,
       {
         next: { revalidate: 60 * 60 * 6 },
       },
       EXTERNAL_TIMEOUTS.fast,
     ).then(async (response) => {
       if (!response.ok) {
+        const body = await response.text().catch(() => "");
+        console.warn(`[open-meteo] forecast status=${response.status} body=${body.slice(0, 200)}`);
         throw new Error("Forecast request failed.");
       }
 
@@ -137,9 +141,9 @@ export async function fetchClimateSnapshot(coords: Coordinates): Promise<{
   const weatherRiskLabels = Array.from(
     new Set(
       [
-        wmoCodeToRiskLabel(forecastData?.current?.weathercode),
-        wmoCodeToRiskLabel(forecastData?.daily?.weathercode?.[0]),
-        wmoCodeToRiskLabel(forecastData?.daily?.weathercode?.[1]),
+        wmoCodeToRiskLabel(forecastData?.current?.weather_code ?? forecastData?.current?.weathercode),
+        wmoCodeToRiskLabel(forecastData?.daily?.weather_code?.[0] ?? forecastData?.daily?.weathercode?.[0]),
+        wmoCodeToRiskLabel(forecastData?.daily?.weather_code?.[1] ?? forecastData?.daily?.weathercode?.[1]),
       ].filter((value): value is string => Boolean(value)),
     ),
   );
