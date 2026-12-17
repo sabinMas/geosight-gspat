@@ -848,7 +848,7 @@ export interface TerrainDerivatives {
   terrainRuggednessIndex: number | null;
   relativeReliefM: number | null;
   /** Which elevation model the 3x3 window came from. */
-  source?: "usgs_3dep" | "srtm_90m";
+  source?: "usgs_3dep_10m" | "mapzen_30m";
   /** Native resolution of the elevation data at the center, in meters, when known. */
   resolutionM?: number | null;
   /** Distance between the sampled points, in meters. */

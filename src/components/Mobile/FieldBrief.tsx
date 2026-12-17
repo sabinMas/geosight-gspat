@@ -35,11 +35,9 @@ function titleCase(value: string): string {
 }
 
 function terrainSourceLabel(terrain: GeodataResult["terrainDerivatives"]) {
-  if (!terrain?.source) return null;
-  if (terrain.source === "usgs_3dep") {
-    return terrain.resolutionM ? `USGS 3DEP ${terrain.resolutionM} m` : "USGS 3DEP";
-  }
-  return "SRTM 90 m";
+  if (terrain?.source === "usgs_3dep_10m") return "USGS 3DEP 10 m";
+  if (terrain?.source === "mapzen_30m") return "30 m global";
+  return null;
 }
 
 function Stat({ label, value, detail }: { label: string; value: string; detail?: string }) {

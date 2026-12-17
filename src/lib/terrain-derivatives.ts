@@ -1,5 +1,5 @@
 import { Coordinates, TerrainDerivatives } from "@/types";
-import { fetchElevation, isLikelyUsCoordinate } from "@/lib/usgs";
+import { isLikelyUsCoordinate } from "@/lib/usgs";
 
 /**
  * Compute terrain derivatives (slope, aspect, TRI, relative relief) from a 3x3 DEM grid.
@@ -8,95 +8,75 @@ import { fetchElevation, isLikelyUsCoordinate } from "@/lib/usgs";
  * @param coords Center coordinates for the analysis
  * @returns TerrainDerivatives object with computed metrics, or null if insufficient data
  */
-const THREEDEP_SAMPLES_URL =
-  "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/getSamples";
-/** 3DEP sample spacing: 10 m reads the slope you'd stand on, not a 90 m average. */
-const THREEDEP_SPACING_M = 10;
-const SRTM_SPACING_M = 90;
+const OPENTOPO_URL = "https://api.opentopodata.org/v1";
+
+type ElevationDataset = {
+  /** OpenTopoData dataset name. */
+  id: "ned10m" | "mapzen";
+  source: NonNullable<TerrainDerivatives["source"]>;
+  resolutionM: number;
+  /** Sample spacing matched to the data, so neighbors are distinct cells. */
+  spacingM: number;
+};
+
+/** USGS 3DEP 1/3 arc-second (about 10 m) bare-earth, served by OpenTopoData as "ned10m". */
+const NED_10M: ElevationDataset = { id: "ned10m", source: "usgs_3dep_10m", resolutionM: 10, spacingM: 10 };
+/** Global blend (SRTM, ASTER, national DEMs) at about 30 m. */
+const MAPZEN_30M: ElevationDataset = { id: "mapzen", source: "mapzen_30m", resolutionM: 30, spacingM: 30 };
 
 /**
- * Slope, aspect, ruggedness and relief for a spot.
+ * Slope, aspect, ruggedness and relief for a spot, from a 3x3 elevation window
+ * read in one request. In the US this uses USGS 3DEP 10 m; elsewhere, or where
+ * 3DEP has no data, a global 30 m model.
  *
- * In the US this reads a 3x3 window from USGS 3DEP (bare-earth, 1 m LiDAR where
- * it exists, 10 m elsewhere) in one request. Everywhere else, or if 3DEP fails,
- * it falls back to SRTM 90 m point lookups.
+ * Note: the USGS 3DEP image service itself doesn't answer requests from our
+ * servers, so 1 m LiDAR slope has to come from the browser (terrain worker).
  */
-export async function getTerrainDerivatives(coords: Coordinates): Promise<TerrainDerivatives | null> {
-  if (isLikelyUsCoordinate(coords)) {
-    const fromThreeDep = await getThreeDepDerivatives(coords).catch((error: unknown) => {
-      console.warn("[terrain] 3DEP slope failed, using SRTM", error instanceof Error ? error.message : error);
-      return null;
-    });
-    if (fromThreeDep) return fromThreeDep;
-  }
-  return getSrtmDerivatives(coords);
-}
-
-export async function getThreeDepDerivatives(
+export async function getTerrainDerivatives(
   coords: Coordinates,
   fetchImpl: typeof fetch = fetch,
 ): Promise<TerrainDerivatives | null> {
-  const positions = generateGrid3x3(coords, THREEDEP_SPACING_M);
-  const params = new URLSearchParams({
-    geometry: JSON.stringify({
-      points: positions.map((p) => [p.lng, p.lat]),
-      spatialReference: { wkid: 4326 },
-    }),
-    geometryType: "esriGeometryMultipoint",
-    returnFirstValueOnly: "true",
-    f: "json",
-  });
+  if (isLikelyUsCoordinate(coords)) {
+    const fromNed = await readWindow(coords, NED_10M, fetchImpl);
+    if (fromNed) return fromNed;
+    // OpenTopoData's public API allows about one request per second.
+    await new Promise((resolve) => setTimeout(resolve, 1_100));
+  }
+  return readWindow(coords, MAPZEN_30M, fetchImpl);
+}
+
+async function readWindow(
+  coords: Coordinates,
+  dataset: ElevationDataset,
+  fetchImpl: typeof fetch,
+): Promise<TerrainDerivatives | null> {
+  const positions = generateGrid3x3(coords, dataset.spacingM);
+  const locations = positions.map((p) => `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`).join("|");
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8_000);
+  const timer = setTimeout(() => controller.abort(), 6_000);
   try {
-    const response = await fetchImpl(`${THREEDEP_SAMPLES_URL}?${params.toString()}`, {
+    const response = await fetchImpl(`${OPENTOPO_URL}/${dataset.id}?locations=${locations}`, {
       signal: controller.signal,
-      next: { revalidate: 60 * 60 * 24 },
+      next: { revalidate: 60 * 60 * 24 * 7 },
     } as RequestInit);
     if (!response.ok) {
-      console.warn(`[terrain] 3DEP getSamples returned ${response.status}`);
+      console.warn(`[terrain] ${dataset.id} window returned ${response.status}`);
       return null;
     }
-    const data = (await response.json()) as {
-      samples?: Array<{ locationId?: number; value?: string | number; resolution?: number }>;
-    };
-    const dem: (number | null)[] = new Array(9).fill(null);
-    let centerResolution: number | null = null;
-    for (const sample of data.samples ?? []) {
-      const id = sample.locationId;
-      if (typeof id !== "number" || id < 0 || id > 8) continue;
-      const value = typeof sample.value === "string" ? Number.parseFloat(sample.value) : sample.value;
-      // 3DEP returns a large negative NoData value outside coverage.
-      dem[id] = typeof value === "number" && Number.isFinite(value) && value > -1000 ? value : null;
-      if (id === 4 && typeof sample.resolution === "number") centerResolution = sample.resolution;
-    }
-    if (!data.samples?.length) {
-      console.warn("[terrain] 3DEP getSamples returned no samples", JSON.stringify(data).slice(0, 200));
-    }
-    return deriveFromWindow(dem, THREEDEP_SPACING_M, {
-      source: "usgs_3dep",
-      resolutionM: normalizeResolution(centerResolution),
+    const data = (await response.json()) as { results?: Array<{ elevation?: number | null }> };
+    const dem = positions.map((_, i) => {
+      const value = data.results?.[i]?.elevation;
+      return typeof value === "number" && Number.isFinite(value) ? value : null;
     });
+    return deriveFromWindow(dem, dataset.spacingM, {
+      source: dataset.source,
+      resolutionM: dataset.resolutionM,
+    });
+  } catch (error) {
+    console.warn(`[terrain] ${dataset.id} window failed`, error instanceof Error ? error.message : error);
+    return null;
   } finally {
     clearTimeout(timer);
-  }
-}
-
-/** 3DEP reports resolution in the service's units; turn it into meters. */
-function normalizeResolution(value: number | null) {
-  if (value === null || !Number.isFinite(value) || value <= 0) return null;
-  // Degrees (geographic tiles) are tiny numbers; meters are 0.5 and up.
-  const meters = value < 0.01 ? value * 111_000 : value;
-  return Math.round(meters * 10) / 10;
-}
-
-async function getSrtmDerivatives(coords: Coordinates): Promise<TerrainDerivatives | null> {
-  try {
-    const positions = generateGrid3x3(coords, SRTM_SPACING_M);
-    const elevations = await Promise.all(positions.map((pos) => fetchElevation(pos).catch(() => null)));
-    return deriveFromWindow(elevations, SRTM_SPACING_M, { source: "srtm_90m", resolutionM: 90 });
-  } catch {
-    return null;
   }
 }
 

@@ -604,9 +604,11 @@ function describeSlope(geodata?: GeodataResult | null) {
   if (!geodata) return null;
   if (!terrain || terrain.slopeDegrees === null) return "Slope at this spot is currently unavailable.";
   const source =
-    terrain.source === "usgs_3dep"
-      ? `USGS 3DEP bare-earth${terrain.resolutionM ? ` ${terrain.resolutionM} m` : ""}`
-      : "SRTM 90 m";
+    terrain.source === "usgs_3dep_10m"
+      ? "USGS 3DEP bare-earth 10 m"
+      : terrain.source === "mapzen_30m"
+        ? "global 30 m elevation model"
+        : "elevation model";
   const faces =
     terrain.aspectDegrees !== null && terrain.slopeDegrees >= 2
       ? `, facing ${COMPASS_POINTS[Math.round(terrain.aspectDegrees / 45) % 8]}`

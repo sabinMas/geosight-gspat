@@ -1,7 +1,7 @@
 import {
   deriveFromWindow,
   generateGrid3x3,
-  getThreeDepDerivatives,
+  getTerrainDerivatives,
 } from "@/lib/terrain-derivatives";
 
 // Windows are laid out north row first: [NW, N, NE, W, C, E, SW, S, SE].
@@ -10,7 +10,7 @@ const risingNorth = [20, 20, 20, 10, 10, 10, 0, 0, 0];
 
 describe("terrain derivatives", () => {
   it("measures slope from the rise over the run", () => {
-    const result = deriveFromWindow(risingEast, 10, { source: "usgs_3dep", resolutionM: 1 });
+    const result = deriveFromWindow(risingEast, 10, { source: "usgs_3dep_10m", resolutionM: 10 });
     expect(result?.slopeDegrees).toBeCloseTo(45, 5);
   });
 
@@ -32,32 +32,35 @@ describe("terrain derivatives", () => {
     expect(deriveFromWindow([1, 1, 1, 1, null, 1, 1, 1, 1], 10, {})).toBeNull();
   });
 
-  it("reads a 3DEP sample window in one request", async () => {
+  it("reads a 3DEP 10 m window in one request in the US", async () => {
     const fetchImpl = jest.fn(async () => ({
       ok: true,
-      json: async () => ({
-        samples: risingNorth.map((value, locationId) => ({
-          locationId,
-          value: String(1600 + value),
-          resolution: 1,
-        })),
-      }),
+      json: async () => ({ results: risingNorth.map((value) => ({ elevation: 1600 + value })) }),
     })) as unknown as typeof fetch;
-    const result = await getThreeDepDerivatives({ lat: 46.7867, lng: -121.7353 }, fetchImpl);
+    const result = await getTerrainDerivatives({ lat: 46.7867, lng: -121.7353 }, fetchImpl);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
-    expect(result?.source).toBe("usgs_3dep");
-    expect(result?.resolutionM).toBe(1);
+    expect(String((fetchImpl as jest.Mock).mock.calls[0][0])).toContain("/ned10m?locations=");
+    expect(result?.source).toBe("usgs_3dep_10m");
     expect(result?.aspectDegrees).toBeCloseTo(180, 5);
     expect(result?.slopeDegrees).toBeCloseTo(45, 5);
   });
 
-  it("treats 3DEP NoData as missing", async () => {
+  it("uses the global 30 m model outside the US", async () => {
     const fetchImpl = jest.fn(async () => ({
       ok: true,
-      json: async () => ({
-        samples: Array.from({ length: 9 }, (_, locationId) => ({ locationId, value: "-3.4028234663852886e+38" })),
-      }),
+      json: async () => ({ results: risingEast.map((value) => ({ elevation: 300 + value * 3 })) }),
     })) as unknown as typeof fetch;
-    expect(await getThreeDepDerivatives({ lat: 46.7, lng: -121.7 }, fetchImpl)).toBeNull();
+    const result = await getTerrainDerivatives({ lat: -13.16, lng: -72.54 }, fetchImpl);
+    expect(String((fetchImpl as jest.Mock).mock.calls[0][0])).toContain("/mapzen?locations=");
+    expect(result?.source).toBe("mapzen_30m");
+    expect(result?.slopeDegrees).toBeCloseTo(45, 5);
+  });
+
+  it("returns nothing when the window has no data", async () => {
+    const fetchImpl = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({ results: Array.from({ length: 9 }, () => ({ elevation: null })) }),
+    })) as unknown as typeof fetch;
+    expect(await getTerrainDerivatives({ lat: -13.16, lng: -72.54 }, fetchImpl)).toBeNull();
   });
 });
