@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 
 export const runtime = "edge";
-export const alt = "GeoSight — Spatial Intelligence Platform";
+export const alt = "GeoSight — LiDAR field scout";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -58,7 +58,7 @@ export default function OGImage() {
             display: "flex",
           }}
         >
-          Spatial Intelligence
+          LiDAR field scout
         </div>
 
         {/* Headline */}
@@ -88,7 +88,7 @@ export default function OGImage() {
             display: "flex",
           }}
         >
-          Ask questions about any place on Earth with live geospatial data, AI reasoning, and interactive 3D map context.
+          See the ground under the trees. Scout a spot from home, then take the same brief into the field.
         </div>
 
         {/* Bottom domain pill */}
