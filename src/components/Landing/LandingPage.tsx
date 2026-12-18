@@ -391,8 +391,8 @@ export function LandingPage() {
                 <div
                   className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-xl border px-3 transition focus-within:ring-2"
                   style={{
-                    background: "var(--background)",
-                    borderColor: "var(--border-soft)",
+                    background: "var(--surface-raised)",
+                    borderColor: "var(--border-strong, var(--border-soft))",
                     ["--tw-ring-color" as string]: "var(--accent-soft)",
                   }}
                 >
@@ -438,7 +438,7 @@ export function LandingPage() {
                     aria-autocomplete="list"
                     aria-expanded={dropdownOpen}
                     aria-activedescendant={activeIndex >= 0 ? `landing-sug-${activeIndex}` : undefined}
-                    className="min-w-0 flex-1 bg-transparent py-3 text-base outline-none [&::-webkit-search-cancel-button]:hidden"
+                    className="min-w-0 flex-1 bg-transparent py-3 text-base outline-none focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden"
                     style={{ color: "var(--foreground)" }}
                   />
                 </div>
@@ -456,7 +456,7 @@ export function LandingPage() {
                 {dropdownOpen && (
                   <div
                     className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 rounded-2xl border p-2 shadow-[var(--shadow-panel)]"
-                    style={{ background: "var(--surface-panel)", borderColor: "var(--border-soft)" }}
+                    style={{ background: "var(--background-elevated)", borderColor: "var(--border-soft)" }}
                     id="landing-location-suggestions"
                     role="listbox"
                     aria-label="Matching places"
@@ -526,7 +526,7 @@ export function LandingPage() {
                     }}
                     className="min-h-9 rounded-full border px-3 py-1.5 text-xs transition hover:border-[color:var(--accent-strong)]"
                     style={{
-                      background: "var(--background)",
+                      background: "var(--surface-raised)",
                       borderColor: "var(--border-soft)",
                       color: "var(--foreground)",
                     }}
@@ -542,9 +542,9 @@ export function LandingPage() {
                 type="button"
                 onClick={() => setDemoPickerOpen(true)}
                 className="inline-flex min-h-10 items-center gap-1.5 font-medium transition hover:underline"
-                style={{ color: "var(--accent)" }}
+                style={{ color: "var(--foreground)" }}
               >
-                <Sparkles className="h-4 w-4" /> Watch a guided demo
+                <Sparkles className="h-4 w-4" style={{ color: "var(--accent)" }} /> Watch a guided demo
               </button>
               <button
                 type="button"
