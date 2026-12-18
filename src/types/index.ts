@@ -47,7 +47,6 @@ export type SourceDomain =
   | "broadband"
   | "terrain"
   | "imagery"
-  | "population"
   | "land_cover"
   | "soil";
 export type SourceAccessType =
@@ -679,11 +678,6 @@ export interface GeodataResult {
   weatherAlerts: NwsAlertSummary | null;
   weatherForecast: WeatherForecastDay[];
   landClassification: LandCoverBucket[];
-  populationDensity: PopulationDensityResult | null;
-  landCoverGlobal: GlobalLandCoverResult | null;
-  floodHazard: FloodHazardResult | null;
-  droughtIndices: DroughtIndicesResult | null;
-  seismicHazard: SeismicHazardResult | null;
   soilProfileExtended: SoilProfileExtended | null;
   terrainDerivatives: TerrainDerivatives | null;
   /** Roads, trails, water and trailheads looked up from the user's own browser. */
@@ -710,67 +704,10 @@ export interface GeodataResult {
     epaHazards: DataSourceMeta;
     hazardAlerts: DataSourceMeta;
     weatherAlerts: DataSourceMeta;
-    populationDensity?: DataSourceMeta;
-    landCoverGlobal?: DataSourceMeta;
-    floodHazard?: DataSourceMeta;
-    droughtIndices?: DataSourceMeta;
-    seismicHazard?: DataSourceMeta;
     soilProfileExtended?: DataSourceMeta;
     terrainDerivatives?: DataSourceMeta;
   };
   sourceNotes: string[];
-}
-
-// ---------------------------------------------------------------------------
-// Global baseline dataset result types (Phase 1)
-// ---------------------------------------------------------------------------
-
-export interface PopulationDensityResult {
-  personsPerSqKm: number | null;
-  resolutionLabel: string;
-  referenceYear: number | null;
-  source: "worldpop" | "census";
-}
-
-export interface LandCoverFraction {
-  classCode: number;
-  className: string;
-  fraction: number;
-  color: string;
-}
-
-export interface GlobalLandCoverResult {
-  dominantClass: string;
-  dominantClassCode: number;
-  classFractions: LandCoverFraction[];
-  resolutionM: number;
-  referenceYear: number;
-}
-
-export interface FloodHazardResult {
-  probabilityPercent: number | null;
-  returnPeriodYears: number | null;
-  resolutionKm: number;
-  sourceYear: number;
-  source: "gfms" | "world-bank";
-}
-
-export interface DroughtIndicesResult {
-  spi3Month: number | null;
-  spi12Month: number | null;
-  precipitationMm: number | null;
-  resolutionKm: number;
-  referenceYear: number;
-  source: "chirps-spi" | "iri";
-}
-
-export interface SeismicHazardResult {
-  pgaG: number | null;
-  saAtPeriodG: number | null;
-  returnPeriodYears: number | null;
-  resolutionKm: number;
-  sourceYear: number;
-  source: "gem-shakemap";
 }
 
 export interface SoilProfileExtended {
