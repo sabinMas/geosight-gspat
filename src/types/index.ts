@@ -312,6 +312,8 @@ export interface ExploreInitState {
   appMode?: AppMode;
   lensId?: string;
   demoScenarioId?: string;
+  /** "2d" opens the flat map, "3d" the globe. Unset picks by screen size. */
+  mapView?: "2d" | "3d";
 }
 
 export interface LandingUseCase {
