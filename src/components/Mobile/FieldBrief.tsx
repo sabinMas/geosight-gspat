@@ -6,7 +6,7 @@ import { describeSavedAge } from "@/lib/offline-briefs";
 import { formatResolution } from "@/lib/lidar-terrain";
 import { cn } from "@/lib/utils";
 import { BRIEF_TABS, defaultBriefTab, type BriefTab } from "@/lib/brief-tabs";
-import { describeLandStatus, type LandCheck } from "@/lib/land-status";
+import { describeLandStatus, type LandCheck, type LandUse } from "@/lib/land-status";
 import { describeDaylight } from "@/lib/daylight";
 
 interface FieldBriefProps {
@@ -184,8 +184,9 @@ function Forecast({ geodata }: { geodata: GeodataResult }) {
 }
 
 /** What PAD-US maps under the spot. Never says the land is legal to use. */
-function LandBox({ geodata, check }: { geodata: GeodataResult; check: LandCheck }) {
+function LandBox({ geodata, check, use = "hunt" }: { geodata: GeodataResult; check: LandCheck; use?: LandUse }) {
   const status = geodata.landStatus;
+  const rulesNote = use === "hunt" ? " and the state's hunting rules" : "";
   if (!status) {
     const reason =
       check === "outside"
@@ -197,18 +198,20 @@ function LandBox({ geodata, check }: { geodata: GeodataResult; check: LandCheck 
             : "Land status wasn't saved with this brief.";
     return (
       <p className="text-sm text-[var(--muted-foreground)]">
-        {reason} Confirm the ground is mapped as public and read the state&apos;s hunting rules before you go.
+        {reason}{" "}
+        {use === "hunt"
+          ? "Confirm the ground is mapped as public and read the state's hunting rules before you go."
+          : "Check signs on the ground for who owns it before you go."}
       </p>
     );
   }
-  const { headline, detail } = describeLandStatus(status);
+  const { headline, detail } = describeLandStatus(status, use);
   return (
     <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
       <p className="text-sm font-semibold text-[var(--foreground)]">{headline}</p>
       {detail ? <p className="text-sm text-[var(--muted-foreground)]">{detail}</p> : null}
       <p className="mt-1 text-[11px] leading-4 text-[var(--muted-foreground)]">
-        {status.source}. Boundaries can be off by tens of meters, so check signs on the ground and the state&apos;s hunting
-        rules before you go.
+        {status.source}. Boundaries can be off by tens of meters, so check signs on the ground{rulesNote} before you go.
       </p>
     </div>
   );
@@ -332,6 +335,7 @@ export function FieldBrief({
             </div>
             <Forecast geodata={geodata} />
             <AccessBox geodata={geodata} failed={fieldAccessFailed} saved={savedBriefAt !== null} show={["trail", "trailheads", "road", "water"]} />
+            <LandBox geodata={geodata} check={landCheck} use="trail" />
             {fires ? firesStat : null}
           </>
         ) : null}

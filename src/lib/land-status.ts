@@ -191,8 +191,13 @@ const ACCESS_PHRASE: Record<LandAccess, string> = {
   unknown: "access not listed",
 };
 
+export type LandUse = "hunt" | "trail";
+
 /** One plain headline for the spot. Never says the land is legal to use. */
-export function describeLandStatus(status: LandStatus): { headline: string; detail: string | null } {
+export function describeLandStatus(
+  status: LandStatus,
+  use: LandUse = "hunt",
+): { headline: string; detail: string | null } {
   const unit = status.units[0];
   if (!unit) {
     return {
@@ -203,7 +208,7 @@ export function describeLandStatus(status: LandStatus): { headline: string; deta
   const where = [unit.name, unit.manager].filter(Boolean).join(" · ");
   if (unit.managerKind === "public") {
     const parkNote =
-      unit.manager === MANAGER_NAMES.NPS ? ". Hunting isn't allowed in most national parks, so check this park's rules." : "";
+      use === "hunt" && unit.manager === MANAGER_NAMES.NPS ? ". Hunting isn't allowed in most national parks, so check this park's rules." : "";
     return { headline: `Mapped as public (PAD-US), ${ACCESS_PHRASE[unit.access]}`, detail: `${where}${parkNote}` };
   }
   if (unit.managerKind === "tribal") {
