@@ -15,6 +15,7 @@ import {
   type LidarCheck,
 } from "@/lib/lidar-terrain";
 import { isInsideUs3depBounds } from "@/lib/map-layers";
+import { fetchLandStatus, mergeLandStatus, needsLandStatus, type LandCheck } from "@/lib/land-status";
 import { Coordinates, GeodataResult, MissionProfile, SiteScore } from "@/types";
 
 const GEODATA_REQUEST_TIMEOUT_MS = 18_000;
@@ -115,8 +116,10 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
   const fieldAccessTriedRef = useRef<string | null>(null);
   const weatherTriedRef = useRef<string | null>(null);
   const lidarTriedRef = useRef<string | null>(null);
+  const landTriedRef = useRef<string | null>(null);
   const [fieldAccessFailedKey, setFieldAccessFailedKey] = useState<string | null>(null);
   const [lidarCheckedKey, setLidarCheckedKey] = useState<string | null>(null);
+  const [landFailedKey, setLandFailedKey] = useState<string | null>(null);
 
   useEffect(() => {
     const isDefaultView =
@@ -307,6 +310,38 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
       });
   }, [geodata, online, savedBriefAt, coords.lat, coords.lng]);
 
+  // PAD-US answers browsers directly, so check land status from this device
+  // and keep it with the saved brief for when there's no signal.
+  useEffect(() => {
+    if (!geodata || !online || savedBriefAt !== null || !needsLandStatus(geodata, { lat: coords.lat, lng: coords.lng })) {
+      return;
+    }
+    const requestKey = `${roundCoordinate(coords.lat)}:${roundCoordinate(coords.lng)}`;
+    if (landTriedRef.current === requestKey || lastRequestKeyRef.current !== requestKey) {
+      return;
+    }
+    landTriedRef.current = requestKey;
+    const lat = coords.lat;
+    const lng = coords.lng;
+
+    fetchLandStatus({ lat, lng })
+      .then((landStatus) => {
+        const cached = geodataCache.get(requestKey);
+        if (cached) {
+          const merged = mergeLandStatus(cached.data, landStatus);
+          geodataCache.set(requestKey, { data: merged, cachedAt: cached.cachedAt });
+          saveBrief(lat, lng, merged);
+        }
+        if (lastRequestKeyRef.current === requestKey) {
+          setGeodata((current) => (current ? mergeLandStatus(current, landStatus) : current));
+        }
+      })
+      .catch((err) => {
+        console.warn("[land-status] PAD-US lookup from this device failed:", err);
+        setLandFailedKey(requestKey);
+      });
+  }, [geodata, online, savedBriefAt, coords.lat, coords.lng]);
+
   useEffect(() => {
     if (!geodata) {
       setScore(null);
@@ -330,5 +365,16 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
     }
   }
 
-  return { geodata, score, loading, error, savedBriefAt, fieldAccessFailed, lidarCheck };
+  let landCheck: LandCheck = "unknown";
+  if (geodata?.landStatus) {
+    landCheck = "done";
+  } else if (geodata && !isInsideUs3depBounds(coords.lat, coords.lng)) {
+    landCheck = "outside";
+  } else if (landFailedKey === currentKey) {
+    landCheck = "failed";
+  } else if (geodata && online && savedBriefAt === null) {
+    landCheck = "checking";
+  }
+
+  return { geodata, score, loading, error, savedBriefAt, fieldAccessFailed, landCheck, lidarCheck };
 }

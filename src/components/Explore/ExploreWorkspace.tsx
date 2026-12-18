@@ -2682,6 +2682,7 @@ export function ExploreWorkspace() {
         error={data.error}
         savedBriefAt={data.savedBriefAt}
         fieldAccessFailed={data.fieldAccessFailed}
+        landCheck={data.landCheck}
         mapEngine={state.mapEngine}
         onMapEngineChange={state.setMapEngine}
       />

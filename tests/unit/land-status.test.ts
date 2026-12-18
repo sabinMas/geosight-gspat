@@ -1,0 +1,67 @@
+import { buildLandStatusUrl, describeLandStatus, needsLandStatus, summarizeLandStatus } from "@/lib/land-status";
+import type { GeodataResult } from "@/types";
+
+describe("summarizeLandStatus", () => {
+  it("decodes PAD-US codes and puts public, open parcels first", () => {
+    const status = summarizeLandStatus(
+      [
+        { attributes: { Unit_Nm: "Nature Trust Preserve", Mang_Name: "NGO", Mang_Type: "NGO", Pub_Access: "RA" } },
+        { attributes: { Unit_Nm: "Okanogan National Forest", Mang_Name: "USFS", Mang_Type: "FED", Pub_Access: "OA" } },
+      ],
+      "2026-12-18T00:00:00Z",
+    );
+    expect(status.units[0]).toEqual({
+      name: "Okanogan National Forest",
+      manager: "U.S. Forest Service",
+      managerKind: "public",
+      access: "open",
+    });
+    expect(status.units[1].managerKind).toBe("private");
+    expect(status.units[1].access).toBe("restricted");
+  });
+
+  it("drops duplicate parcels and keeps at most three", () => {
+    const parcel = { attributes: { Unit_Nm: "Taneum", Mang_Name: "SDNR", Mang_Type: "STAT", Pub_Access: "OA" } };
+    const status = summarizeLandStatus([parcel, parcel]);
+    expect(status.units).toHaveLength(1);
+    expect(status.units[0].manager).toBe("State natural resources department");
+  });
+});
+
+describe("describeLandStatus", () => {
+  it("never calls land legal and says when nothing is mapped", () => {
+    const empty = describeLandStatus(summarizeLandStatus([]));
+    expect(empty.headline).toBe("Not mapped as public land in PAD-US");
+    const open = describeLandStatus(
+      summarizeLandStatus([{ attributes: { Unit_Nm: "Wenatchee NF", Mang_Name: "USFS", Mang_Type: "FED", Pub_Access: "OA" } }]),
+    );
+    expect(open.headline).toBe("Mapped as public (PAD-US), open access");
+    expect(open.detail).toBe("Wenatchee NF · U.S. Forest Service");
+    for (const text of [empty.headline, empty.detail, open.headline, open.detail]) {
+      expect(String(text).toLowerCase()).not.toContain("legal");
+    }
+  });
+
+  it("flags tribal land", () => {
+    const tribal = describeLandStatus(
+      summarizeLandStatus([{ attributes: { Unit_Nm: "Yakama Reservation", Mang_Name: "TRIB", Mang_Type: "TRIB", Pub_Access: "UK" } }]),
+    );
+    expect(tribal.headline).toBe("Mapped as tribal land (PAD-US)");
+    expect(tribal.detail).toContain("Tribal rules and permits apply");
+  });
+});
+
+describe("land status lookup", () => {
+  it("queries the point with lng,lat order", () => {
+    const url = new URL(buildLandStatusUrl({ lat: 47.43, lng: -121.77 }));
+    expect(url.searchParams.get("geometry")).toBe("-121.77,47.43");
+    expect(url.searchParams.get("returnGeometry")).toBe("false");
+  });
+
+  it("only looks up US spots that have no land status yet", () => {
+    const geodata = {} as GeodataResult;
+    expect(needsLandStatus(geodata, { lat: 47.43, lng: -121.77 })).toBe(true);
+    expect(needsLandStatus(geodata, { lat: 48.85, lng: 2.35 })).toBe(false);
+    expect(needsLandStatus({ landStatus: summarizeLandStatus([]) } as GeodataResult, { lat: 47.43, lng: -121.77 })).toBe(false);
+  });
+});

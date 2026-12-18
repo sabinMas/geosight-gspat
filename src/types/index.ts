@@ -1,5 +1,6 @@
 import type { ClimateHistoryResult } from "@/lib/climate-history";
 import type { GroundwaterSummary } from "@/lib/groundwater";
+import type { LandStatus } from "@/lib/land-status";
 import type { SeismicDesignParams } from "@/lib/seismic-design";
 import type { SoilProfile } from "@/lib/soil-profile";
 import type { SolarResourceResult } from "@/lib/solar-resource";
@@ -682,6 +683,8 @@ export interface GeodataResult {
   terrainDerivatives: TerrainDerivatives | null;
   /** Roads, trails, water and trailheads looked up from the user's own browser. */
   fieldAccess?: FieldAccess | null;
+  /** PAD-US land status for the spot, looked up from the user's own browser. */
+  landStatus?: LandStatus | null;
   datasetAttempts?: DatasetAttemptSummary[];
   sources: {
     elevation: DataSourceMeta;
