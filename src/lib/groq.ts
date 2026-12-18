@@ -30,11 +30,7 @@ const MAX_RESPONSE_TOKENS = Number(process.env.CEREBRAS_MAX_TOKENS) || 1200;
 const PER_MESSAGE_HARD_CAP = 24_000;
 
 const PROFILE_MODEL_MAP: Record<string, string> = {
-  "data-center": DEFAULT_MODEL,
   hiking: DEFAULT_MODEL,
-  "home-buying": DEFAULT_MODEL,
-  "site-development": DEFAULT_MODEL,
-  commercial: DEFAULT_MODEL,
 };
 
 // Key pool — add CEREBRAS_API_KEY_2 / _3 in Vercel for higher throughput.

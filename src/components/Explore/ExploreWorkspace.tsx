@@ -476,10 +476,7 @@ export function ExploreWorkspace() {
 
   const handleSelectRegion = useCallback(
     (region: RegionSelection) => {
-      const regionLabel =
-        activeProfile.id === "home-buying"
-          ? region.secondaryLabel?.split(" · ")[0] ?? region.name
-          : region.name;
+      const regionLabel = region.name;
       setSelectedRegion(region);
       selectWorkspacePoint(region.center, regionLabel, regionLabel);
       handleLocationSelection();
@@ -1630,10 +1627,7 @@ export function ExploreWorkspace() {
         setSidebarOpen(false);
       }}
       onSelectRegion={(region) => {
-        const regionLabel =
-          state.activeProfile.id === "home-buying"
-            ? region.secondaryLabel?.split(" · ")[0] ?? region.name
-            : region.name;
+        const regionLabel = region.name;
         state.setSelectedRegion(region);
         state.selectPoint(region.center, regionLabel, regionLabel);
         data.handleLocationSelection();

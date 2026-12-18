@@ -165,7 +165,7 @@ function buildAnalyzePayload(
   const dataBundle = getDataBundle(context);
 
   return {
-    profileId: context?.profile ?? "data-center",
+    profileId: context?.profile ?? "hiking",
     question: message,
     messages: messages?.map(({ role, content }) => ({ role, content })),
     location:
@@ -194,7 +194,7 @@ function buildGeoGuideFallback(message: string, context?: GeoSightContext) {
   const normalized = message.toLowerCase();
   const uiContext = context?.uiContext;
   const dataBundle = getDataBundle(context);
-  const profile = getProfileById(context?.profile ?? "data-center");
+  const profile = getProfileById(context?.profile ?? "hiking");
   const supportingViews = uiContext?.visibleWorkspaceCardIds?.length
     ? uiContext.visibleWorkspaceCardIds.join(", ")
     : "none open yet";
