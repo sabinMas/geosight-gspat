@@ -466,6 +466,9 @@ export interface WeatherForecastDay {
   precipitationProbability: number | null;
   windSpeedKph: number | null;
   uvIndex: number | null;
+  /** Local time at the spot, like "2026-12-18T07:52". Missing on older briefs. */
+  sunrise?: string | null;
+  sunset?: string | null;
 }
 
 export interface SavedBoard {
