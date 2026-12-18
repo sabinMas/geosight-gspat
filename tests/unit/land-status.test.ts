@@ -72,3 +72,24 @@ describe("land status lookup", () => {
     expect(needsLandStatus({ landStatus: summarizeLandStatus([]) } as GeodataResult, { lat: 47.43, lng: -121.77 })).toBe(false);
   });
 });
+
+describe("describeLandStatus for trails", () => {
+  it("leaves out the national park hunting note on the Trail tab", () => {
+    const status = {
+      units: [
+        {
+          name: "Mount Rainier National Park",
+          manager: "National Park Service",
+          managerKind: "public" as const,
+          access: "open" as const,
+        },
+      ],
+      source: "PAD-US 4.1 (USGS, 2025)",
+      checkedAt: "2026-12-18T00:00:00Z",
+    };
+    expect(describeLandStatus(status, "trail").detail).toBe(
+      "Mount Rainier National Park · National Park Service",
+    );
+    expect(describeLandStatus(status).detail).toContain("Hunting isn't allowed");
+  });
+});
