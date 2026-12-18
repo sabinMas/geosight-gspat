@@ -1,6 +1,7 @@
 import {
   buildCatalogQueryUrl,
   buildElevationImageUrl,
+  describeSpotSurvey,
   formatResolution,
   lidarTerrainFrom,
   mergeLidarTerrain,
@@ -113,5 +114,29 @@ describe("1 m LiDAR terrain", () => {
       source: "usgs_3dep_lidar", resolutionM: 1, surveyYear: 2021,
     });
     expect(flat.terrainDerivatives?.aspectDegrees).toBeNull();
+  });
+});
+
+describe("describeSpotSurvey", () => {
+  const lidar = {
+    slopeDegrees: 12, aspectDegrees: 270, terrainRuggednessIndex: 1, relativeReliefM: 2,
+    source: "usgs_3dep_lidar" as const, resolutionM: 1, surveyYear: 2021,
+  };
+  const tenMeter = { ...lidar, source: "usgs_3dep_10m" as const, resolutionM: 10, surveyYear: null };
+
+  it("names the resolution and survey year of LiDAR under the spot", () => {
+    expect(describeSpotSurvey(lidar, "lidar")).toBe("1 m LiDAR, flown 2021");
+    expect(describeSpotSurvey({ ...lidar, surveyYear: null }, "lidar")).toBe("1 m LiDAR, survey year not listed");
+  });
+
+  it("says when it is still checking or found none", () => {
+    expect(describeSpotSurvey(tenMeter, "checking")).toBe("Checking for 1 m LiDAR here");
+    expect(describeSpotSurvey(tenMeter, "none")).toBe("About 10 m elevation, no 1 m LiDAR found here");
+    expect(describeSpotSurvey(null, "none")).toBe("No 1 m LiDAR found here");
+  });
+
+  it("says nothing when the check isn't known", () => {
+    expect(describeSpotSurvey(tenMeter, "unknown")).toBeNull();
+    expect(describeSpotSurvey(null, "lidar")).toBeNull();
   });
 });

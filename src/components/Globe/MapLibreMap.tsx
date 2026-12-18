@@ -27,6 +27,8 @@ interface MapLibreMapProps {
   selectedPoint: Coordinates;
   selectedRegion: RegionSelection;
   globeViewMode: GlobeViewMode;
+  /** Survey year and resolution under the selected spot, when known. */
+  spotSurvey?: string | null;
   onPointSelect: (coords: Coordinates) => void;
 }
 
@@ -168,6 +170,7 @@ export function MapLibreMap({
   selectedPoint,
   selectedRegion,
   globeViewMode,
+  spotSurvey = null,
   onPointSelect,
 }: MapLibreMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -451,7 +454,9 @@ export function MapLibreMap({
                   ? "Zoom in past county level to see bare earth."
                   : !insideUs
                     ? "Bare earth covers the US for now."
-                    : "1 m LiDAR where flown, otherwise about 10 m."}
+                    : spotSurvey
+                      ? `Your spot: ${spotSurvey}.`
+                      : "1 m LiDAR where flown, otherwise about 10 m."}
               </span>
               <button
                 type="button"
@@ -526,6 +531,11 @@ export function MapLibreMap({
               </span>
             </button>
             <p className="mt-2 border-t border-[color:var(--border-soft)] pt-2 text-xs text-[var(--muted-foreground)]">
+              {spotSurvey && insideUs ? (
+                <span className="mb-1 block font-semibold text-[var(--foreground)]">
+                  Your spot: {spotSurvey}.
+                </span>
+              ) : null}
               {LIDAR_SOURCE_NOTE} They show once you zoom in past county level.
             </p>
           </div>
@@ -535,6 +545,7 @@ export function MapLibreMap({
       <div className="geosight-map-footer pointer-events-none absolute inset-x-0 bottom-9 z-10 flex justify-center px-20">
         <p className="rounded-full bg-black/55 px-3 py-1 text-center text-[11px] leading-tight text-white/90">
           {anyOverlay && !insideUs ? "LiDAR layers cover the US for now. " : null}
+          {anyOverlay && insideUs && spotSurvey ? `${spotSurvey}. ` : null}
           {NOT_FOR_NAVIGATION_NOTE}
         </p>
       </div>

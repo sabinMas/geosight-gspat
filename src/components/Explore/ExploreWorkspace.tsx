@@ -1,5 +1,6 @@
 "use client";
 
+import { describeSpotSurvey } from "@/lib/lidar-terrain";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -2101,6 +2102,7 @@ export function ExploreWorkspace() {
                   selectedPoint={state.selectedPoint}
                   selectedRegion={state.selectedRegion}
                   globeViewMode={state.globeViewMode}
+                  spotSurvey={describeSpotSurvey(data.geodata?.terrainDerivatives, data.lidarCheck)}
                   onPointSelect={(coords) => {
                     setCalloutDismissed(false);
                     state.selectPoint(coords);
@@ -2114,6 +2116,7 @@ export function ExploreWorkspace() {
                       selectedPoint={state.selectedPoint}
                       selectedRegion={state.selectedRegion}
                       globeViewMode={state.globeViewMode}
+                      spotSurvey={describeSpotSurvey(data.geodata?.terrainDerivatives, data.lidarCheck)}
                       onPointSelect={(coords) => {
                         setCalloutDismissed(false);
                         state.selectPoint(coords);
