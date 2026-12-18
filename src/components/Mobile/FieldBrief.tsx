@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 import { BRIEF_TABS, defaultBriefTab, type BriefTab } from "@/lib/brief-tabs";
 import { describeLandStatus, type LandCheck, type LandUse } from "@/lib/land-status";
 import { describeDaylight } from "@/lib/daylight";
+import { useSaddles, type SaddleCheck } from "@/hooks/useSaddles";
+import type { Saddle } from "@/lib/saddles";
 
 interface FieldBriefProps {
   geodata: GeodataResult | null;
@@ -259,6 +261,44 @@ function LandBox({ geodata, check, use = "hunt" }: { geodata: GeodataResult; che
   );
 }
 
+/** Low passes in nearby ridges, from bare-earth elevation. */
+function SaddleBox({ check, saddles }: { check: SaddleCheck; saddles: Saddle[] }) {
+  if (check === "idle" || check === "outside") return null;
+  const status =
+    check === "checking"
+      ? "Looking for saddles in the ridges nearby…"
+      : check === "offline"
+        ? "Saddles need signal to look up."
+        : check === "failed"
+          ? "Couldn't read the elevation data for saddles just now."
+          : saddles.length === 0
+            ? "No clear saddles within about half a mile."
+            : null;
+  return (
+    <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
+      <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">Saddles nearby</div>
+      {status ? (
+        <p className="mt-1 text-sm text-[var(--muted-foreground)]">{status}</p>
+      ) : (
+        <ul className="mt-1 space-y-1 text-sm text-[var(--foreground)]">
+          {saddles.map((saddle) => (
+            <li key={`${saddle.eastM},${saddle.northM}`}>
+              {saddle.distanceM < 60 ? "Right at your spot" : `${miles(saddle.distanceM / 1000)} ${compass(saddle.bearingDeg)}`}
+              <span className="text-[var(--muted-foreground)]">
+                {" "}· {feet(saddle.elevationM)}, ridge rises {feet(saddle.riseM)}+ on each side
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-1 text-[11px] leading-4 text-[var(--muted-foreground)]">
+        Low passes in a ridge, where animals and people often cross. Straight-line, from USGS 3DEP bare-earth elevation. A
+        terrain shape, not a sighting.
+      </p>
+    </div>
+  );
+}
+
 /** The few facts someone standing at the spot needs, sized for a phone. */
 export function FieldBrief({
   geodata,
@@ -272,6 +312,7 @@ export function FieldBrief({
   useEffect(() => {
     setTab(defaultBriefTab(lensId));
   }, [lensId]);
+  const saddleState = useSaddles(geodata?.coordinates ?? null, tab === "hunt");
 
   if (!geodata) {
     return (
@@ -389,6 +430,7 @@ export function FieldBrief({
               {slopeStat}
             </div>
             <AccessBox geodata={geodata} failed={fieldAccessFailed} saved={savedBriefAt !== null} show={["road", "water", "trail"]} />
+            <SaddleBox check={saddleState.check} saddles={saddleState.saddles} />
             <Forecast geodata={geodata} />
             <LandBox geodata={geodata} check={landCheck} />
           </>
