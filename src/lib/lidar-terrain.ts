@@ -31,21 +31,22 @@ export interface LidarSurvey {
 }
 
 /**
- * A 3x3 image centered on the spot. Web Mercator is conformal, so cells that
- * are 3 m / cos(latitude) wide in projected units are 3 m on the ground.
+ * A size x size elevation image centered on the spot. Web Mercator is
+ * conformal, so cells that are spacing / cos(latitude) wide in projected units
+ * are `spacingM` apart on the ground.
  */
-export function buildElevationImageUrl(center: Coordinates): string {
+export function buildElevationGridUrl(center: Coordinates, size: number, spacingM: number): string {
   const latRad = (center.lat * Math.PI) / 180;
   const x = EARTH_RADIUS_M * ((center.lng * Math.PI) / 180);
   const y = EARTH_RADIUS_M * Math.log(Math.tan(Math.PI / 4 + latRad / 2));
-  const cell = LIDAR_SAMPLE_SPACING_M / Math.max(Math.cos(latRad), 0.01);
-  const half = cell * 1.5;
+  const cell = spacingM / Math.max(Math.cos(latRad), 0.01);
+  const half = (cell * size) / 2;
   const bbox = [x - half, y - half, x + half, y + half].map((v) => v.toFixed(2)).join(",");
   const params = new URLSearchParams({
     bbox,
     bboxSR: "3857",
     imageSR: "3857",
-    size: "3,3",
+    size: `${size},${size}`,
     format: "tiff",
     pixelType: "F32",
     compression: "None",
@@ -55,6 +56,11 @@ export function buildElevationImageUrl(center: Coordinates): string {
     f: "image",
   });
   return `${IMAGE_SERVER}/exportImage?${params.toString()}`;
+}
+
+/** A 3x3 image centered on the spot, cells 3 m apart on the ground. */
+export function buildElevationImageUrl(center: Coordinates): string {
+  return buildElevationGridUrl(center, 3, LIDAR_SAMPLE_SPACING_M);
 }
 
 export function buildCatalogQueryUrl(center: Coordinates): string {
@@ -226,6 +232,18 @@ async function get<T>(url: string, read: (response: Response) => Promise<T>): Pr
     console.warn("[lidar] 3DEP request failed:", error instanceof Error ? error.message : error);
     return null;
   }
+}
+
+/** A square elevation grid around the spot, rows north to south, or null when 3DEP doesn't answer. */
+export async function fetchElevationGrid(
+  center: Coordinates,
+  size: number,
+  spacingM: number,
+): Promise<(number | null)[] | null> {
+  if (!isInsideUs3depBounds(center.lat, center.lng)) return null;
+  const image = await get(buildElevationGridUrl(center, size, spacingM), (r) => r.arrayBuffer());
+  const grid = image ? parseFloat32Tiff(image) : null;
+  return grid && grid.width === size && grid.height === size ? grid.values : null;
 }
 
 /**

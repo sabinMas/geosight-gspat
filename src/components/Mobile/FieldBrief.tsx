@@ -8,6 +8,11 @@ import { cn } from "@/lib/utils";
 import { BRIEF_TABS, defaultBriefTab, type BriefTab } from "@/lib/brief-tabs";
 import { describeLandStatus, type LandCheck, type LandUse } from "@/lib/land-status";
 import { describeDaylight } from "@/lib/daylight";
+import { useSaddles, type SaddleCheck } from "@/hooks/useSaddles";
+import type { Saddle } from "@/lib/saddles";
+import { useViewshed, type ViewCheck } from "@/hooks/useViewshed";
+import type { Viewshed } from "@/lib/viewshed";
+import { spotFormats } from "@/lib/spot-formats";
 
 interface FieldBriefProps {
   geodata: GeodataResult | null;
@@ -259,6 +264,140 @@ function LandBox({ geodata, check, use = "hunt" }: { geodata: GeodataResult; che
   );
 }
 
+/** Low passes in nearby ridges, from bare-earth elevation. */
+function SaddleBox({ check, saddles }: { check: SaddleCheck; saddles: Saddle[] }) {
+  if (check === "idle" || check === "outside") return null;
+  const status =
+    check === "checking"
+      ? "Looking for saddles in the ridges nearby…"
+      : check === "offline"
+        ? "Saddles need signal to look up."
+        : check === "failed"
+          ? "Couldn't read the elevation data for saddles just now."
+          : saddles.length === 0
+            ? "No clear saddles within about half a mile."
+            : null;
+  return (
+    <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
+      <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">Saddles nearby</div>
+      {status ? (
+        <p className="mt-1 text-sm text-[var(--muted-foreground)]">{status}</p>
+      ) : (
+        <ul className="mt-1 space-y-1 text-sm text-[var(--foreground)]">
+          {saddles.map((saddle) => (
+            <li key={`${saddle.eastM},${saddle.northM}`}>
+              {saddle.distanceM < 60 ? "Right at your spot" : `${miles(saddle.distanceM / 1000)} ${compass(saddle.bearingDeg)}`}
+              <span className="text-[var(--muted-foreground)]">
+                {" "}· {feet(saddle.elevationM)}, ridge rises {feet(saddle.riseM)}+ on each side
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-1 text-[11px] leading-4 text-[var(--muted-foreground)]">
+        Low passes in a ridge, where animals and people often cross. Straight-line, from USGS 3DEP bare-earth elevation. A
+        terrain shape, not a sighting.
+      </p>
+    </div>
+  );
+}
+
+/** What you can see from the spot on bare ground, worked out when asked. */
+function ViewBox({ check, view, onRun }: { check: ViewCheck; view: Viewshed | null; onRun: () => void }) {
+  const status =
+    check === "checking"
+      ? "Working out the view from here…"
+      : check === "offline"
+        ? "The view check needs signal."
+        : check === "outside"
+          ? "The view check uses USGS 3DEP elevation, which covers the US."
+          : check === "failed"
+            ? "Couldn't read the elevation data for the view just now."
+            : null;
+  const open = view?.sectors.filter((s) => s.reachesEdge).map((s) => s.sector) ?? [];
+  const blocked = view?.sectors.filter((s) => s.farthestM < 150) ?? [];
+  return (
+    <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
+      <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">View from here</div>
+      {check === "idle" ? (
+        <button
+          type="button"
+          onClick={onRun}
+          className="mt-1 min-h-11 w-full rounded-full border border-[color:var(--border-soft)] text-sm font-medium text-[var(--foreground)]"
+        >
+          What can I see from here?
+        </button>
+      ) : status ? (
+        <p className="mt-1 text-sm text-[var(--muted-foreground)]">{status}</p>
+      ) : view ? (
+        <ul className="mt-1 space-y-1 text-sm text-[var(--foreground)]">
+          <li>
+            About {Math.round(view.visibleShare * 100)}% of the ground within {miles(view.radiusM / 1000)} is in sight.
+          </li>
+          {open.length > 0 ? (
+            <li>
+              {open.length === 8 ? "Open in every direction" : `Open to the ${open.join(", ")}`}
+              <span className="text-[var(--muted-foreground)]">, out to {miles(view.radiusM / 1000)} or more</span>
+            </li>
+          ) : null}
+          {blocked.length > 0 ? (
+            <li>
+              Blocked close by to the {blocked.map((s) => s.sector).join(", ")}
+              <span className="text-[var(--muted-foreground)]">, within {feet(Math.max(...blocked.map((s) => s.farthestM)))}</span>
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
+      <p className="mt-1 text-[11px] leading-4 text-[var(--muted-foreground)]">
+        From USGS 3DEP bare-earth elevation at eye height. Trees and buildings aren&apos;t in this data, so the real view
+        is often smaller.
+      </p>
+    </div>
+  );
+}
+
+/** The spot's coordinates in the formats a GPS unit or paper map takes, each easy to copy. */
+function SpotBox({ geodata }: { geodata: GeodataResult }) {
+  const [copied, setCopied] = useState<string | null>(null);
+  const formats = spotFormats(geodata.coordinates);
+  const copy = (label: string, value: string) => {
+    if (typeof navigator === "undefined" || !navigator.clipboard) return;
+    navigator.clipboard.writeText(value).then(
+      () => {
+        setCopied(label);
+        window.setTimeout(() => setCopied((current) => (current === label ? null : current)), 2000);
+      },
+      () => undefined,
+    );
+  };
+  return (
+    <details className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
+      <summary className="min-h-11 cursor-pointer content-center text-sm font-medium text-[var(--foreground)]">
+        Coordinates for your GPS
+      </summary>
+      <ul className="space-y-1 pb-1">
+        {formats.map((format) => (
+          <li key={format.label} className="flex items-center justify-between gap-2 text-sm">
+            <span>
+              <span className="text-[var(--muted-foreground)]">{format.label} </span>
+              <span className="font-mono text-[var(--foreground)]">{format.value}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => copy(format.label, format.value)}
+              aria-label={`Copy ${format.label}`}
+              className="min-h-11 shrink-0 rounded-full px-3 text-xs font-medium text-[var(--accent)]"
+            >
+              {copied === format.label ? "Copied" : "Copy"}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="text-[11px] leading-4 text-[var(--muted-foreground)]">WGS 84. UTM and MGRS to the nearest meter.</p>
+    </details>
+  );
+}
+
 /** The few facts someone standing at the spot needs, sized for a phone. */
 export function FieldBrief({
   geodata,
@@ -272,6 +411,8 @@ export function FieldBrief({
   useEffect(() => {
     setTab(defaultBriefTab(lensId));
   }, [lensId]);
+  const saddleState = useSaddles(geodata?.coordinates ?? null, tab === "hunt");
+  const viewState = useViewshed(geodata?.coordinates ?? null);
 
   if (!geodata) {
     return (
@@ -362,6 +503,7 @@ export function FieldBrief({
               {nowStat}
               {firesStat}
             </div>
+            <ViewBox check={viewState.check} view={viewState.view} onRun={viewState.run} />
             {gaugeLine}
             <p className="text-sm text-[var(--muted-foreground)]">
               Shapes on the LiDAR layers are terrain features, not confirmed sites. Look, don&apos;t dig.
@@ -389,11 +531,14 @@ export function FieldBrief({
               {slopeStat}
             </div>
             <AccessBox geodata={geodata} failed={fieldAccessFailed} saved={savedBriefAt !== null} show={["road", "water", "trail"]} />
+            <SaddleBox check={saddleState.check} saddles={saddleState.saddles} />
             <Forecast geodata={geodata} />
             <LandBox geodata={geodata} check={landCheck} />
           </>
         ) : null}
       </div>
+
+      <SpotBox geodata={geodata} />
 
       <p className="text-[11px] leading-4 text-[var(--muted-foreground)]">
         {savedBriefAt
