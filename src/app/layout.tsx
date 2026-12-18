@@ -38,6 +38,12 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: "/favicon.svg",
+    apple: "/icons/apple-touch-icon.png",
+  },
+  appleWebApp: {
+    capable: true,
+    title: "GeoSight",
+    statusBarStyle: "black",
   },
   other: {
     "theme-color": "#d0e0f0",
