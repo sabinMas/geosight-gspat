@@ -25,7 +25,6 @@ const ALL_DOMAINS: SourceDomain[] = [
   "hazards",
   "hydrology",
   "environmental",
-  "schools",
   "broadband",
   "terrain",
   "imagery",

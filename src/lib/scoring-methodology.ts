@@ -262,14 +262,6 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     scoreRange: "10-94",
     nullBehavior: "Returns 60 when no air-quality context is available.",
   },
-  schoolAccess: {
-    description:
-      "School access uses GeoSight's normalized school-context analysis rather than pure distance. It incorporates nearby school matches and official Washington accountability signals when available.",
-    calibration:
-      "The factor is strongest in the US and especially Washington; outside that coverage it becomes a neutral placeholder instead of guessing.",
-    scoreRange: "0-100",
-    nullBehavior: "Returns about 50 when school-context data is unavailable or unsupported.",
-  },
   roadTransit: {
     description:
       "Road and transit access is scored from proximity to mapped roads and corridors, serving as a combined commuting and access proxy.",

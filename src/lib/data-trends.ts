@@ -26,7 +26,7 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
         label: "Location context",
         value: "Loading geodata",
         detail:
-          "GeoSight is still assembling terrain, access, climate, schools, and land-cover context for this place.",
+          "GeoSight is still assembling terrain, access, climate and land-cover context for this place.",
         direction: "neutral",
         source: buildSourceMeta({
           id: "pending",
@@ -269,29 +269,6 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
             ? "positive"
             : "neutral",
       source: geodata.sources.epaHazards,
-      evidenceKind: "derived_live",
-    },
-    {
-      id: "trend-school",
-      label: "School context",
-      value:
-        geodata.schoolContext?.score === null || geodata.schoolContext?.score === undefined
-          ? geodata.schoolContext?.coverageStatus === "outside_us"
-            ? "Limited outside US"
-            : "Unavailable"
-          : `${geodata.schoolContext.score} / 100`,
-      detail: geodata.schoolContext
-        ? `${geodata.schoolContext.band}. ${geodata.schoolContext.explanation}`
-        : "School context is not available for this point yet.",
-      direction:
-        geodata.schoolContext?.score !== null && geodata.schoolContext?.score !== undefined
-          ? geodata.schoolContext.score >= 70
-            ? "positive"
-            : geodata.schoolContext.score >= 55
-              ? "neutral"
-              : "watch"
-          : "watch",
-      source: geodata.sources.school,
       evidenceKind: "derived_live",
     },
     {

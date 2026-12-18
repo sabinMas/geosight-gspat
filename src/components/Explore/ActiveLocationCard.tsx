@@ -139,7 +139,7 @@ export function ActiveLocationCard({
     error,
   });
   const coverageNotes = geodata
-    ? [geodata.sources.demographics.confidence, geodata.sources.school.confidence]
+    ? [geodata.sources.demographics.confidence]
     : [];
   const locationSignals = useMemo(
     () => [

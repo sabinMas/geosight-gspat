@@ -29,7 +29,6 @@ import {
   getCoordinatesFromSearchParams,
   rateLimitHeaders,
 } from "@/lib/request-guards";
-import { fetchSchoolContext, summarizeSchoolContext } from "@/lib/schools";
 import { getGlobalSeismicHazard, getSeismicDesignParams } from "@/lib/seismic-design";
 import { getSeismicHazardCurves } from "@/lib/seismic-hazard-curves";
 import { getSoilProfile, getSoilProfileExtended } from "@/lib/soil-profile";
@@ -119,7 +118,6 @@ const GEODATA_BUDGET_MS = 10_000;
 const PROVIDER_TIMEOUTS = {
   infrastructure: 20_000,
   fire: 6_500,
-  schools: 7_000,
   broadband: 6_500,
   flood: 12_000,
   water: 7_000,
@@ -397,7 +395,6 @@ export async function GET(request: NextRequest) {
     demographicsResult,
     hazardResult,
     fireHazardResult,
-    schoolResult,
     broadbandResult,
     floodZoneResult,
     waterGaugeResult,
@@ -434,7 +431,6 @@ export async function GET(request: NextRequest) {
         PROVIDER_TIMEOUTS.fire,
         "fire hazard",
       ),
-      timed(fetchSchoolContext({ lat, lng }), PROVIDER_TIMEOUTS.schools, "schools"),
       broadbandPromise,
       floodZonePromise,
       waterGaugePromise,
@@ -488,14 +484,9 @@ export async function GET(request: NextRequest) {
       demographicsResult.status === "fulfilled" && demographicsResult.value.stateCode
         ? demographicsResult.value
         : null;
-    const washingtonSchoolsMatched =
-      schoolResult.status === "fulfilled" &&
-      schoolResult.value.coverageStatus === "state_accountability_supported";
     const registryContext = demographicsForContext
       ? resolveRegistryContextFromDemographics(demographicsForContext)
-      : washingtonSchoolsMatched
-        ? resolveSourceRegistryContext({ countryCode: "US", stateCode: "WA" })
-        : resolveSourceRegistryContext({ countryCode: null, stateCode: null });
+      : resolveSourceRegistryContext({ countryCode: null, stateCode: null });
     const soilProfile =
       soilProfileResult.status === "fulfilled" ? soilProfileResult.value : null;
     const seismicDesign =
@@ -631,17 +622,6 @@ export async function GET(request: NextRequest) {
       epaHazards: epaHazardResult.status === "fulfilled" ? epaHazardResult.value : null,
       hazardAlerts: gdacsAlertResult.status === "fulfilled" ? gdacsAlertResult.value : null,
       weatherAlerts: nwsAlertResult.status === "fulfilled" ? nwsAlertResult.value : null,
-      schoolContext: (() => {
-        const raw =
-          schoolResult.status === "fulfilled"
-            ? summarizeSchoolContext(schoolResult.value)
-            : null;
-        // For non-US locations, patch in OSM school count as a density proxy
-        if (raw?.coverageStatus === "outside_us" && amenitySignals.schoolCount) {
-          return { ...raw, nearbySchoolCount: amenitySignals.schoolCount };
-        }
-        return raw;
-      })(),
       landClassification: buildLandCoverBuckets(infrastructure),
       populationDensity:
         populationDensityResult.status === "fulfilled" ? populationDensityResult.value : null,
@@ -817,56 +797,9 @@ export async function GET(request: NextRequest) {
         coverage: "Global, depends on local OpenStreetMap completeness",
         confidence:
           infrastructureResult.status === "fulfilled"
-            ? "Counts are based on mapped schools, healthcare, transit, parks, trailheads, and commercial POIs within the active analysis box."
+            ? "Counts are based on mapped healthcare, transit, parks, trailheads and commercial places within the active analysis box."
             : "Amenity counts could not be derived from the current Overpass response.",
       }),
-      school:
-        schoolResult.status === "fulfilled"
-          ? buildRegistryAwareSourceMeta({
-              id: "school",
-              label: "School context",
-              provider:
-                schoolResult.value.coverageStatus === "state_accountability_supported"
-                  ? "NCES + Washington OSPI + GeoSight"
-                  : "NCES + GeoSight",
-              domain: "schools",
-              context: registryContext,
-              status:
-                schoolResult.value.score === null
-                  ? schoolResult.value.coverageStatus === "outside_us"
-                    ? "unavailable"
-                    : "limited"
-                  : schoolResult.value.coverageStatus === "state_accountability_supported"
-                    ? "live"
-                    : "derived",
-              lastUpdated:
-                schoolResult.value.sources.stateAccountability.lastUpdated ??
-                schoolResult.value.sources.baseline.lastUpdated ??
-                now,
-              freshness:
-                schoolResult.value.coverageStatus === "state_accountability_supported"
-                  ? "Mixed live baseline + 2023-24 Washington accountability"
-                  : "2024-25 NCES baseline plus GeoSight normalization",
-              coverage:
-                schoolResult.value.coverageStatus === "outside_us"
-                  ? "US public K-12 only"
-                  : schoolResult.value.coverageStatus === "state_accountability_supported"
-                    ? "US baseline with Washington official accountability"
-                    : "US public K-12 only; Washington official data when available",
-              confidence: schoolResult.value.explanation,
-            })
-          : buildRegistryAwareSourceMeta({
-              id: "school",
-              label: "School context",
-              provider: "NCES + GeoSight",
-              domain: "schools",
-              context: registryContext,
-              status: "limited",
-              lastUpdated: now,
-              freshness: "On-demand request",
-              coverage: "US public K-12 only",
-              confidence: "School context could not be assembled for this point.",
-            }),
       landClassification: buildRegistryAwareSourceMeta({
         id: "land-classification",
         label: "Land cover estimate",
@@ -1323,7 +1256,6 @@ export async function GET(request: NextRequest) {
       broadbandData?.kind === "regional_household_baseline"
         ? `Eurostat household fixed/mobile broadband percentages provide a ${broadbandData.regionLabel} country-level connectivity baseline for ${broadbandData.referenceYear ?? "the latest available year"}.`
         : null,
-      "NCES nearby public-school baseline with Washington OSPI official accountability when matched; OSM school count provides density context for non-US locations.",
       "NRCS Soil Data Access provides mapped soil drainage, water-table, bedrock, and texture context for US points; SoilGrids (ISRIC) provides global soil texture and drainage at 250 m resolution.",
       "USGS seismic design maps provide ASCE 7-22 ground-shaking parameters for US points; USGS global earthquake catalog provides recent seismicity context globally.",
       "Open-Meteo historical archive powers the 2015-2024 climate trend summaries.",

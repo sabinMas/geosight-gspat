@@ -778,8 +778,6 @@ function scoreCustomMetric(
         scoreCountSignal(amenitySignals.trailheadCount, 3, 12) * 0.65 +
           scoreFromDistance(roadDistance, 2, 16) * 0.35,
       );
-    case "schoolAccess":
-      return geodata.schoolContext?.score ?? 50;
     case "floodRisk":
       return scoreFloodRisk(geodata);
     case "groundwaterDepth":
@@ -920,14 +918,6 @@ function buildFactorDetail(geodata: GeodataResult, factor: ScoringFactor) {
             : `${nearestGauge.dischargeCfs.toLocaleString()} cfs`
         }.`;
       }
-      case "schoolAccess":
-        if (!geodata.schoolContext) {
-          return "School context unavailable.";
-        }
-        if (geodata.schoolContext.coverageStatus === "outside_us") {
-          return "School intelligence is currently US-first and unsupported for this location.";
-        }
-        return geodata.schoolContext.explanation;
       case "floodRisk":
         return geodata.floodZone
           ? geodata.floodZone.label
@@ -1106,15 +1096,6 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
 
   if (factor.scoreFn === "custom") {
     switch (String(factor.params.metric ?? "")) {
-      case "schoolAccess":
-        return {
-          evidenceKind: "derived_live",
-          evidenceLabel: "Derived live analysis",
-          evidenceExplanation:
-            "This factor uses GeoSight's normalized school-context analysis built from live school records and official metrics where available.",
-          sourceIds: ["nces-edge"],
-          sourceLastUpdated: "2024",
-        };
       case "floodRisk":
         return {
           evidenceKind: "derived_live",

@@ -536,7 +536,7 @@ export function buildCapabilityFallbackResponse(
         `- Access and services: nearest mapped road is ${formatDecimal(geodata?.nearestRoad.distanceKm, " km")} away, with ${formatValue(geodata?.amenities.schoolCount)} mapped schools and ${formatValue(geodata?.amenities.commercialCount)} mapped commercial amenities nearby.`,
         `- Buildability posture: elevation ${formatDecimal(geodata?.elevationMeters, " m")}, soil ${geodata?.soilProfile?.mapUnitName ?? "Unavailable"}, drainage ${geodata?.soilProfile?.drainageClass ?? "unknown"}, nearest groundwater depth ${formatDecimal(geodata?.groundwater.nearestWell?.currentLevelFt, " ft below land surface")}.`,
         `- Hazard posture: flood ${geodata?.floodZone?.label ?? "Unavailable"}, seismic PGA ${formatDecimal(geodata?.seismicDesign?.pga, "g", 2)}, contamination sites ${formatValue(geodata?.epaHazards?.superfundCount)}.`,
-        `- Community context: school-context score ${formatValue(geodata?.schoolContext?.score, "/100")} and broadband ${geodata?.broadband ? "loaded" : "unavailable"}.`,
+        `- Community context: broadband ${geodata?.broadband ? "loaded" : "unavailable"}.`,
         `- Interpretation: this is a screening read for neighborhood-scale development. Access, flood exposure, and subsurface context are visible now, but zoning, utilities, stormwater design, and entitlement risk still need direct diligence.`,
       ].join("\n");
     case "seismic-context":
@@ -701,7 +701,6 @@ export function getCapabilitySources(
       return [
         geodata.sources.infrastructure,
         geodata.sources.floodZone,
-        geodata.sources.school,
         geodata.sources.soilProfile,
         geodata.sources.groundwater,
         geodata.sources.broadband,
