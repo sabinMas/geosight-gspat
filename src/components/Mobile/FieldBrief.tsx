@@ -12,6 +12,7 @@ import { useSaddles, type SaddleCheck } from "@/hooks/useSaddles";
 import type { Saddle } from "@/lib/saddles";
 import { useViewshed, type ViewCheck } from "@/hooks/useViewshed";
 import type { Viewshed } from "@/lib/viewshed";
+import { spotFormats } from "@/lib/spot-formats";
 
 interface FieldBriefProps {
   geodata: GeodataResult | null;
@@ -355,6 +356,48 @@ function ViewBox({ check, view, onRun }: { check: ViewCheck; view: Viewshed | nu
   );
 }
 
+/** The spot's coordinates in the formats a GPS unit or paper map takes, each easy to copy. */
+function SpotBox({ geodata }: { geodata: GeodataResult }) {
+  const [copied, setCopied] = useState<string | null>(null);
+  const formats = spotFormats(geodata.coordinates);
+  const copy = (label: string, value: string) => {
+    if (typeof navigator === "undefined" || !navigator.clipboard) return;
+    navigator.clipboard.writeText(value).then(
+      () => {
+        setCopied(label);
+        window.setTimeout(() => setCopied((current) => (current === label ? null : current)), 2000);
+      },
+      () => undefined,
+    );
+  };
+  return (
+    <details className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
+      <summary className="min-h-11 cursor-pointer content-center text-sm font-medium text-[var(--foreground)]">
+        Coordinates for your GPS
+      </summary>
+      <ul className="space-y-1 pb-1">
+        {formats.map((format) => (
+          <li key={format.label} className="flex items-center justify-between gap-2 text-sm">
+            <span>
+              <span className="text-[var(--muted-foreground)]">{format.label} </span>
+              <span className="font-mono text-[var(--foreground)]">{format.value}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => copy(format.label, format.value)}
+              aria-label={`Copy ${format.label}`}
+              className="min-h-11 shrink-0 rounded-full px-3 text-xs font-medium text-[var(--accent)]"
+            >
+              {copied === format.label ? "Copied" : "Copy"}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="text-[11px] leading-4 text-[var(--muted-foreground)]">WGS 84. UTM and MGRS to the nearest meter.</p>
+    </details>
+  );
+}
+
 /** The few facts someone standing at the spot needs, sized for a phone. */
 export function FieldBrief({
   geodata,
@@ -494,6 +537,8 @@ export function FieldBrief({
           </>
         ) : null}
       </div>
+
+      <SpotBox geodata={geodata} />
 
       <p className="text-[11px] leading-4 text-[var(--muted-foreground)]">
         {savedBriefAt
