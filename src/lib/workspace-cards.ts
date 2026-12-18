@@ -27,7 +27,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: true,
     defaultOrder: 10,
     requiredData: [],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial"],
+    supportedProfiles: ["hiking"],
     emptyState: "Select a place to see the current map focus and quick context.",
   },
   {
@@ -47,7 +47,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: true,
     defaultOrder: 20,
     requiredData: [],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial"],
+    supportedProfiles: ["hiking"],
     emptyState: "Choose a place to start asking questions.",
   },
   {
@@ -67,7 +67,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: true,
     defaultOrder: 30,
     requiredData: [],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial"],
+    supportedProfiles: ["hiking"],
     emptyState: "Switch between map analysis and nearby places for the active location.",
   },
   {
@@ -87,7 +87,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: true,
     defaultOrder: 40,
     requiredData: ["score"],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial"],
+    supportedProfiles: ["hiking"],
     emptyState: "GeoSight will calculate a mission score when geodata is ready.",
   },
   {
@@ -107,7 +107,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 50,
     requiredData: ["score"],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial"],
+    supportedProfiles: ["hiking"],
     emptyState: "Open this to see the score explained factor by factor.",
   },
   {
@@ -127,7 +127,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 60,
     requiredData: ["saved-sites"],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial"],
+    supportedProfiles: ["hiking"],
     emptyState: "Save at least two sites to unlock side-by-side comparison.",
   },
   {
@@ -147,7 +147,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 70,
     requiredData: [],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial"],
+    supportedProfiles: ["hiking"],
     emptyState: "Open terrain tools for exaggeration and fly-around controls.",
   },
   {
@@ -167,7 +167,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 80,
     requiredData: [],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial"],
+    supportedProfiles: ["hiking"],
     emptyState: "Open this to inspect an elevation transect across the active region.",
   },
   {
@@ -187,7 +187,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 90,
     requiredData: [],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial"],
+    supportedProfiles: ["hiking"],
     emptyState: "Upload imagery when you want image-based land-cover context.",
   },
   {
@@ -207,7 +207,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 100,
     requiredData: ["classification"],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial"],
+    supportedProfiles: ["hiking"],
     emptyState: "Open land classification after uploading imagery or using geodata-derived cover.",
   },
   {
@@ -227,7 +227,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 110,
     requiredData: ["source-metadata"],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial"],
+    supportedProfiles: ["hiking"],
     emptyState: "Review source freshness, coverage, and confidence here.",
   },
 
@@ -248,7 +248,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 116,
     requiredData: ["geodata"],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial"],
+    supportedProfiles: ["hiking"],
     emptyState: "Select a location to see earthquake, fire, and weather hazard context.",
   },
   {
@@ -268,7 +268,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: true,
     defaultOrder: 85,
     requiredData: ["geodata"],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial"],
+    supportedProfiles: ["hiking"],
     emptyState: "Select a location to see 10-year climate trends.",
   },
   {
@@ -288,7 +288,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 118,
     requiredData: ["geodata", "score"],
-    supportedProfiles: ["data-center", "residential"],
+    supportedProfiles: [],
     emptyState: "Select a location to inspect broadband context for the active point or region.",
   },
   {
@@ -308,7 +308,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 119,
     requiredData: ["geodata"],
-    supportedProfiles: ["data-center", "residential"],
+    supportedProfiles: [],
     emptyState: "Select a US location to inspect FEMA flood-zone context.",
   },
   {
@@ -328,7 +328,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 120,
     requiredData: ["geodata"],
-    supportedProfiles: ["data-center"],
+    supportedProfiles: [],
     emptyState: "Select a location to inspect nearby mapped water and USGS gauge context.",
   },
   {
@@ -348,7 +348,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 180,
     requiredData: ["geodata"],
-    supportedProfiles: ["data-center", "residential", "hiking", "commercial"],
+    supportedProfiles: ["hiking"],
     emptyState: "Select a US location to see groundwater monitoring data.",
   },
   {
@@ -368,7 +368,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 190,
     requiredData: ["geodata"],
-    supportedProfiles: ["data-center", "residential", "hiking", "commercial"],
+    supportedProfiles: ["hiking"],
     emptyState: "Select a US location to see soil survey data.",
   },
   {
@@ -388,7 +388,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 200,
     requiredData: ["geodata"],
-    supportedProfiles: ["data-center", "residential", "commercial"],
+    supportedProfiles: [],
     emptyState: "Select a US location to see seismic design parameters.",
   },
   {
@@ -408,7 +408,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 121,
     requiredData: ["geodata"],
-    supportedProfiles: ["hiking", "residential"],
+    supportedProfiles: ["hiking"],
     emptyState: "Select a location to inspect OpenAQ or Open-Meteo air-quality context.",
   },
   {
@@ -428,7 +428,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 122,
     requiredData: ["geodata"],
-    supportedProfiles: ["data-center", "residential"],
+    supportedProfiles: [],
     emptyState: "Select a US location to inspect nearby EPA contamination-screening context.",
   },
   {
@@ -448,7 +448,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 125,
     requiredData: ["geodata"],
-    supportedProfiles: ["hiking", "residential", "data-center", "commercial"],
+    supportedProfiles: ["hiking"],
     emptyState: "Select a location to see the 5-year earthquake history.",
   },
   {
@@ -468,7 +468,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 126,
     requiredData: ["geodata"],
-    supportedProfiles: ["hiking", "residential"],
+    supportedProfiles: ["hiking"],
     emptyState: "Select a location to see the wildfire history for this area.",
   },
   {
@@ -488,7 +488,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 127,
     requiredData: ["geodata"],
-    supportedProfiles: ["data-center", "home-buying", "site-development", "commercial", "hiking"],
+    supportedProfiles: ["hiking"],
     emptyState: "Select a location to build the multi-hazard resilience summary.",
   },
   {
@@ -508,7 +508,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 310,
     requiredData: [] as const,
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial"],
+    supportedProfiles: ["hiking"],
     emptyState: "Search a location to see the multi-hazard resilience score.",
   },
   {
@@ -528,7 +528,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 85,
     requiredData: ["geodata"],
-    supportedProfiles: ["data-center", "residential", "commercial"],
+    supportedProfiles: [],
     emptyState: "Select a place to see raw hazard parameters.",
   },
   {
@@ -548,7 +548,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 128,
     requiredData: ["geodata"],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial", "site-development", "energy-solar", "agriculture"],
+    supportedProfiles: ["hiking", "energy-solar"],
     emptyState: "Select a location to assess multi-year drought pressure.",
   },
   {
@@ -572,7 +572,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 129,
     requiredData: ["geodata"],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial", "site-development", "energy-solar", "emergency-response", "agriculture"],
+    supportedProfiles: ["hiking", "energy-solar", "emergency-response"],
     emptyState: "Select a location to check the live global disaster alert feed.",
   },
   {
@@ -596,7 +596,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 130,
     requiredData: ["geodata"],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial", "site-development", "energy-solar", "emergency-response", "agriculture"],
+    supportedProfiles: ["hiking", "energy-solar", "emergency-response"],
     emptyState: "Select a location to assess structural wildfire risk.",
   },
   {
@@ -620,7 +620,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 131,
     requiredData: ["geodata"],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial", "site-development", "energy-solar"],
+    supportedProfiles: ["hiking", "energy-solar"],
     emptyState: "Select a location to assess thermal load and cooling efficiency.",
   },
   {
@@ -644,7 +644,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 132,
     requiredData: ["geodata"],
-    supportedProfiles: ["data-center", "site-development", "commercial"],
+    supportedProfiles: [],
     emptyState: "Select a US location to see active stream gauges and surface water availability.",
   },
   {
@@ -668,7 +668,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 133,
     requiredData: ["imported-layer"],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial"],
+    supportedProfiles: ["hiking"],
     emptyState: "Import a geospatial layer to inspect its feature attributes.",
   },
   {
@@ -692,7 +692,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 133,
     requiredData: ["geodata"],
-    supportedProfiles: ["data-center", "site-development", "commercial", "residential", "energy-solar"],
+    supportedProfiles: ["energy-solar"],
     emptyState: "Select a location to see solar irradiance and peak sun hours.",
   },
   {
@@ -740,7 +740,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: false,
     defaultOrder: 135,
     requiredData: ["geodata"],
-    supportedProfiles: ["site-development", "data-center", "commercial", "residential", "hiking"],
+    supportedProfiles: ["hiking"],
     emptyState: "Select a location to export a terrain heightmap.",
   },
   {
@@ -763,7 +763,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: true,
     defaultOrder: 136,
     requiredData: [],
-    supportedProfiles: ["hiking", "commercial"],
+    supportedProfiles: ["hiking"],
     emptyState: "Enter a start and end location to plot a route on the globe.",
   },
   {
@@ -788,7 +788,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     defaultVisibility: true,
     defaultOrder: 137,
     requiredData: [],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial"],
+    supportedProfiles: ["hiking"],
     emptyState: "Select a WFS data source to import custom vector features.",
   },
 ] as const;
@@ -1023,7 +1023,7 @@ const EXPLORER_ONLY_CARDS: WorkspaceCardDefinition[] = [
     defaultVisibility: true,
     defaultOrder: 25,
     requiredData: ["geodata"],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial"],
+    supportedProfiles: ["hiking"],
     emptyState: "Select a location to see the outdoor suitability summary.",
     revealTier: "supporting",
     revealTriggers: ["location_selected", "ask_terrain"],
@@ -1057,7 +1057,7 @@ const EXPLORER_ONLY_CARDS: WorkspaceCardDefinition[] = [
     defaultVisibility: true,
     defaultOrder: 35,
     requiredData: ["geodata"],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial"],
+    supportedProfiles: ["hiking"],
     emptyState: "Select a location to get an AI-generated trip summary.",
     revealTier: "supporting",
     revealTriggers: ["location_selected", "ask_summary"],
@@ -1091,7 +1091,7 @@ const EXPLORER_ONLY_CARDS: WorkspaceCardDefinition[] = [
     defaultVisibility: true,
     defaultOrder: 42,
     requiredData: ["geodata"],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial", "energy-solar"],
+    supportedProfiles: ["hiking", "energy-solar"],
     emptyState: "Select a location to run the site readiness screen.",
     revealTier: "supporting",
     revealTriggers: ["location_selected", "ask_reasoning"],
@@ -1123,7 +1123,7 @@ const EXPLORER_ONLY_CARDS: WorkspaceCardDefinition[] = [
     defaultVisibility: true,
     defaultOrder: 43,
     requiredData: ["geodata"],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial", "energy-solar"],
+    supportedProfiles: ["hiking", "energy-solar"],
     emptyState: "Select a location to see infrastructure proximity data.",
     revealTier: "supporting",
     revealTriggers: ["location_selected", "ask_reasoning"],
@@ -1155,7 +1155,7 @@ const EXPLORER_ONLY_CARDS: WorkspaceCardDefinition[] = [
     defaultVisibility: true,
     defaultOrder: 30,
     requiredData: ["geodata"],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial"],
+    supportedProfiles: ["hiking"],
     emptyState: "Select a location to see the local access score.",
     revealTier: "supporting",
     revealTriggers: ["location_selected", "ask_reasoning"],
@@ -1175,15 +1175,7 @@ export const WORKSPACE_CARD_REGISTRY: WorkspaceCardDefinition[] = [
     ...card,
     nextActions: [...card.nextActions],
     requiredData: [...card.requiredData],
-    supportedProfiles: [
-      ...new Set(
-        card.supportedProfiles.flatMap((profileId) =>
-          profileId === "residential"
-            ? (["home-buying", "site-development"] as const)
-            : [profileId],
-        ),
-      ),
-    ],
+    supportedProfiles: [...card.supportedProfiles],
     revealTier: getRevealTier(card),
     revealTriggers: getRevealTriggers(card.id),
     summaryVariant: getSummaryVariant(card),
@@ -1213,43 +1205,13 @@ export const WORKSPACE_CARD_MAP = Object.fromEntries(
 
 const VISIBLE_CARDS_BY_PROFILE: Record<AppMode, Record<string, WorkspaceCardId[]>> = {
   explorer: {
-    "data-center": ["active-location", "chat", "results", "outdoor-fit", "trip-summary"],
     hiking: ["active-location", "chat", "results", "outdoor-fit", "trip-summary", "nps-trails", "route-planner"],
-    "home-buying": ["active-location", "chat", "results", "outdoor-fit", "trip-summary", "local-access"],
-    "site-development": ["active-location", "chat", "results", "outdoor-fit", "trip-summary", "local-access"],
-    commercial: ["active-location", "chat", "results", "outdoor-fit", "trip-summary", "route-planner"],
     "energy-solar": ["active-location", "chat", "results", "solar-resource", "thermal-load", "climate-history"],
-    agriculture: ["active-location", "chat", "results", "hazard-context", "flood-risk", "climate-history"],
     "emergency-response": ["active-location", "chat", "results", "hazard-context", "wildfire-risk", "disaster-alerts"],
     "field-research": ["active-location", "chat", "results", "terrain-viewer", "elevation-profile", "air-quality"],
   },
   pro: {
-    "data-center": ["active-location", "chat", "results", "site-readiness", "infrastructure-access", "weather-forecast", "hazard-details"],
     hiking: ["active-location", "chat", "results", "nps-trails", "weather-forecast", "outdoor-fit", "trip-summary", "route-planner"],
-    "home-buying": [
-      "active-location",
-      "chat",
-      "results",
-      "score",
-      "local-access",
-      "broadband-context",
-      "flood-risk",
-      "air-quality",
-      "weather-forecast",
-      "demographics-context",
-    ],
-    "site-development": [
-      "active-location",
-      "chat",
-      "results",
-      "score",
-      "site-readiness",
-      "infrastructure-access",
-      "local-access",
-      "weather-forecast",
-      "demographics-context",
-    ],
-    commercial: ["active-location", "chat", "results", "demographics-context"],
     "energy-solar": [
       "active-location",
       "chat",
@@ -1259,16 +1221,6 @@ const VISIBLE_CARDS_BY_PROFILE: Record<AppMode, Record<string, WorkspaceCardId[]
       "infrastructure-access",
       "site-readiness",
       "climate-history",
-      "wildfire-risk",
-    ],
-    agriculture: [
-      "active-location",
-      "chat",
-      "results",
-      "hazard-context",
-      "flood-risk",
-      "climate-history",
-      "drought-risk",
       "wildfire-risk",
     ],
     "emergency-response": [
@@ -1294,7 +1246,7 @@ const VISIBLE_CARDS_BY_PROFILE: Record<AppMode, Record<string, WorkspaceCardId[]
 
 export function getWorkspaceCardDefaults(profileId: string, mode: AppMode) {
   const visibleSet = new Set(
-    VISIBLE_CARDS_BY_PROFILE[mode][profileId] ?? VISIBLE_CARDS_BY_PROFILE[mode].commercial,
+    VISIBLE_CARDS_BY_PROFILE[mode][profileId] ?? VISIBLE_CARDS_BY_PROFILE[mode].hiking,
   );
 
   return WORKSPACE_CARD_REGISTRY.reduce<Record<WorkspaceCardId, boolean>>((acc, card) => {

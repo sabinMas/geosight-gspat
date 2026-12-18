@@ -377,41 +377,18 @@ function buildProfileAssessmentLine(profileId: string, geodata?: GeodataResult) 
 
   const waterKm = geodata.nearestWaterBody.distanceKm;
   const roadKm = geodata.nearestRoad.distanceKm;
-  const powerKm = geodata.nearestPower.distanceKm;
   const elevation = geodata.elevationMeters;
   const topLandCover = pickTopLandCover(geodata);
 
   switch (profileId) {
-    case "data-center":
-      return waterKm !== null && powerKm !== null
-        ? `This location looks strongest when water, power, and connectivity all line up; mapped water is about ${waterKm.toFixed(1)} km away, power is about ${powerKm.toFixed(1)} km away, and broadband tops out at ${
-            payloadBroadbandLine(geodata)
-          }.`
-        : "This location could be workable for cooling infrastructure, but water access, nearby power, and flood exposure are still the key gating signals.";
     case "hiking":
       return elevation !== null && waterKm !== null
         ? `The recreation signal is strongest where terrain variety, water features, and breathable air align; this site sits around ${elevation} m elevation with water roughly ${waterKm.toFixed(1)} km away.`
         : "This area may have hiking potential, but the current map data is still too coarse to assess trail quality or scenic value confidently.";
-    case "home-buying":
-      return roadKm !== null && topLandCover
-        ? `For home buying, the clearest early signals are commute access around ${roadKm.toFixed(1)} km, neighborhood-serving amenities, school context, and whatever flood and internet coverage say about daily-life fit.`
-        : "For home buying, school context, flood exposure, internet readiness, and everyday amenities still need closer validation.";
-    case "site-development":
-      return roadKm !== null && topLandCover
-        ? `For neighborhood development, the best early signals are road access at about ${roadKm.toFixed(1)} km, dominant land cover of ${topLandCover.label.toLowerCase()}, and whatever FEMA and broadband context says about risk and readiness.`
-        : "For residential use, access, flood exposure, broadband readiness, and community-serving amenities still need closer validation.";
-    case "commercial":
-      return roadKm !== null && powerKm !== null
-        ? `For commercial or warehouse siting, road access around ${roadKm.toFixed(1)} km and utility access around ${powerKm.toFixed(1)} km make this a workable first-pass candidate.`
-        : "For commercial or warehouse use, transport access and utility readiness remain the biggest open questions.";
     case "energy-solar":
       return topLandCover
         ? `For energy and solar siting, the clearest signals are solar irradiance, terrain flatness, land cover type (current dominant: ${topLandCover.label.toLowerCase()}), and proximity to transmission infrastructure.`
         : "For solar and energy siting, irradiance, slope, land cover type, and grid access distance are the key screening factors.";
-    case "agriculture":
-      return topLandCover && elevation !== null
-        ? `For agricultural screening, soil drainage, terrain slope, precipitation trend, and land cover type (current dominant: ${topLandCover.label.toLowerCase()}) at ${elevation} m elevation are the first signals to evaluate.`
-        : "For agricultural use, soil quality, drainage class, precipitation history, and terrain slope are the primary screening factors.";
     case "emergency-response":
       return roadKm !== null
         ? `For emergency response planning, road access at ~${roadKm.toFixed(1)} km, water proximity, terrain passability, and active hazard alerts are the most critical context signals loaded.`
@@ -423,24 +400,6 @@ function buildProfileAssessmentLine(profileId: string, geodata?: GeodataResult) 
     default:
       return "This is a broad exploratory read using terrain, land cover, water, and access signals from the current map context.";
   }
-}
-
-function payloadBroadbandLine(geodata?: GeodataResult) {
-  if (!geodata?.broadband) {
-    return "unavailable broadband";
-  }
-
-  if (geodata.broadband.kind === "regional_household_baseline") {
-    return `${geodata.broadband.regionLabel} baseline with ${
-      geodata.broadband.fixedBroadbandCoveragePercent === null
-        ? "unknown"
-        : `${geodata.broadband.fixedBroadbandCoveragePercent.toFixed(1)}%`
-    } fixed-broadband households`;
-  }
-
-  return geodata.broadband.maxDownloadSpeed <= 0
-    ? `${geodata.broadband.providerCount} providers`
-    : `${geodata.broadband.maxDownloadSpeed.toLocaleString()} Mbps down across ${geodata.broadband.providerCount} providers`;
 }
 
 function classifyFallbackQuestion(
@@ -524,8 +483,6 @@ function classifyFallbackQuestion(
   }
 
   if (
-    profile.id === "home-buying" ||
-    profile.id === "site-development" ||
     includesAny(normalized, [
       "neighborhood",
       "neighbourhood",
@@ -544,8 +501,6 @@ function classifyFallbackQuestion(
   }
 
   if (
-    profile.id === "data-center" ||
-    profile.id === "commercial" ||
     includesAny(normalized, [
       "data center",
       "datacenter",

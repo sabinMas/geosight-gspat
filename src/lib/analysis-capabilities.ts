@@ -229,7 +229,7 @@ const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
 
       return {
         available,
-        recommended: available && ["data-center", "commercial", "site-development"].includes(profile.id),
+        recommended: false,
         reason: available
           ? "Earthquake history or seismic design parameters are available for this location."
           : "Seismic history and design-map inputs are unavailable here.",
@@ -255,7 +255,7 @@ const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
 
       return {
         available,
-        recommended: available && ["data-center", "site-development", "commercial"].includes(profile.id),
+        recommended: false,
         reason: available
           ? "Groundwater, soil, or other subsurface signals are available for this place."
           : "Groundwater and soil-profile coverage are unavailable here right now.",
@@ -297,7 +297,7 @@ const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
 
       return {
         available,
-        recommended: available && ["data-center", "hiking"].includes(profile.id),
+        recommended: available && profile.id === "hiking",
         reason: available
           ? "Current climate and trend data are available for interpretation."
           : "Climate history or trend context is unavailable here.",
