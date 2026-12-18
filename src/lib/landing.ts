@@ -57,10 +57,10 @@ const DEFAULT_LENS_STARTERS: LensStarter[] = [
 
 const LENS_STARTERS: Record<string, LensStarter[]> = {
   "hunt-planner": [
-    { label: "Bozeman, MT", demo: true },
+    { label: "Chinook Pass, WA", demo: true },
+    { label: "Bozeman, MT" },
     { label: "Pinedale, WY" },
     { label: "Salmon, ID" },
-    { label: "Lewistown, MT" },
   ],
   "trail-scout": [
     { label: "Yosemite Valley, CA", demo: true },
