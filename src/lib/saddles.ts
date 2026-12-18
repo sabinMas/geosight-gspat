@@ -11,12 +11,16 @@
 /** 81 x 81 cells, 20 m apart: about a mile across. */
 export const SADDLE_GRID_SIZE = 81;
 export const SADDLE_GRID_SPACING_M = 20;
-/** Ring radius in cells (60 m at 20 m spacing). */
-const RING_CELLS = 3;
-/** Height changes smaller than this count as level, to ignore noise. */
-const DEADBAND_M = 1.5;
-/** Both the rising and the falling sides must change at least this much over the ring radius. */
-const MIN_RELIEF_M = 5;
+/**
+ * Two ring sizes, so both small notches and wider passes show up.
+ * radius is in cells; deadband is the height change that still counts as level
+ * (to ignore noise); minRelief is how much both the rising and the falling sides
+ * must change over the radius.
+ */
+const SCALES = [
+  { radius: 3, deadband: 1.5, minRelief: 5 },
+  { radius: 8, deadband: 3, minRelief: 12 },
+] as const;
 /** Keep saddles at least this far apart. */
 const MIN_SEPARATION_M = 150;
 export const MAX_SADDLES = 3;
@@ -27,17 +31,19 @@ export interface Saddle {
   /** Compass bearing from the spot, degrees clockwise from north. */
   bearingDeg: number;
   elevationM: number;
-  /** How much the ground rises on both ridge sides within the ring radius (60 m). */
+  /** How much the ground rises on both ridge sides, within 60 m or 160 m of the saddle. */
   riseM: number;
   /** Offsets from the spot, for drawing on a map later. */
   eastM: number;
   northM: number;
 }
 
-const DIRECTIONS = Array.from({ length: 16 }, (_, k) => {
-  const angle = (k * Math.PI) / 8;
-  return { dRow: -Math.round(RING_CELLS * Math.cos(angle)), dCol: Math.round(RING_CELLS * Math.sin(angle)) };
-});
+function ringOffsets(radius: number) {
+  return Array.from({ length: 16 }, (_, k) => {
+    const angle = (k * Math.PI) / 8;
+    return { dRow: -Math.round(radius * Math.cos(angle)), dCol: Math.round(radius * Math.sin(angle)) };
+  });
+}
 
 interface Run {
   sign: 1 | -1;
@@ -45,10 +51,10 @@ interface Run {
 }
 
 /** Runs of rising and falling ground around the ring, joined across the wrap. */
-function ringRuns(diffs: number[]): Run[] {
+function ringRuns(diffs: number[], deadband: number): Run[] {
   const runs: Run[] = [];
   for (const d of diffs) {
-    const sign = d >= DEADBAND_M ? 1 : d <= -DEADBAND_M ? -1 : 0;
+    const sign = d >= deadband ? 1 : d <= -deadband ? -1 : 0;
     if (sign === 0) continue;
     const last = runs[runs.length - 1];
     if (last && last.sign === sign) {
@@ -78,43 +84,47 @@ export function findSaddles(
   const center = (size - 1) / 2;
   const candidates: Array<Saddle & { strength: number }> = [];
 
-  for (let row = RING_CELLS; row < size - RING_CELLS; row++) {
-    for (let col = RING_CELLS; col < size - RING_CELLS; col++) {
-      const z0 = at(row, col);
-      if (z0 === null || !Number.isFinite(z0)) continue;
-      const diffs: number[] = [];
-      let complete = true;
-      for (const { dRow, dCol } of DIRECTIONS) {
-        const z = at(row + dRow, col + dCol);
-        if (z === null || !Number.isFinite(z)) {
-          complete = false;
-          break;
+  for (const { radius, deadband, minRelief } of SCALES) {
+    const ring = ringOffsets(radius);
+    for (let row = radius; row < size - radius; row++) {
+      for (let col = radius; col < size - radius; col++) {
+        const z0 = at(row, col);
+        if (z0 === null || !Number.isFinite(z0)) continue;
+        const diffs: number[] = [];
+        let complete = true;
+        for (const { dRow, dCol } of ring) {
+          const z = at(row + dRow, col + dCol);
+          if (z === null || !Number.isFinite(z)) {
+            complete = false;
+            break;
+          }
+          diffs.push(z - z0);
         }
-        diffs.push(z - z0);
+        if (!complete) continue;
+        if (ringRuns(diffs, deadband).length < 4) continue;
+        // A true saddle sits below two opposite points and above two others.
+        // This also rules out cells just off a sharp ridge crest.
+        let rise = -Infinity;
+        let fall = -Infinity;
+        for (let k = 0; k < 8; k++) {
+          rise = Math.max(rise, Math.min(diffs[k], diffs[k + 8]));
+          fall = Math.max(fall, Math.min(-diffs[k], -diffs[k + 8]));
+        }
+        const relief = Math.min(rise, fall);
+        if (relief < minRelief) continue;
+        const eastM = (col - center) * spacingM;
+        const northM = (center - row) * spacingM;
+        candidates.push({
+          distanceM: Math.hypot(eastM, northM),
+          bearingDeg: ((Math.atan2(eastM, northM) * 180) / Math.PI + 360) % 360,
+          elevationM: z0,
+          riseM: rise,
+          eastM,
+          northM,
+          // Relative to the scale's threshold, so both ring sizes compare fairly.
+          strength: relief / minRelief,
+        });
       }
-      if (!complete) continue;
-      if (ringRuns(diffs).length < 4) continue;
-      // A true saddle sits below two opposite points and above two others.
-      // This also rules out cells just off a sharp ridge crest.
-      let rise = -Infinity;
-      let fall = -Infinity;
-      for (let k = 0; k < 8; k++) {
-        rise = Math.max(rise, Math.min(diffs[k], diffs[k + 8]));
-        fall = Math.max(fall, Math.min(-diffs[k], -diffs[k + 8]));
-      }
-      const strength = Math.min(rise, fall);
-      if (strength < MIN_RELIEF_M) continue;
-      const eastM = (col - center) * spacingM;
-      const northM = (center - row) * spacingM;
-      candidates.push({
-        distanceM: Math.hypot(eastM, northM),
-        bearingDeg: ((Math.atan2(eastM, northM) * 180) / Math.PI + 360) % 360,
-        elevationM: z0,
-        riseM: rise,
-        eastM,
-        northM,
-        strength,
-      });
     }
   }
 

@@ -28,6 +28,14 @@ describe("findSaddles", () => {
     expect(saddle.bearingDeg).toBeCloseTo(45, 0);
   });
 
+  it("finds a wide, gentle pass with the larger ring", () => {
+    // Too gentle to show within 60 m, clear within 160 m.
+    const values = grid(41, 20, (e, n) => 500 + 0.0005 * (e * e - n * n));
+    const saddles = findSaddles(values, 41, 20);
+    expect(saddles).toHaveLength(1);
+    expect(saddles[0].distanceM).toBeLessThan(30);
+  });
+
   it("finds none on a peak, a plain slope or a straight ridge", () => {
     expect(findSaddles(grid(41, 20, (e, n) => 900 - Math.hypot(e, n) * 0.3), 41, 20)).toEqual([]);
     expect(findSaddles(grid(41, 20, (e) => 500 + e * 0.2), 41, 20)).toEqual([]);
