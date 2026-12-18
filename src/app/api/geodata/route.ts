@@ -627,7 +627,10 @@ export async function GET(request: NextRequest) {
       climate: buildRegistryAwareSourceMeta({
         id: "climate",
         label: "Weather and air quality",
-        provider: "Open-Meteo",
+        provider:
+          climateResult.status === "fulfilled" && climateResult.value.provider === "National Weather Service"
+            ? "National Weather Service (backup)"
+            : "Open-Meteo",
         domain: "weather",
         context: registryContext,
         // Live only when both the weather reading and AQI came back.
@@ -643,9 +646,11 @@ export async function GET(request: NextRequest) {
         freshness: "Cached up to 6 hours",
         coverage: "Global forecast coverage, AQI coverage varies",
         confidence:
-          climateResult.status === "fulfilled"
-            ? "Direct forecast and current-condition snapshot from Open-Meteo."
-            : "Weather or AQI data could not be retrieved for this point.",
+          climateResult.status === "fulfilled" && climateResult.value.provider === "National Weather Service"
+            ? "Open-Meteo didn't answer, so this forecast is from the National Weather Service."
+            : climateResult.status === "fulfilled" && climateResult.value.provider === "Open-Meteo"
+              ? "Direct forecast and current-condition snapshot from Open-Meteo."
+              : "Weather could not be retrieved for this point.",
       }),
       hazards: buildRegistryAwareSourceMeta({
         id: "hazards",

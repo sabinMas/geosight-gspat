@@ -131,7 +131,7 @@ export function SoilProfileCard({ geodata }: SoilProfileCardProps) {
           <div className="mt-3 rounded-[1rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4">
             <div className="eyebrow">Map unit</div>
             <div className="mt-3 text-lg font-semibold text-[var(--foreground)]">
-              {soil.mapUnitName ?? "Unavailable"}
+              {soil.mapUnitName ?? "Not mapped here"}
             </div>
           </div>
 
@@ -143,14 +143,14 @@ export function SoilProfileCard({ geodata }: SoilProfileCardProps) {
                   soil.drainageClass,
                 )}`}
               >
-                {soil.drainageClass ?? "Unavailable"}
+                {soil.drainageClass ?? "Not mapped here"}
               </div>
             </div>
 
             <div className="rounded-[1rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4">
               <div className="eyebrow">Hydrologic group</div>
               <div className="mt-3 text-lg font-semibold text-[var(--foreground)]">
-                {soil.hydrologicGroup ?? "Unavailable"}
+                {soil.hydrologicGroup ?? "Not mapped here"}
               </div>
               <div className="mt-2 text-sm leading-6 text-[var(--muted-foreground)]">
                 {hydrologicExplanation(soil.hydrologicGroup)}
@@ -177,7 +177,7 @@ export function SoilProfileCard({ geodata }: SoilProfileCardProps) {
             <div className="rounded-[1rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4">
               <div className="eyebrow">Dominant texture</div>
               <div className="mt-3 text-base font-semibold text-[var(--foreground)]">
-                {soil.dominantTexture ?? "Unavailable"}
+                {soil.dominantTexture ?? "Not mapped here"}
               </div>
             </div>
             <div className="rounded-[1rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4">
@@ -185,13 +185,13 @@ export function SoilProfileCard({ geodata }: SoilProfileCardProps) {
               <div className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">
                 K factor:{" "}
                 <span className="text-[var(--foreground)]">
-                  {soil.kFactor === null ? "Unavailable" : soil.kFactor.toFixed(2)}
+                  {soil.kFactor === null ? "Not mapped here" : soil.kFactor.toFixed(2)}
                 </span>
                 <br />
                 Available water storage:{" "}
                 <span className="text-[var(--foreground)]">
                   {soil.availableWaterStorageCm === null
-                    ? "Unavailable"
+                    ? "Not mapped here"
                     : `${soil.availableWaterStorageCm.toFixed(1)} cm`}
                 </span>
               </div>

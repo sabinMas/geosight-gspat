@@ -9,12 +9,12 @@ interface DemographicsCardProps {
 }
 
 function formatPopulation(value: number | null) {
-  if (value === null) return "--";
+  if (value === null) return "Not reported";
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(value);
 }
 
 function formatCurrency(value: number | null, currencyCode = "USD") {
-  if (value === null) return "--";
+  if (value === null) return "Not reported";
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: currencyCode,

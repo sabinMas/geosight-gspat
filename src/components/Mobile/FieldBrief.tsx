@@ -25,18 +25,37 @@ interface FieldBriefProps {
 
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 
-function fahrenheit(celsius: number | null | undefined): string {
-  return typeof celsius === "number" ? `${Math.round((celsius * 9) / 5 + 32)}°F` : "—";
+function fahrenheit(celsius: number | null | undefined): string | null {
+  return typeof celsius === "number" ? `${Math.round((celsius * 9) / 5 + 32)}°F` : null;
 }
 
 function feet(meters: number | null | undefined): string {
-  return typeof meters === "number"
-    ? `${Math.round(meters * 3.28084).toLocaleString()} ft`
-    : "—";
+  return typeof meters === "number" ? `${Math.round(meters * 3.28084).toLocaleString()} ft` : "";
 }
 
-function mph(kph: number | null | undefined): string {
-  return typeof kph === "number" ? `${Math.round(kph * 0.621371)} mph` : "—";
+function feetOrNull(meters: number | null | undefined): string | null {
+  return typeof meters === "number" ? feet(meters) : null;
+}
+
+function mph(kph: number | null | undefined): string | null {
+  return typeof kph === "number" ? `${Math.round(kph * 0.621371)} mph` : null;
+}
+
+/** Why a reading is missing, in plain words, from the brief's own source notes. */
+export function missingReason(
+  geodata: GeodataResult,
+  source: "climate" | "elevation" | "hazardFire",
+  saved: boolean,
+): string {
+  if (saved) return "Not saved with this brief.";
+  const status = geodata.sources?.[source]?.status;
+  if (source === "climate") {
+    return status === "unavailable" || !status
+      ? "The weather services didn't answer just now."
+      : "No current reading here.";
+  }
+  if (source === "elevation") return "USGS elevation didn't answer just now.";
+  return status === "unavailable" || !status ? "NASA's fire feed didn't answer just now." : "Not checked here.";
 }
 
 function compass(degrees: number | null | undefined): string {
@@ -107,18 +126,41 @@ export function serverAccessRows(
   return rows;
 }
 
-function Stat({ label, value, detail }: { label: string; value: string; detail?: string }) {
+/**
+ * One number in the brief. When the number is missing, `missing` says why in
+ * plain words instead of showing an empty dash.
+ */
+function Stat({
+  label,
+  value,
+  detail,
+  missing,
+}: {
+  label: string;
+  value: string | null;
+  detail?: string;
+  missing?: string;
+}) {
   return (
     <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
       <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
         {label}
       </div>
-      <div className="text-lg font-semibold leading-tight text-[var(--foreground)] tabular-nums">
-        {value}
-      </div>
-      {detail ? (
-        <div className="truncate text-xs text-[var(--muted-foreground)]">{detail}</div>
-      ) : null}
+      {value !== null ? (
+        <>
+          <div className="text-lg font-semibold leading-tight text-[var(--foreground)] tabular-nums">
+            {value}
+          </div>
+          {detail ? (
+            <div className="truncate text-xs text-[var(--muted-foreground)]">{detail}</div>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <div className="text-sm font-medium leading-tight text-[var(--muted-foreground)]">Not available</div>
+          <div className="text-xs leading-4 text-[var(--muted-foreground)]">{missing ?? "No reading for this spot."}</div>
+        </>
+      )}
     </div>
   );
 }
@@ -193,11 +235,20 @@ function AccessBox({
   );
 }
 
-function Forecast({ geodata }: { geodata: GeodataResult }) {
+function Forecast({ geodata, saved }: { geodata: GeodataResult; saved: boolean }) {
   const forecast = geodata.weatherForecast ?? [];
   const nextDays = forecast.slice(1, 4);
   const daylight = describeDaylight(forecast[0]);
-  if (nextDays.length === 0 && !daylight) return null;
+  if (nextDays.length === 0 && !daylight) {
+    return (
+      <p className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2 text-sm text-[var(--muted-foreground)]">
+        {saved
+          ? "The forecast wasn't saved with this brief."
+          : "The forecast isn't available right now. The weather services didn't answer, so check a forecast before you go."}
+      </p>
+    );
+  }
+  const fromNws = geodata.sources?.climate?.provider?.startsWith("National Weather Service") ?? false;
   return (
     <div className="space-y-2">
       {nextDays.length > 0 ? (
@@ -206,7 +257,7 @@ function Forecast({ geodata }: { geodata: GeodataResult }) {
             <div key={day.date} className="rounded-2xl bg-[var(--surface-soft)] px-2 py-2">
               <div className="text-xs font-semibold text-[var(--foreground)]">{day.dayLabel}</div>
               <div className="text-sm tabular-nums text-[var(--foreground)]">
-                {fahrenheit(day.highTempC)} / {fahrenheit(day.lowTempC)}
+                {fahrenheit(day.highTempC) ?? "–"} / {fahrenheit(day.lowTempC) ?? "–"}
               </div>
               <div className="truncate text-[11px] text-[var(--muted-foreground)]">
                 {[day.conditionLabel, typeof day.precipitationProbability === "number" && day.precipitationProbability >= 10 ? `${day.precipitationProbability}%` : null]
@@ -224,6 +275,11 @@ function Forecast({ geodata }: { geodata: GeodataResult }) {
         <p className="text-sm text-[var(--foreground)]">
           <span className="text-[var(--muted-foreground)]">Today at the spot: </span>
           {daylight}
+        </p>
+      ) : null}
+      {fromNws ? (
+        <p className="text-[11px] leading-4 text-[var(--muted-foreground)]">
+          Forecast from the National Weather Service, because Open-Meteo didn&apos;t answer.
         </p>
       ) : null}
     </div>
@@ -432,18 +488,27 @@ export function FieldBrief({
     ? new Date(alertEnd).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })
     : null;
 
+  const saved = savedBriefAt !== null;
   const nowStat = (
     <Stat
       label="Now"
       value={fahrenheit(geodata.climate?.currentTempC)}
-      detail={[today?.conditionLabel, mph(geodata.climate?.windSpeedKph)].filter(Boolean).join(", ")}
+      detail={[today?.conditionLabel, mph(geodata.climate?.windSpeedKph)].filter(Boolean).join(", ") || undefined}
+      missing={missingReason(geodata, "climate", saved)}
     />
   );
-  const elevationStat = <Stat label="Elevation" value={feet(geodata.elevationMeters)} />;
+  const elevationStat = (
+    <Stat
+      label="Elevation"
+      value={feetOrNull(geodata.elevationMeters)}
+      missing={missingReason(geodata, "elevation", saved)}
+    />
+  );
   const slopeStat = (
     <Stat
       label="Slope"
-      value={typeof terrain?.slopeDegrees === "number" ? `${Math.round(terrain.slopeDegrees)}°` : "—"}
+      value={typeof terrain?.slopeDegrees === "number" ? `${Math.round(terrain.slopeDegrees)}°` : null}
+      missing={saved ? "Not saved with this brief." : "The terrain data didn't load for this spot."}
       detail={[
         terrain?.aspectDegrees != null ? `Faces ${compass(terrain.aspectDegrees)}` : null,
         terrainSourceLabel(terrain),
@@ -453,7 +518,12 @@ export function FieldBrief({
     />
   );
   const firesStat = (
-    <Stat label="Fires nearby" value={fires === null ? "—" : String(fires)} detail="Satellite detections, last 7 days" />
+    <Stat
+      label="Fires nearby"
+      value={fires === null ? null : String(fires)}
+      detail="Satellite detections, last 7 days"
+      missing={missingReason(geodata, "hazardFire", saved)}
+    />
   );
   const gaugeLine = gauge ? (
     <p className="text-sm text-[var(--foreground)]">
@@ -517,8 +587,8 @@ export function FieldBrief({
               {nowStat}
               {elevationStat}
             </div>
-            <Forecast geodata={geodata} />
-            <AccessBox geodata={geodata} failed={fieldAccessFailed} saved={savedBriefAt !== null} show={["trail", "trailheads", "road", "water"]} />
+            <Forecast geodata={geodata} saved={saved} />
+            <AccessBox geodata={geodata} failed={fieldAccessFailed} saved={saved} show={["trail", "trailheads", "road", "water"]} />
             <LandBox geodata={geodata} check={landCheck} use="trail" />
             {fires ? firesStat : null}
           </>
@@ -530,9 +600,9 @@ export function FieldBrief({
               {nowStat}
               {slopeStat}
             </div>
-            <AccessBox geodata={geodata} failed={fieldAccessFailed} saved={savedBriefAt !== null} show={["road", "water", "trail"]} />
+            <AccessBox geodata={geodata} failed={fieldAccessFailed} saved={saved} show={["road", "water", "trail"]} />
             <SaddleBox check={saddleState.check} saddles={saddleState.saddles} />
-            <Forecast geodata={geodata} />
+            <Forecast geodata={geodata} saved={saved} />
             <LandBox geodata={geodata} check={landCheck} />
           </>
         ) : null}
