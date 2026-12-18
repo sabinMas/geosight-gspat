@@ -22,10 +22,10 @@ export default function DemosPage() {
             </Button>
           </Link>
           <h1 className="text-4xl font-medium sm:text-5xl" style={{ color: "var(--foreground)" }}>
-            Demo Walkthroughs
+            Demo walkthroughs
           </h1>
           <p className="mt-3 max-w-2xl text-base" style={{ color: "var(--muted-foreground)" }}>
-            Explore guided walkthroughs showing how GeoSight analyzes different types of locations using 40+ live government data sources.
+            Short guided tours of GeoSight: bare-earth LiDAR, trails and public land, from free public data.
           </p>
         </div>
       </div>
