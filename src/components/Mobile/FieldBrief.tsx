@@ -7,6 +7,7 @@ import { formatResolution } from "@/lib/lidar-terrain";
 import { cn } from "@/lib/utils";
 import { BRIEF_TABS, defaultBriefTab, type BriefTab } from "@/lib/brief-tabs";
 import { describeLandStatus, type LandCheck } from "@/lib/land-status";
+import { describeDaylight } from "@/lib/daylight";
 
 interface FieldBriefProps {
   geodata: GeodataResult | null;
@@ -146,23 +147,38 @@ function AccessBox({
 }
 
 function Forecast({ geodata }: { geodata: GeodataResult }) {
-  const nextDays = (geodata.weatherForecast ?? []).slice(1, 4);
-  if (nextDays.length === 0) return null;
+  const forecast = geodata.weatherForecast ?? [];
+  const nextDays = forecast.slice(1, 4);
+  const daylight = describeDaylight(forecast[0]);
+  if (nextDays.length === 0 && !daylight) return null;
   return (
-    <div className="grid grid-cols-3 gap-2 text-center">
-      {nextDays.map((day) => (
-        <div key={day.date} className="rounded-2xl bg-[var(--surface-soft)] px-2 py-2">
-          <div className="text-xs font-semibold text-[var(--foreground)]">{day.dayLabel}</div>
-          <div className="text-sm tabular-nums text-[var(--foreground)]">
-            {fahrenheit(day.highTempC)} / {fahrenheit(day.lowTempC)}
-          </div>
-          <div className="truncate text-[11px] text-[var(--muted-foreground)]">
-            {[day.conditionLabel, typeof day.precipitationProbability === "number" && day.precipitationProbability >= 10 ? `${day.precipitationProbability}%` : null]
-              .filter(Boolean)
-              .join(", ")}
-          </div>
+    <div className="space-y-2">
+      {nextDays.length > 0 ? (
+        <div className="grid grid-cols-3 gap-2 text-center">
+          {nextDays.map((day) => (
+            <div key={day.date} className="rounded-2xl bg-[var(--surface-soft)] px-2 py-2">
+              <div className="text-xs font-semibold text-[var(--foreground)]">{day.dayLabel}</div>
+              <div className="text-sm tabular-nums text-[var(--foreground)]">
+                {fahrenheit(day.highTempC)} / {fahrenheit(day.lowTempC)}
+              </div>
+              <div className="truncate text-[11px] text-[var(--muted-foreground)]">
+                {[day.conditionLabel, typeof day.precipitationProbability === "number" && day.precipitationProbability >= 10 ? `${day.precipitationProbability}%` : null]
+                  .filter(Boolean)
+                  .join(", ")}
+              </div>
+              {typeof day.windSpeedKph === "number" ? (
+                <div className="text-[11px] text-[var(--muted-foreground)]">Wind to {mph(day.windSpeedKph)}</div>
+              ) : null}
+            </div>
+          ))}
         </div>
-      ))}
+      ) : null}
+      {daylight ? (
+        <p className="text-sm text-[var(--foreground)]">
+          <span className="text-[var(--muted-foreground)]">Today at the spot: </span>
+          {daylight}
+        </p>
+      ) : null}
     </div>
   );
 }

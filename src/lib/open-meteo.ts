@@ -19,6 +19,8 @@ type ForecastResponse = {
     weather_code?: number[];
     wind_speed_10m_max?: number[];
     uv_index_max?: number[];
+    sunrise?: string[];
+    sunset?: string[];
   };
 };
 
@@ -96,6 +98,8 @@ function buildForecastDay(
     precipitationProbability: parseNullableNumber(daily.precipitation_probability_max?.[index]),
     windSpeedKph: parseNullableNumber(daily.wind_speed_10m_max?.[index]),
     uvIndex: parseNullableNumber(daily.uv_index_max?.[index]),
+    sunrise: daily.sunrise?.[index] ?? null,
+    sunset: daily.sunset?.[index] ?? null,
   };
 }
 
@@ -105,7 +109,7 @@ export async function fetchClimateSnapshot(coords: Coordinates): Promise<{
 }> {
   const [forecastResult, airQualityResult] = await Promise.allSettled([
     fetchWithTimeout(
-      `https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lng}&current=temperature_2m,wind_speed_10m,weather_code&daily=temperature_2m_mean,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,weather_code,wind_speed_10m_max,uv_index_max&timezone=auto&forecast_days=7`,
+      `https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lng}&current=temperature_2m,wind_speed_10m,weather_code&daily=temperature_2m_mean,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,weather_code,wind_speed_10m_max,uv_index_max,sunrise,sunset&timezone=auto&forecast_days=7`,
       {
         next: { revalidate: 60 * 60 * 6 },
       },
