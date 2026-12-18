@@ -202,7 +202,9 @@ export function describeLandStatus(status: LandStatus): { headline: string; deta
   }
   const where = [unit.name, unit.manager].filter(Boolean).join(" · ");
   if (unit.managerKind === "public") {
-    return { headline: `Mapped as public (PAD-US), ${ACCESS_PHRASE[unit.access]}`, detail: where };
+    const parkNote =
+      unit.manager === MANAGER_NAMES.NPS ? ". Hunting isn't allowed in most national parks, so check this park's rules." : "";
+    return { headline: `Mapped as public (PAD-US), ${ACCESS_PHRASE[unit.access]}`, detail: `${where}${parkNote}` };
   }
   if (unit.managerKind === "tribal") {
     return { headline: "Mapped as tribal land (PAD-US)", detail: `${where}. Tribal rules and permits apply.` };

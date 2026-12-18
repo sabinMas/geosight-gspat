@@ -42,6 +42,13 @@ describe("describeLandStatus", () => {
     }
   });
 
+  it("notes that most national parks don't allow hunting", () => {
+    const park = describeLandStatus(
+      summarizeLandStatus([{ attributes: { Unit_Nm: "Mount Rainier National Park", Mang_Name: "NPS", Mang_Type: "FED", Pub_Access: "OA" } }]),
+    );
+    expect(park.detail).toContain("Hunting isn't allowed in most national parks");
+  });
+
   it("flags tribal land", () => {
     const tribal = describeLandStatus(
       summarizeLandStatus([{ attributes: { Unit_Nm: "Yakama Reservation", Mang_Name: "TRIB", Mang_Type: "TRIB", Pub_Access: "UK" } }]),
