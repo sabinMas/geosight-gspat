@@ -2,19 +2,18 @@
 
 import { useEffect, useState } from "react";
 import type { Coordinates } from "@/types";
-import { fetchElevationGrid } from "@/lib/lidar-terrain";
+import { getSpotGrid, spotGridKey } from "@/lib/spot-grid";
 import { isInsideUs3depBounds } from "@/lib/map-layers";
-import { SADDLE_GRID_SIZE, SADDLE_GRID_SPACING_M, findSaddles, type Saddle } from "@/lib/saddles";
+import { findSaddles, type Saddle } from "@/lib/saddles";
 
 export type SaddleCheck = "idle" | "checking" | "done" | "failed" | "outside" | "offline";
 
 // Results for spots already checked this session, so switching tabs doesn't refetch.
 const cache = new Map<string, Saddle[]>();
-const keyFor = (c: Coordinates) => `${c.lat.toFixed(4)},${c.lng.toFixed(4)}`;
 
 /** Saddles within about half a mile of the spot, read from 3DEP on this device. */
 export function useSaddles(coords: Coordinates | null, enabled: boolean): { check: SaddleCheck; saddles: Saddle[] } {
-  const key = coords ? keyFor(coords) : null;
+  const key = coords ? spotGridKey(coords) : null;
   const [state, setState] = useState<{ key: string | null; check: SaddleCheck; saddles: Saddle[] }>({
     key: null,
     check: "idle",
@@ -38,7 +37,7 @@ export function useSaddles(coords: Coordinates | null, enabled: boolean): { chec
     }
     let cancelled = false;
     setState({ key, check: "checking", saddles: [] });
-    fetchElevationGrid(coords, SADDLE_GRID_SIZE, SADDLE_GRID_SPACING_M)
+    getSpotGrid(coords)
       .then((values) => {
         if (cancelled) return;
         if (!values) {
