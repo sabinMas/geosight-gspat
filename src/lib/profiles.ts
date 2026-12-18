@@ -320,14 +320,6 @@ const ALL_PROFILES: MissionProfile[] = [
     accentColor: "#ffab00",
     factors: [
       {
-        key: "schoolAccess",
-        label: "School access",
-        weight: 0.2,
-        scoreFn: "custom",
-        params: { metric: "schoolAccess" },
-        description: "Uses nearby public-school context and official Washington accountability where available.",
-      },
-      {
         key: "amenities",
         label: "Daily amenities",
         weight: 0.18,
@@ -465,14 +457,6 @@ const ALL_PROFILES: MissionProfile[] = [
       "Evaluate land for neighborhood-scale residential growth using access, buildability, hazard proxies, amenity signals, and general development readiness.",
     accentColor: "#ffab00",
     factors: [
-      {
-        key: "schoolAccess",
-        label: "School district proximity",
-        weight: 0.15,
-        scoreFn: "custom",
-        params: { metric: "schoolAccess" },
-        description: "Uses nearby public-school context from NCES and Washington official accountability when available.",
-      },
       {
         key: "roadTransit",
         label: "Road / transit access",

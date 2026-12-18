@@ -110,7 +110,6 @@ function classifyFactorEvidence(profileFactor: MissionProfile["factors"][number]
   if (profileFactor.scoreFn === "custom") {
     if (
       [
-        "schoolAccess",
         "waterAccess",
         "floodRisk",
         "broadbandConnectivity",
@@ -775,23 +774,12 @@ function buildSourceConfidenceSummary(geodata?: GeodataResult) {
 }
 
 function buildSchoolSummary(payload: AnalyzeRequestBody) {
-  const schoolContext = payload.geodata?.schoolContext;
-  if (schoolContext?.score !== null && schoolContext?.score !== undefined) {
-    return `GeoSight currently scores the local school context at ${schoolContext.score}/100 (${schoolContext.band}), so there is enough signal for an early family-oriented screen.`;
+  const schoolCount = payload.geodata?.amenities?.schoolCount;
+  if (schoolCount !== null && schoolCount !== undefined) {
+    return `GeoSight doesn't rate schools; it focuses on terrain, access and conditions. OpenStreetMap shows ${schoolCount} mapped schools nearby.`;
   }
 
-  if (schoolContext?.explanation) {
-    return `GeoSight has only partial school-quality coverage here: ${schoolContext.explanation}`;
-  }
-
-  if (
-    payload.geodata?.amenities?.schoolCount !== null &&
-    payload.geodata?.amenities?.schoolCount !== undefined
-  ) {
-    return `GeoSight can see ${payload.geodata.amenities.schoolCount} mapped schools nearby, but direct school-quality coverage is not loaded yet for a stronger answer.`;
-  }
-
-  return "GeoSight does not have enough school context loaded yet to directly rank this place for families.";
+  return "GeoSight doesn't rate schools; it focuses on terrain, access and conditions.";
 }
 
 function buildHazardSummary(payload: AnalyzeRequestBody) {
@@ -836,7 +824,6 @@ function buildDevelopmentSummary(payload: AnalyzeRequestBody) {
     payload.geodata?.broadband?.kind === "regional_household_baseline"
       ? payload.geodata.broadband.fixedBroadbandCoveragePercent
       : payload.geodata?.broadband?.providerCount;
-  const schoolScore = payload.geodata?.schoolContext?.score;
 
   if (
     roadKm !== null &&
@@ -844,11 +831,7 @@ function buildDevelopmentSummary(payload: AnalyzeRequestBody) {
     broadbandSignal !== null &&
     broadbandSignal !== undefined
   ) {
-    const schoolClause =
-      schoolScore !== null && schoolScore !== undefined
-        ? ` School context is ${schoolScore}/100.`
-        : "";
-    return `This location has enough early neighborhood-readiness context to screen access, services, and basic constraints.${schoolClause} ${floodLabel ? `Flood posture is ${floodLabel}.` : ""}`.trim();
+    return `This location has enough early neighborhood-readiness context to screen access, services, and basic constraints. ${floodLabel ? `Flood posture is ${floodLabel}.` : ""}`.trim();
   }
 
   return "GeoSight can frame some neighborhood-fit signals here, but it still lacks a few of the family and buildability inputs needed for a confident development answer.";

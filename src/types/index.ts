@@ -45,7 +45,6 @@ export type SourceDomain =
   | "hazards"
   | "hydrology"
   | "environmental"
-  | "schools"
   | "broadband"
   | "terrain"
   | "imagery"
@@ -106,7 +105,6 @@ export type WorkspaceRevealTrigger =
   | "ask_alerts"
   | "ask_terrain"
   | "ask_imagery"
-  | "ask_schools"
   | "report_opened";
 export type WorkspaceDataRequirement =
   | "geodata"
@@ -115,7 +113,6 @@ export type WorkspaceDataRequirement =
   | "classification"
   | "image"
   | "source-metadata"
-  | "school-context"
   | "imported-layer";
 export type WorkspaceCardId =
   | "active-location"
@@ -129,7 +126,6 @@ export type WorkspaceCardId =
   | "image-upload"
   | "land-classifier"
   | "source-awareness"
-  | "school-context"
   | "hazard-context"
   | "broadband-context"
   | "flood-risk"
@@ -164,13 +160,6 @@ export type WorkspaceCardId =
   | "terrain-export"
   | "route-planner"
   | "data-discovery";
-export type SchoolCoverageStatus =
-  | "us_supported"
-  | "state_accountability_supported"
-  | "outside_us"
-  | "osm_fallback"
-  | "no_school_matches";
-
 export type NearbyPlaceCategory = "trail" | "hike" | "restaurant" | "landmark";
 export type NearbyPlacesSource = "live" | "unavailable";
 export type ScoreEvidenceKind = "direct_live" | "derived_live" | "proxy";
@@ -524,49 +513,6 @@ export interface SourceProviderGuidance {
   fallbacks: SourceProviderDefinition[];
 }
 
-export interface SchoolOfficialMetrics {
-  provider: string;
-  proficiencyPercent: number | null;
-  participationPercent: number | null;
-  subjectSummary: string | null;
-  year: string | null;
-}
-
-export interface SchoolSummary {
-  id: string;
-  name: string;
-  ncesId: string | null;
-  districtName: string | null;
-  city: string | null;
-  stateCode: string | null;
-  countyName: string | null;
-  distanceKm: number | null;
-  localeLabel: string | null;
-  enrollment: number | null;
-  gradeSpan: string | null;
-  officialMetrics: SchoolOfficialMetrics | null;
-}
-
-export interface SchoolContextSummary {
-  coverageStatus: SchoolCoverageStatus;
-  score: number | null;
-  band: string;
-  explanation: string;
-  nearbySchoolCount: number;
-  nearestSchoolDistanceKm: number | null;
-  matchedOfficialSchoolCount: number;
-}
-
-export interface SchoolContextResult extends SchoolContextSummary {
-  schools: SchoolSummary[];
-  sources: {
-    baseline: DataSourceMeta;
-    stateAccountability: DataSourceMeta;
-    normalization: DataSourceMeta;
-  };
-  notes: string[];
-}
-
 export type BroadbandGranularity = "address" | "country";
 
 interface BroadbandResultBase {
@@ -758,7 +704,6 @@ export interface GeodataResult {
   hazardAlerts: GdacsAlertSummary | null;
   weatherAlerts: NwsAlertSummary | null;
   weatherForecast: WeatherForecastDay[];
-  schoolContext: SchoolContextSummary | null;
   landClassification: LandCoverBucket[];
   populationDensity: PopulationDensityResult | null;
   landCoverGlobal: GlobalLandCoverResult | null;
@@ -778,7 +723,6 @@ export interface GeodataResult {
     hazardFire: DataSourceMeta;
     demographics: DataSourceMeta;
     amenities: DataSourceMeta;
-    school: DataSourceMeta;
     landClassification: DataSourceMeta;
     broadband: DataSourceMeta;
     floodZone: DataSourceMeta;

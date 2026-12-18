@@ -462,7 +462,6 @@ export function ExploreWorkspace() {
             data.geodata.sources.hazards,
             data.geodata.sources.floodZone,
             data.geodata.sources.broadband,
-            data.geodata.sources.school,
             data.geodata.sources.groundwater,
             data.geodata.sources.soilProfile,
             data.geodata.sources.seismicDesign,

@@ -24,7 +24,6 @@ import { useNearbyPlaces } from "@/hooks/useNearbyPlaces";
 import { useHousingMarket } from "@/hooks/useHousingMarket";
 import { useNpsTrails } from "@/hooks/useNpsTrails";
 import { useSavedSites } from "@/hooks/useSavedSites";
-import { useSchoolContext } from "@/hooks/useSchoolContext";
 import { GEODATA_RATE_LIMIT_MESSAGE, useSiteAnalysis } from "@/hooks/useSiteAnalysis";
 import { useWorkspaceCards } from "@/hooks/useWorkspaceCards";
 import { useWorkspacePresentation } from "@/hooks/useWorkspacePresentation";
@@ -141,11 +140,6 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
     geodata?.demographics.stateCode,
     selectedLocationName,
   );
-  const {
-    schoolContext,
-    loading: schoolLoading,
-    error: schoolError,
-  } = useSchoolContext(selectedPoint, state.locationReady);
   const {
     category,
     setCategory,
@@ -317,7 +311,6 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
             locationName: selectedLocationName,
             resultsMode,
             geodata,
-            schoolContext,
             nearbyPlaces: places,
             nearbySource,
             dataTrends: locationTrends,
@@ -342,7 +335,6 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
       nearbySource,
       places,
       resultsMode,
-      schoolContext,
       selectedLocationName,
       selectedPoint.lat,
       selectedPoint.lng,
@@ -768,7 +760,6 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
     error,
     savedBriefAt,
     fieldAccessFailed,
-    schoolContext,
     npsParks,
     npsLoading,
     npsError,
@@ -776,8 +767,6 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
     housingMarket,
     housingMarketLoading,
     housingMarketError,
-    schoolLoading,
-    schoolError,
     category,
     setCategory,
     categories,

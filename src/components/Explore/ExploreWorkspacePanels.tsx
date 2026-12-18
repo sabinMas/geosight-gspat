@@ -32,7 +32,6 @@ import { MultiHazardResilienceCard } from "@/components/Explore/MultiHazardResil
 import { ResilienceScoreCard } from "@/components/Explore/ResilienceScoreCard";
 import { HazardDetailsCard } from "@/components/Explore/HazardDetailsCard";
 import { OutdoorFitCard } from "@/components/Explore/OutdoorFitCard";
-import { SchoolContextCard } from "@/components/Explore/SchoolContextCard";
 import { SeismicDesignCard } from "@/components/Explore/SeismicDesignCard";
 import { SoilProfileCard } from "@/components/Explore/SoilProfileCard";
 import { SourceAwarenessCard } from "@/components/Explore/SourceAwarenessCard";
@@ -353,14 +352,6 @@ export function ExploreWorkspacePanel({
       return <LandClassifier results={data.effectiveClassification} />;
     case "source-awareness":
       return <SourceAwarenessCard geodata={data.geodata} />;
-    case "school-context":
-      return (
-        <SchoolContextCard
-          schoolContext={data.schoolContext}
-          loading={data.schoolLoading}
-          error={data.schoolError}
-        />
-      );
     case "hazard-context":
       return <HazardCard geodata={data.geodata} />;
     case "climate-history":

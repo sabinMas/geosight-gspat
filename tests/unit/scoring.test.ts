@@ -64,7 +64,6 @@ type GeodataOverrides = {
   hazardAlerts?: GeodataResult["hazardAlerts"] | null;
   weatherAlerts?: GeodataResult["weatherAlerts"] | null;
   weatherForecast?: GeodataResult["weatherForecast"];
-  schoolContext?: GeodataResult["schoolContext"] | null;
   landClassification?: GeodataResult["landClassification"];
   populationDensity?: GeodataResult["populationDensity"];
   landCoverGlobal?: GeodataResult["landCoverGlobal"];
@@ -88,7 +87,6 @@ function buildGeodata(overrides: GeodataOverrides = {}): GeodataResult {
     hazardFire: buildSource({ id: "hazard-fire", label: "Fire hazards" }),
     demographics: buildSource({ id: "demographics", label: "Demographics" }),
     amenities: buildSource({ id: "amenities", label: "Amenities" }),
-    school: buildSource({ id: "school", label: "Schools" }),
     landClassification: buildSource({ id: "land", label: "Land classification" }),
     broadband: buildSource({ id: "broadband", label: "Broadband" }),
     floodZone: buildSource({ id: "flood", label: "Flood zone" }),
@@ -241,7 +239,6 @@ function buildGeodata(overrides: GeodataOverrides = {}): GeodataResult {
     hazardAlerts: overrides.hazardAlerts ?? null,
     weatherAlerts: overrides.weatherAlerts ?? null,
     weatherForecast: overrides.weatherForecast ?? [],
-    schoolContext: overrides.schoolContext ?? null,
     landClassification:
       overrides.landClassification ??
       ([
@@ -270,7 +267,6 @@ function buildGeodata(overrides: GeodataOverrides = {}): GeodataResult {
         ...(overrides.sources?.demographics ?? {}),
       },
       amenities: { ...baseSources.amenities, ...(overrides.sources?.amenities ?? {}) },
-      school: { ...baseSources.school, ...(overrides.sources?.school ?? {}) },
       landClassification: {
         ...baseSources.landClassification,
         ...(overrides.sources?.landClassification ?? {}),
@@ -1048,7 +1044,6 @@ describe("edge cases", () => {
       epaHazards: null,
       hazardAlerts: null,
       weatherForecast: [],
-      schoolContext: null,
       landClassification: [],
     });
 

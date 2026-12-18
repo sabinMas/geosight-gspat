@@ -231,26 +231,6 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     emptyState: "Review source freshness, coverage, and confidence here.",
   },
   {
-    id: "school-context",
-    title: "School context",
-    summary: "Inspect nearby school context and official metrics.",
-    questionAnswered: "What school signals are available here, and which parts are official versus GeoSight-derived?",
-    regionCoverage: "US public K-12 baseline; strongest in Washington with official accountability data",
-    failureMode: "Explains outside-US and no-match cases explicitly",
-    freshnessWindow: "On demand with 24 hour source caching",
-    nextActions: ["Check official Washington matches", "Use school context in residential due diligence", "Open sources for coverage limits"],
-    icon: "GraduationCap",
-    category: "planning",
-    zone: "workspace",
-    emphasis: "optional",
-    defaultSize: "wide",
-    defaultVisibility: false,
-    defaultOrder: 115,
-    requiredData: ["school-context"],
-    supportedProfiles: ["data-center", "hiking", "residential", "commercial"],
-    emptyState: "Open this to inspect nearby public-school context and Washington official metrics.",
-  },
-  {
     id: "housing-market",
     title: "Housing market",
     summary: "Metro-level residential market context: median sale price, days on market, and inventory trends.",
@@ -258,7 +238,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     regionCoverage: "US metro areas — falls back to unavailable for non-US or rural points",
     failureMode: "Shows unavailability message when outside coverage; degrades gracefully on API timeout",
     freshnessWindow: "Live on location change",
-    nextActions: ["Compare market conditions across saved sites", "Check school context for residential fit", "Open demographics for population context"],
+    nextActions: ["Compare market conditions across saved sites", "Open demographics for population context"],
     icon: "Home",
     category: "context",
     zone: "workspace",
@@ -458,7 +438,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     regionCoverage: "United States only via EPA Envirofacts",
     failureMode: "Shows unsupported region or unavailable EPA screening explicitly",
     freshnessWindow: "Cached up to 12 hours",
-    nextActions: ["Cross-check parcel and remediation history", "Compare another candidate", "Use with flood and school context"],
+    nextActions: ["Cross-check parcel and remediation history", "Compare another candidate", "Use with flood context"],
     icon: "TriangleAlert",
     category: "planning",
     zone: "workspace",
@@ -855,8 +835,6 @@ function getRevealTriggers(cardId: WorkspaceCardId): WorkspaceRevealTrigger[] {
       return ["ask_imagery"];
     case "source-awareness":
       return ["ask_trust", "report_opened"];
-    case "school-context":
-      return ["ask_schools"];
     case "hazard-context":
       return ["ask_hazard"];
     case "earthquake-history":
@@ -970,7 +948,6 @@ function getAudience(cardId: WorkspaceCardId): CardAudience {
     "score",
     "image-upload",
     "land-classifier",
-    "school-context",
     "broadband-context",
     "cooling-water",
     "groundwater",
@@ -990,7 +967,6 @@ function getComplexity(cardId: WorkspaceCardId): CardComplexity {
   const advanced = new Set<WorkspaceCardId>([
     "score",
     "factor-breakdown",
-    "school-context",
     "broadband-context",
     "cooling-water",
     "groundwater",
@@ -1276,7 +1252,6 @@ const VISIBLE_CARDS_BY_PROFILE: Record<AppMode, Record<string, WorkspaceCardId[]
       "score",
       "housing-market",
       "local-access",
-      "school-context",
       "broadband-context",
       "flood-risk",
       "air-quality",

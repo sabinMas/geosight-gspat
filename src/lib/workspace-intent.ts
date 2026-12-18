@@ -10,8 +10,7 @@ export type WorkspaceIntent =
   | "climate"
   | "alerts"
   | "terrain"
-  | "imagery"
-  | "schools";
+  | "imagery";
 
 const SUMMARY_PATTERN =
   /\b(summary|summarize|overview|what stands out|headline|snapshot|key signals?)\b/i;
@@ -30,7 +29,6 @@ const CLIMATE_PATTERN =
   /\b(drought|precipitation|rainfall|rain deficit|aridity|arid|drying|cooling load|thermal|heat load|temperature trend|warming trend|cdd|climate|cooling degree)\b/i;
 const TERRAIN_PATTERN = /\b(terrain|slope|elevation|topography|grade|profile)\b/i;
 const IMAGERY_PATTERN = /\b(image|imagery|photo|satellite|land cover|classification)\b/i;
-const SCHOOL_PATTERN = /\b(school|district|student|education|ospi|nces)\b/i;
 
 export function detectWorkspaceIntent(question: string): WorkspaceIntent {
   const normalized = question.trim();
@@ -61,9 +59,6 @@ export function detectWorkspaceIntent(question: string): WorkspaceIntent {
   }
   if (IMAGERY_PATTERN.test(normalized)) {
     return "imagery";
-  }
-  if (SCHOOL_PATTERN.test(normalized)) {
-    return "schools";
   }
   if (SUMMARY_PATTERN.test(normalized)) {
     return "summary";
@@ -99,8 +94,6 @@ export function getSuggestedCardIdForIntent(intent: WorkspaceIntent): WorkspaceC
       return "terrain-viewer";
     case "imagery":
       return "land-classifier";
-    case "schools":
-      return "school-context";
     default:
       return "score";
   }
