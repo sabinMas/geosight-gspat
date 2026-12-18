@@ -22,8 +22,16 @@ test("the demos page lists the tours and opens Franklin", async ({ page }) => {
     await expect(page.getByText(scenario.label, { exact: true }).first()).toBeVisible();
   }
 
-  await page.getByRole("button", { name: /Franklin ghost town/ }).click();
-  await expect(page).toHaveURL(/\/explore\?.*demo=franklin/);
+  // On a cold dev server the first click can land before the page hydrates,
+  // and the explore route compiles on first visit, so retry the click until
+  // the navigation starts and allow time for the compile.
+  const franklinLink = /\/explore\?.*demo=franklin/;
+  await expect(async () => {
+    if (!franklinLink.test(page.url())) {
+      await page.getByRole("button", { name: /Franklin ghost town/ }).click({ timeout: 5_000 });
+    }
+    await expect(page).toHaveURL(franklinLink, { timeout: 20_000 });
+  }).toPass({ timeout: 90_000 });
   await expect(page.getByRole("dialog", { name: /Franklin ghost town demo step 1/ })).toBeVisible({
     timeout: 30_000,
   });
