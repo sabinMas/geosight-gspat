@@ -27,13 +27,8 @@ const ICONS = {
 const SIDEBAR_CARD_WIDTH = 98;
 
 const PROFILE_ICON_BY_ID: Record<string, ComponentType<{ size?: number; className?: string; style?: CSSProperties }>> = {
-  "home-buying": House,
-  "site-development": Building2,
-  commercial: BarChart3,
-  "data-center": Snowflake,
   hiking: Mountain,
   "energy-solar": Zap,
-  agriculture: Leaf,
   "emergency-response": ShieldAlert,
   "field-research": FlaskConical,
 };

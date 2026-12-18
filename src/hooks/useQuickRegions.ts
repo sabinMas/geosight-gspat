@@ -69,22 +69,9 @@ function getDisplayNeighborhood(
   return locality?.trim() ?? "Nearby area";
 }
 
-function getResidentialLabel(directionId: CachedQuickRegion["directionId"]) {
-  return (
-    QUICK_REGION_DIRECTIONS.find((direction) => direction.id === directionId)?.characterLabel ??
-    "Nearby district"
-  );
-}
-
-function toRegionSelection(region: CachedQuickRegion, profileId: string) {
-  const name =
-    profileId === "home-buying"
-      ? getResidentialLabel(region.directionId)
-      : region.neighborhoodName;
-  const secondaryLabel =
-    profileId === "home-buying"
-      ? [region.neighborhoodName, `${region.locality}, ${region.countryName}`].join(" · ")
-      : `${region.locality}, ${region.countryName}`;
+function toRegionSelection(region: CachedQuickRegion) {
+  const name = region.neighborhoodName;
+  const secondaryLabel = `${region.locality}, ${region.countryName}`;
 
   return buildRegion(region.coordinates, name, secondaryLabel);
 }
@@ -156,7 +143,7 @@ export function useQuickRegions(
       if (cached) {
         try {
           const parsed = JSON.parse(cached) as CachedQuickRegion[];
-          setQuickRegions(parsed.map((region) => toRegionSelection(region, profileId)));
+          setQuickRegions(parsed.map((region) => toRegionSelection(region)));
           setQuickRegionsLoading(false);
           return;
         } catch {
@@ -179,7 +166,7 @@ export function useQuickRegions(
           window.sessionStorage.setItem(cacheKey, JSON.stringify(generated));
         }
 
-        setQuickRegions(generated.map((region) => toRegionSelection(region, profileId)));
+        setQuickRegions(generated.map((region) => toRegionSelection(region)));
       } catch (error) {
         if (!cancelled) {
           Sentry.captureMessage("Quick regions generation failed", {
