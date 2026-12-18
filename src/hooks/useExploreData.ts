@@ -21,7 +21,6 @@ import {
   type WorkspaceIntent,
 } from "@/lib/workspace-intent";
 import { useNearbyPlaces } from "@/hooks/useNearbyPlaces";
-import { useHousingMarket } from "@/hooks/useHousingMarket";
 import { useNpsTrails } from "@/hooks/useNpsTrails";
 import { useSavedSites } from "@/hooks/useSavedSites";
 import { GEODATA_RATE_LIMIT_MESSAGE, useSiteAnalysis } from "@/hooks/useSiteAnalysis";
@@ -130,16 +129,6 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
     selectedPoint: state.locationReady ? state.selectedPoint : null,
     profileId: activeProfile.id,
   });
-  const {
-    housingMarket,
-    loading: housingMarketLoading,
-    error: housingMarketError,
-  } = useHousingMarket(
-    activeProfile.id === "home-buying" && state.locationReady,
-    geodata?.demographics.countyName,
-    geodata?.demographics.stateCode,
-    selectedLocationName,
-  );
   const {
     category,
     setCategory,
@@ -764,9 +753,6 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
     npsLoading,
     npsError,
     npsSource,
-    housingMarket,
-    housingMarketLoading,
-    housingMarketError,
     category,
     setCategory,
     categories,
