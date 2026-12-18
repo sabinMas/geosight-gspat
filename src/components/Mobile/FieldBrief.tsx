@@ -6,12 +6,14 @@ import { describeSavedAge } from "@/lib/offline-briefs";
 import { formatResolution } from "@/lib/lidar-terrain";
 import { cn } from "@/lib/utils";
 import { BRIEF_TABS, defaultBriefTab, type BriefTab } from "@/lib/brief-tabs";
+import { describeLandStatus, type LandCheck } from "@/lib/land-status";
 
 interface FieldBriefProps {
   geodata: GeodataResult | null;
   loading: boolean;
   savedBriefAt: number | null;
   fieldAccessFailed?: boolean;
+  landCheck?: LandCheck;
   lensId?: string | null;
 }
 
@@ -165,12 +167,44 @@ function Forecast({ geodata }: { geodata: GeodataResult }) {
   );
 }
 
+/** What PAD-US maps under the spot. Never says the land is legal to use. */
+function LandBox({ geodata, check }: { geodata: GeodataResult; check: LandCheck }) {
+  const status = geodata.landStatus;
+  if (!status) {
+    const reason =
+      check === "outside"
+        ? "Land status isn't checked outside the US yet."
+        : check === "failed"
+          ? "Couldn't reach PAD-US just now."
+          : check === "checking"
+            ? "Checking PAD-US for land status…"
+            : "Land status wasn't saved with this brief.";
+    return (
+      <p className="text-sm text-[var(--muted-foreground)]">
+        {reason} Confirm the ground is mapped as public and read the state&apos;s hunting rules before you go.
+      </p>
+    );
+  }
+  const { headline, detail } = describeLandStatus(status);
+  return (
+    <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
+      <p className="text-sm font-semibold text-[var(--foreground)]">{headline}</p>
+      {detail ? <p className="text-sm text-[var(--muted-foreground)]">{detail}</p> : null}
+      <p className="mt-1 text-[11px] leading-4 text-[var(--muted-foreground)]">
+        {status.source}. Boundaries can be off by tens of meters, so check signs on the ground and the state&apos;s hunting
+        rules before you go.
+      </p>
+    </div>
+  );
+}
+
 /** The few facts someone standing at the spot needs, sized for a phone. */
 export function FieldBrief({
   geodata,
   loading,
   savedBriefAt,
   fieldAccessFailed = false,
+  landCheck = "unknown",
   lensId = null,
 }: FieldBriefProps) {
   const [tab, setTab] = useState<BriefTab>(() => defaultBriefTab(lensId));
@@ -294,10 +328,7 @@ export function FieldBrief({
             </div>
             <AccessBox geodata={geodata} failed={fieldAccessFailed} saved={savedBriefAt !== null} show={["road", "water", "trail"]} />
             <Forecast geodata={geodata} />
-            <p className="text-sm text-[var(--muted-foreground)]">
-              Land status isn&apos;t checked here yet. Confirm the ground is mapped as public (PAD-US) and read the
-              state&apos;s hunting rules before you go.
-            </p>
+            <LandBox geodata={geodata} check={landCheck} />
           </>
         ) : null}
       </div>
