@@ -22,6 +22,19 @@ import {
   swipeFromKey,
   swipePercentFromPointer,
 } from "@/lib/swipe";
+import {
+  PUBLIC_LAND_COLOR,
+  PUBLIC_LAND_FILL_OPACITY,
+  PUBLIC_LAND_LEGEND,
+  PUBLIC_LAND_MIN_ZOOM,
+  PUBLIC_LAND_NOTE,
+  PUBLIC_LAND_SOURCE_ID,
+  bboxContains,
+  bboxTouchesUs,
+  fetchPublicLand,
+  paddedFetchBbox,
+  type Bbox,
+} from "@/lib/public-land-layer";
 
 interface MapLibreMapProps {
   selectedPoint: Coordinates;
@@ -88,6 +101,70 @@ function applyOverlays(map: maplibregl.Map, active: LidarOverlayId[]) {
         before,
       );
     }
+  }
+}
+
+const PUBLIC_LAND_STORAGE_KEY = "geosight.publicLand";
+const PUBLIC_LAND_FILL_ID = `${PUBLIC_LAND_SOURCE_ID}-fill`;
+const PUBLIC_LAND_LINE_ID = `${PUBLIC_LAND_SOURCE_ID}-line`;
+const EMPTY_COLLECTION: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+
+type PublicLandState = "idle" | "loading" | "done" | "truncated" | "zoom" | "outside" | "failed";
+
+/** PAD-US outlines, kept above the LiDAR rasters and under the region outline. */
+function applyPublicLand(
+  map: maplibregl.Map,
+  on: boolean,
+  data: GeoJSON.FeatureCollection | null,
+) {
+  if (!on) {
+    if (map.getLayer(PUBLIC_LAND_LINE_ID)) map.removeLayer(PUBLIC_LAND_LINE_ID);
+    if (map.getLayer(PUBLIC_LAND_FILL_ID)) map.removeLayer(PUBLIC_LAND_FILL_ID);
+    if (map.getSource(PUBLIC_LAND_SOURCE_ID)) map.removeSource(PUBLIC_LAND_SOURCE_ID);
+    return;
+  }
+  const source = map.getSource(PUBLIC_LAND_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
+  if (source) {
+    source.setData(data ?? EMPTY_COLLECTION);
+  } else {
+    map.addSource(PUBLIC_LAND_SOURCE_ID, {
+      type: "geojson",
+      data: data ?? EMPTY_COLLECTION,
+      attribution:
+        '<a href="https://www.usgs.gov/programs/gap-analysis-project/science/pad-us-data-overview" target="_blank" rel="noopener">USGS PAD-US</a>',
+    });
+  }
+  const before = map.getLayer(`${REGION_SOURCE_ID}-fill`) ? `${REGION_SOURCE_ID}-fill` : undefined;
+  if (!map.getLayer(PUBLIC_LAND_FILL_ID)) {
+    map.addLayer(
+      {
+        id: PUBLIC_LAND_FILL_ID,
+        type: "fill",
+        source: PUBLIC_LAND_SOURCE_ID,
+        minzoom: PUBLIC_LAND_MIN_ZOOM,
+        paint: {
+          "fill-color": PUBLIC_LAND_COLOR as unknown as maplibregl.ExpressionSpecification,
+          "fill-opacity": PUBLIC_LAND_FILL_OPACITY as unknown as maplibregl.ExpressionSpecification,
+        },
+      },
+      before,
+    );
+  }
+  if (!map.getLayer(PUBLIC_LAND_LINE_ID)) {
+    map.addLayer(
+      {
+        id: PUBLIC_LAND_LINE_ID,
+        type: "line",
+        source: PUBLIC_LAND_SOURCE_ID,
+        minzoom: PUBLIC_LAND_MIN_ZOOM,
+        paint: {
+          "line-color": PUBLIC_LAND_COLOR as unknown as maplibregl.ExpressionSpecification,
+          "line-width": 1.5,
+          "line-opacity": 0.9,
+        },
+      },
+      before,
+    );
   }
 }
 
@@ -185,6 +262,11 @@ export function MapLibreMap({
   const swipeOnRef = useRef(false);
   const draggingRef = useRef(false);
   const swipePercentRef = useRef(SWIPE_DEFAULT);
+  const publicLandOnRef = useRef(false);
+  const publicLandDataRef = useRef<GeoJSON.FeatureCollection | null>(null);
+  const publicLandFetchRef = useRef<{ bbox: Bbox; zoom: number; truncated: boolean } | null>(null);
+  const publicLandAbortRef = useRef<AbortController | null>(null);
+  const publicLandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [overlays, setOverlays] = useState<LidarOverlayId[]>(DEFAULT_OVERLAYS);
   const [panelOpen, setPanelOpen] = useState(false);
@@ -192,6 +274,8 @@ export function MapLibreMap({
   const [swipeOn, setSwipeOn] = useState(false);
   const [swipePercent, setSwipePercent] = useState(SWIPE_DEFAULT);
   const [zoom, setZoom] = useState(12);
+  const [publicLandOn, setPublicLandOn] = useState(false);
+  const [publicLandState, setPublicLandState] = useState<PublicLandState>("idle");
 
   onPointSelectRef.current = onPointSelect;
   regionRef.current = selectedRegion;
@@ -199,6 +283,51 @@ export function MapLibreMap({
   // Restore the last overlay choice after mount, to avoid an SSR mismatch.
   useEffect(() => {
     setOverlays(readStoredOverlays());
+    try {
+      setPublicLandOn(window.localStorage.getItem(PUBLIC_LAND_STORAGE_KEY) === "on");
+    } catch {
+      // Storage blocked: start with the layer off.
+    }
+  }, []);
+
+  // Fetch PAD-US shapes for the view, reusing the last result when it still covers it.
+  const refreshPublicLand = useCallback(() => {
+    const map = mapRef.current;
+    if (!map || !publicLandOnRef.current) return;
+    const zoomNow = map.getZoom();
+    if (zoomNow < PUBLIC_LAND_MIN_ZOOM) {
+      setPublicLandState("zoom");
+      return;
+    }
+    const bounds = map.getBounds();
+    const view: Bbox = [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
+    if (!bboxTouchesUs(view)) {
+      setPublicLandState("outside");
+      return;
+    }
+    const last = publicLandFetchRef.current;
+    if (last && bboxContains(last.bbox, view) && Math.abs(zoomNow - last.zoom) < 1.5) {
+      setPublicLandState(last.truncated ? "truncated" : "done");
+      return;
+    }
+    publicLandAbortRef.current?.abort();
+    const controller = new AbortController();
+    publicLandAbortRef.current = controller;
+    const bbox = paddedFetchBbox(view);
+    const width = Math.max(map.getContainer().clientWidth, 1);
+    setPublicLandState("loading");
+    fetchPublicLand(bbox, (view[2] - view[0]) / width, controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        publicLandDataRef.current = result.data;
+        publicLandFetchRef.current = { bbox, zoom: zoomNow, truncated: result.truncated };
+        if (map.isStyleLoaded()) applyPublicLand(map, publicLandOnRef.current, result.data);
+        setPublicLandState(result.truncated ? "truncated" : "done");
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setPublicLandState("failed");
+      });
   }, []);
 
   // Initialize map
@@ -257,12 +386,20 @@ export function MapLibreMap({
       applyRegion(map, regionRef.current);
       applyOverlays(map, overlaysRef.current);
       applySwipeLayer(map, swipeOnRef.current);
+      applyPublicLand(map, publicLandOnRef.current, publicLandDataRef.current);
     });
 
     map.on("zoomend", () => setZoom(map.getZoom()));
+    map.on("moveend", () => {
+      if (!publicLandOnRef.current) return;
+      if (publicLandTimerRef.current) clearTimeout(publicLandTimerRef.current);
+      publicLandTimerRef.current = setTimeout(() => refreshPublicLand(), 300);
+    });
 
     mapRef.current = map;
     return () => {
+      if (publicLandTimerRef.current) clearTimeout(publicLandTimerRef.current);
+      publicLandAbortRef.current?.abort();
       map.remove();
       mapRef.current = null;
     };
@@ -287,6 +424,23 @@ export function MapLibreMap({
     const map = mapRef.current;
     if (map?.isStyleLoaded()) applyOverlays(map, overlays);
   }, [overlays]);
+
+  // Sync the PAD-US public land layer.
+  useEffect(() => {
+    publicLandOnRef.current = publicLandOn;
+    try {
+      window.localStorage.setItem(PUBLIC_LAND_STORAGE_KEY, publicLandOn ? "on" : "off");
+    } catch {
+      // The choice just won't persist.
+    }
+    const map = mapRef.current;
+    if (!publicLandOn) {
+      publicLandAbortRef.current?.abort();
+      setPublicLandState("idle");
+    }
+    if (map?.isStyleLoaded()) applyPublicLand(map, publicLandOn, publicLandDataRef.current);
+    if (publicLandOn) refreshPublicLand();
+  }, [publicLandOn, refreshPublicLand]);
 
   // Forest vs bare-earth swipe: a second, non-interactive map shows satellite
   // imagery left of the divider, and follows the main map's camera.
@@ -392,6 +546,16 @@ export function MapLibreMap({
   const insideUs = isInsideUs3depBounds(selectedPoint.lat, selectedPoint.lng);
   const swipeNeedsZoom = swipeOn && zoom < 6;
   const anyOverlay = overlays.length > 0;
+  const layerCount = overlays.length + (publicLandOn ? 1 : 0);
+  const publicLandStatus: Record<PublicLandState, string | null> = {
+    idle: null,
+    loading: "Loading boundaries…",
+    done: null,
+    truncated: "Some boundaries were left out here. Zoom in to see them all.",
+    zoom: "Zoom in closer to see boundaries.",
+    outside: "Public land boundaries cover the US for now.",
+    failed: "Couldn't load boundaries right now.",
+  };
 
   return (
     <div className="geosight-map relative h-full w-full">
@@ -478,10 +642,10 @@ export function MapLibreMap({
           aria-controls="lidar-layer-panel"
           className="pointer-events-auto inline-flex min-h-11 items-center gap-2 rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-panel)] px-4 text-sm font-semibold text-[var(--foreground)] shadow-lg backdrop-blur"
         >
-          LiDAR layers
-          {anyOverlay ? (
+          Map layers
+          {layerCount > 0 ? (
             <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs text-[var(--accent)]">
-              {overlays.length}
+              {layerCount}
             </span>
           ) : null}
         </button>
@@ -489,7 +653,7 @@ export function MapLibreMap({
         {panelOpen ? (
           <div
             id="lidar-layer-panel"
-            className="pointer-events-auto w-[min(18rem,calc(100vw-1.5rem))] rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-panel)] p-3 text-sm text-[var(--foreground)] shadow-xl backdrop-blur"
+            className="pointer-events-auto max-h-[calc(100dvh-12rem)] w-[min(18rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-panel)] p-3 text-sm text-[var(--foreground)] shadow-xl backdrop-blur"
           >
             <ul className="space-y-1">
               {LIDAR_OVERLAYS.map((overlay) => (
@@ -538,6 +702,44 @@ export function MapLibreMap({
               ) : null}
               {LIDAR_SOURCE_NOTE} They show once you zoom in past county level.
             </p>
+            <div className="mt-2 border-t border-[color:var(--border-soft)] pt-2">
+              <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl px-2 py-2 hover:bg-[var(--surface-soft)]">
+                <input
+                  type="checkbox"
+                  className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent)]"
+                  checked={publicLandOn}
+                  onChange={() => setPublicLandOn((on) => !on)}
+                />
+                <span>
+                  <span className="block font-medium">Public land (PAD-US)</span>
+                  <span className="block text-xs text-[var(--muted-foreground)]">
+                    Who manages the land, from USGS PAD-US. Fainter shapes are closed to the public.
+                  </span>
+                </span>
+              </label>
+              {publicLandOn ? (
+                <div className="px-2 pb-1 text-xs">
+                  <ul className="grid grid-cols-2 gap-x-3 gap-y-1">
+                    {PUBLIC_LAND_LEGEND.map((item) => (
+                      <li key={item.label} className="flex items-center gap-2">
+                        <span
+                          aria-hidden="true"
+                          className="h-3 w-3 shrink-0 rounded-sm border"
+                          style={{ backgroundColor: `${item.color}55`, borderColor: item.color }}
+                        />
+                        <span>{item.label}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {publicLandStatus[publicLandState] ? (
+                    <p role="status" className="mt-1 font-semibold text-[var(--foreground)]">
+                      {publicLandStatus[publicLandState]}
+                    </p>
+                  ) : null}
+                  <p className="mt-1 text-[var(--muted-foreground)]">{PUBLIC_LAND_NOTE}</p>
+                </div>
+              ) : null}
+            </div>
           </div>
         ) : null}
       </div>
