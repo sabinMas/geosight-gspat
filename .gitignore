@@ -19,3 +19,7 @@ tsconfig.tsbuildinfo
 src/lib/rag/embeddings-cache.json
 recordings/
 
+
+# Playwright
+/test-results/
+/playwright-report/
