@@ -1,0 +1,35 @@
+name: Tag release
+
+# A merge into main is a release. Tag it with the version in package.json
+# and publish a GitHub release whose notes are that version's CHANGELOG section.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tag and release if this version is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "$tag already exists; nothing to do."
+            exit 0
+          fi
+          awk -v v="${version%.0}" '
+            /^## / { if (found) exit; if (index($0, "v" v)) { found=1; next } }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          git tag "$tag" "$GITHUB_SHA"
+          git push origin "$tag"
+          gh release create "$tag" --title "GeoSight $tag" --notes-file notes.md --target "$GITHUB_SHA"

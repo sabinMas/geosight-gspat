@@ -1,6 +1,6 @@
 # Changelog
 
-## v2.1 (unreleased)
+## v2.1 (next release)
 
 - Saddle finder in the Hunt tab: the nearest low passes between high ground, from USGS 3DEP elevation.
 - "What can I see from here?" viewshed in the Discover tab.
