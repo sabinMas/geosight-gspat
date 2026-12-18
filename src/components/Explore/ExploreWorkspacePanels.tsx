@@ -24,7 +24,6 @@ import { StreamGaugeCard } from "@/components/Explore/StreamGaugeCard";
 import { SolarResourceCard } from "@/components/Explore/SolarResourceCard";
 import { DroughtRiskCard } from "@/components/Explore/DroughtRiskCard";
 import { HazardCard } from "@/components/Explore/HazardCard";
-import { HousingMarketCard } from "@/components/Explore/HousingMarketCard";
 import { InfrastructureAccessCard } from "@/components/Explore/InfrastructureAccessCard";
 import { LocalAccessCard } from "@/components/Explore/LocalAccessCard";
 import { SiteReadinessCard } from "@/components/Explore/SiteReadinessCard";
@@ -272,17 +271,6 @@ export function ExploreWorkspacePanel({
   data,
   onOpenCard,
 }: SharedPanelProps) {
-  const housingMarketCards = new Set<WorkspaceCardId>(["housing-market"]);
-
-  if (housingMarketCards.has(cardId) && !data.housingMarket && !data.housingMarketLoading) {
-    return (
-      <WorkspaceCardPlaceholder
-        cardId={cardId}
-        detail="Housing market data is available for US metro areas. Select a US location to see residential market context."
-      />
-    );
-  }
-
   const dataDependencyPlaceholder = getDataDependencyPlaceholder(cardId, state, data);
   if (dataDependencyPlaceholder) {
     return dataDependencyPlaceholder;
@@ -432,15 +420,6 @@ export function ExploreWorkspacePanel({
           loading={data.npsLoading}
           error={data.npsError}
           source={data.npsSource}
-        />
-      );
-    case "housing-market":
-      return (
-        <HousingMarketCard
-          locationName={state.selectedLocationName}
-          housingMarket={data.housingMarket}
-          loading={data.housingMarketLoading}
-          error={data.housingMarketError}
         />
       );
     case "terrain-export":
