@@ -15,20 +15,6 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("landing keeps one dominant start flow across responsive widths", async ({ page }) => {
-  for (const width of [320, 768, 1280]) {
-    await page.setViewportSize({ width, height: 1200 });
-    await page.goto("/");
-    await expect(page.getByRole("heading", { name: /see any place clearly/i })).toBeVisible();
-    await expect(page.getByText(/why geosight feels different/i)).toHaveCount(0);
-    await expect(page.getByText(/pick a lens above to get started/i)).toBeVisible();
-    await expect(page.getByRole("button", { name: /explore this place/i })).toHaveCount(0);
-    await page.getByRole("button", { name: /trail scout/i }).click();
-    await expect(page.getByRole("button", { name: /explore this place/i })).toBeVisible();
-    await expectNoHorizontalOverflow(page);
-  }
-});
-
 test("explore defaults to the minimal shell and hides advanced board surfaces", async ({ page }) => {
   await page.goto("/explore");
 

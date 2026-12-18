@@ -6,22 +6,21 @@ export type WalkthroughStep = {
 
 export const LANDING_WALKTHROUGH_STEPS: WalkthroughStep[] = [
   {
-    target: "landing-lens-grid",
-    title: "Pick a Lens First",
+    target: "landing-lens-tabs",
+    title: "Pick what you're scouting for",
     description:
-      "Start by choosing what matters to you — home buying, hiking, infrastructure, or another focus. This tells GeoSight which data sources to prioritize.",
+      "Discover, Trail or Hunt sets what the brief shows first. You can switch tabs later in the app.",
+  },
+  {
+    target: "landing-locate-button",
+    title: "Brief where you're standing",
+    description:
+      "Out in the field, this opens a brief for your GPS spot: terrain, saddles, public land, weather and coordinates.",
   },
   {
     target: "landing-location-input",
-    title: "Then Enter a Location",
-    description:
-      "Type a city, address, ZIP code, or coordinates. The search unlocks after you pick a lens above.",
-  },
-  {
-    target: "landing-explore-button",
-    title: "Launch the Analysis",
-    description:
-      "Hit Explore to open the full spatial intelligence workspace for your chosen place and lens.",
+    title: "Or scout from home",
+    description: "Type a place, an address or lat, long to open the LiDAR map and brief for that spot.",
   },
 ];
 

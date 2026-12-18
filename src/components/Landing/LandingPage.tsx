@@ -1,23 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { ComponentType, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ComponentType, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowLeft,
   ArrowRight,
-  Check,
   Compass,
-  Globe2,
-  HelpCircle,
+  Crosshair,
+  Footprints,
   Layers,
   Loader2,
-  Navigation,
-  Pin,
+  MapPinned,
+  Mountain,
+  Search,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Target,
-  Trees,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -31,7 +30,7 @@ import {
   MIN_LOCATION_SUGGESTION_LENGTH,
 } from "@/lib/location-search";
 import { LocationSearchResult } from "@/types";
-import { ExplorerLens, EXPLORER_LENSES } from "@/lib/explorer-lenses";
+import { EXPLORER_LENSES } from "@/lib/explorer-lenses";
 import { buildExploreHref, getStartersForLens } from "@/lib/landing";
 import { DEMO_SCENARIOS } from "@/lib/demo-scenarios";
 import { Button } from "../ui/button";
@@ -39,188 +38,57 @@ import { Footer } from "./Footer";
 
 const LANDING_WALKTHROUGH_STORAGE_KEY = "geosight-landing-walkthrough-seen";
 
-const ICONS: Record<string, ComponentType<{ className?: string; size?: number }>> = {
-  Target,
-  Trees,
-  Compass,
-  Globe2,
-};
+/** The three tabs of the field brief, in the order the app shows them. */
+const LENS_TABS: {
+  id: string;
+  label: string;
+  blurb: string;
+  icon: ComponentType<{ className?: string; size?: number }>;
+}[] = [
+  {
+    id: "general-explore",
+    label: "Discover",
+    blurb: "LiDAR terrain, slope, hazards and weather for any spot.",
+    icon: Compass,
+  },
+  {
+    id: "trail-scout",
+    label: "Trail",
+    blurb: "Elevation, water, shade and conditions before a hike.",
+    icon: Footprints,
+  },
+  {
+    id: "hunt-planner",
+    label: "Hunt",
+    blurb: "Saddles, access, public land and water before you go.",
+    icon: Target,
+  },
+];
 
-const LENS_COLORS: Record<string, string> = {
-  "hunt-planner": "#fb923c",
-  "trail-scout": "#34d399",
-  "general-explore": "#00e5ff",
-};
-
-const TRUST_SOURCES = ["USGS 3DEP LiDAR", "NOAA", "Open-Meteo", "NASA FIRMS", "FEMA", "OpenStreetMap"];
-
-
-const HOW_IT_WORKS = [
+const FEATURES = [
   {
     icon: Layers,
-    step: "01",
-    title: "Choose a lens",
-    body: "Discover, Trail or Hunt sets what the brief puts first.",
+    title: "Bare-earth LiDAR",
+    body: "Hillshade, slope and contours from USGS 3DEP, down to 1 m where it has been flown. Every layer shows its survey year.",
   },
   {
-    icon: Navigation,
-    step: "02",
-    title: "Search a place",
-    body: "Address, landmark, or coordinates.",
+    icon: Smartphone,
+    title: "A field brief on your phone",
+    body: "Saddles nearby, what you can see from a spot, GPS coordinates in lat/long, UTM and MGRS, and a 3-day forecast. Briefs you open stay on the phone for when you lose signal.",
   },
   {
-    icon: Sparkles,
-    step: "03",
-    title: "Read the ground",
-    body: "LiDAR terrain, access and live conditions, each with its source.",
+    icon: MapPinned,
+    title: "Who manages the land",
+    body: "Land mapped as public in PAD-US, with the agency that manages it. Boundaries can be off by tens of meters, so check signs on the ground.",
   },
 ] as const;
 
-function getLensIcon(iconName: string) {
-  return ICONS[iconName] ?? Globe2;
-}
-
-function getLensColor(lensId: string) {
-  return LENS_COLORS[lensId] ?? "var(--accent)";
-}
-
-// ── Stepper dot ───────────────────────────────────────────────────────────────
-
-interface StepDotProps {
-  n: number;
-  label: string;
-  active: boolean;
-  done: boolean;
-  disabled?: boolean;
-  onClick: () => void;
-}
-
-function StepDot({ n, label, active, done, disabled, onClick }: StepDotProps) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      aria-current={active ? "step" : undefined}
-      className="inline-flex items-center gap-2.5 rounded-full px-1 py-1 transition disabled:cursor-not-allowed disabled:opacity-50"
-    >
-      <span
-        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums transition"
-        style={{
-          background: active ? "var(--accent)" : done ? "var(--surface-panel)" : "var(--surface-soft)",
-          borderColor: active ? "var(--accent)" : done ? "var(--accent-strong)" : "var(--border-strong)",
-          color: active ? "var(--accent-foreground)" : done ? "var(--accent)" : "var(--muted-foreground)",
-        }}
-      >
-        {done ? <Check className="h-3 w-3" /> : n}
-      </span>
-      <span
-        className="pr-2 text-xs font-medium"
-        style={{ color: active ? "var(--foreground)" : "var(--muted-foreground)" }}
-      >
-        {label}
-      </span>
-    </button>
-  );
-}
-
-// ── Lens card grid ────────────────────────────────────────────────────────────
-
-function LensGrid({
-  lenses,
-  selectedId,
-  onSelect,
-}: {
-  lenses: ExplorerLens[];
-  selectedId: string | null;
-  onSelect: (id: string) => void;
-}) {
-  return (
-    <div
-      className="grid gap-3"
-      style={{ gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))" }}
-    >
-      {lenses.map((lens) => {
-        const Icon = getLensIcon(lens.icon);
-        const color = getLensColor(lens.id);
-        const selected = selectedId === lens.id;
-        return (
-          <button
-            key={lens.id}
-            type="button"
-            onClick={() => onSelect(lens.id)}
-            aria-pressed={selected}
-            className="grid text-left transition-all duration-200 hover:-translate-y-1 hover:scale-105"
-            style={{
-              gridTemplateColumns: "36px 1fr",
-              gridTemplateRows: "auto auto",
-              gap: "4px 14px",
-              padding: "18px",
-              background: "var(--surface-panel)",
-              border: `1px solid ${selected ? color : "var(--border-soft)"}`,
-              borderRadius: "12px",
-              boxShadow: selected
-                ? `0 0 0 3px color-mix(in srgb, ${color} 15%, transparent)`
-                : "0 4px 12px rgba(0, 0, 0, 0.1)",
-              transition: "all 0.2s ease-out",
-            }}
-          >
-            <span
-              className="flex h-9 w-9 items-center justify-center rounded-lg"
-              style={{ color, background: `color-mix(in srgb, ${color} 15%, transparent)` }}
-            >
-              <Icon size={18} />
-            </span>
-            <div className="flex flex-col gap-0.5">
-              <div className="flex items-center gap-1.5">
-                <span className="text-sm font-semibold leading-tight" style={{ color: "var(--foreground)" }}>
-                  {lens.label}
-                </span>
-                <span
-                  className="shrink-0 rounded-full border px-1.5 py-px text-[10px] font-medium uppercase tracking-[0.12em]"
-                  style={{
-                    color: "var(--accent)",
-                    background: "color-mix(in srgb, var(--accent) 10%, transparent)",
-                    borderColor: "color-mix(in srgb, var(--accent) 30%, transparent)",
-                  }}
-                >
-                  Beta
-                </span>
-              </div>
-              <span className="text-xs" style={{ color: "var(--muted-foreground)" }}>
-                {lens.tagline}
-              </span>
-            </div>
-            {lens.factors && lens.factors.length > 0 && (
-              <div className="col-span-2 mt-2.5 flex flex-wrap gap-1.5">
-                {lens.factors.slice(0, 5).map((f) => (
-                  <span
-                    key={f}
-                    className="whitespace-nowrap rounded-full border px-2 py-0.5 text-xs"
-                    style={{
-                      background: "var(--surface-soft)",
-                      color: "var(--muted-foreground)",
-                      borderColor: "var(--border-soft)",
-                    }}
-                  >
-                    {f}
-                  </span>
-                ))}
-              </div>
-            )}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-// ── Trust strip ───────────────────────────────────────────────────────────────
+const TRUST_SOURCES = ["USGS 3DEP LiDAR", "PAD-US", "NOAA", "Open-Meteo", "NASA FIRMS", "OpenStreetMap"];
 
 function TrustStrip() {
   return (
     <div
-      className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-4"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-5"
       style={{ borderColor: "var(--border-soft)" }}
     >
       <span className="eyebrow">Data from</span>
@@ -234,32 +102,40 @@ function TrustStrip() {
           {src}
         </span>
       ))}
-      <Link href="/sources" className="text-xs underline-offset-2 hover:underline" style={{ color: "var(--muted-foreground)" }}>
+      <Link
+        href="/sources"
+        className="text-xs underline underline-offset-2"
+        style={{ color: "var(--muted-foreground)" }}
+      >
         All sources
       </Link>
     </div>
   );
 }
 
-// ── Main component ────────────────────────────────────────────────────────────
-
 export function LandingPage() {
   const router = useRouter();
   const { setUiContext } = useAgentPanel();
-  const [step, setStep] = useState(1);
-  const [selectedLensId, setSelectedLensId] = useState<string | null>(null);
+  const [lensId, setLensId] = useState<string>(LENS_TABS[0].id);
   const [locationQuery, setLocationQuery] = useState("");
   const [locationError, setLocationError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [locating, setLocating] = useState(false);
   const [walkthroughOpen, setWalkthroughOpen] = useState(false);
+  const [demoPickerOpen, setDemoPickerOpen] = useState(false);
   const [suggestions, setSuggestions] = useState<LocationSearchResult[]>([]);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
   const [videoAudioEnabled, setVideoAudioEnabled] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [activeIndex, setActiveIndex] = useState(-1);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const lens = useMemo(
+    () => EXPLORER_LENSES.find((candidate) => candidate.id === lensId) ?? EXPLORER_LENSES[0],
+    [lensId],
+  );
+  const activeTab = LENS_TABS.find((tab) => tab.id === lensId) ?? LENS_TABS[0];
 
   const dismissWalkthrough = useCallback(() => {
     setWalkthroughOpen(false);
@@ -268,17 +144,9 @@ export function LandingPage() {
     }
   }, []);
 
-  // The tour no longer opens by itself: first-time visitors land on the page
-  // they asked for and can start the tour from the hero.
-
-  const selectedLens = useMemo(
-    () => (selectedLensId ? EXPLORER_LENSES.find((l) => l.id === selectedLensId) : null) ?? null,
-    [selectedLensId],
-  );
-
   useEffect(() => {
     setUiContext({
-      activeProfile: selectedLens?.profileId ?? EXPLORER_LENSES[0].profileId,
+      activeProfile: lens.profileId,
       visiblePrimaryCardId: null,
       visibleWorkspaceCardIds: [],
       visibleControlCount: 5,
@@ -289,7 +157,7 @@ export function LandingPage() {
       geodataLoading: false,
       reportOpen: false,
     });
-  }, [selectedLens?.profileId, setUiContext]);
+  }, [lens.profileId, setUiContext]);
 
   useEffect(() => {
     const query = locationQuery.trim();
@@ -320,323 +188,236 @@ export function LandingPage() {
     };
   }, [locationQuery]);
 
-  const handleSelectSuggestion = (suggestion: LocationSearchResult) => {
-    setLocationQuery(suggestion.shortName ?? suggestion.name);
-    setSuggestions([]);
-    setShowSuggestions(false);
-    setActiveIndex(-1);
-    setLocationError(null);
-    setStep(3);
-  };
-
-  const handleSelectLens = (lensId: string) => {
-    setSelectedLensId(lensId);
-    setTimeout(() => setStep(2), 180);
-  };
-
-  const handleSubmitLocation = () => {
-    if (locationQuery.trim().length < 2) {
-      setLocationError("Enter a place, address, or coordinates.");
+  const openPlace = (query: string) => {
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      setLocationError("Type a place, an address or coordinates.");
+      inputRef.current?.focus();
       return;
     }
     setLocationError(null);
-    setStep(3);
-  };
-
-  const handleLaunch = () => {
-    if (!selectedLens) return;
     setSubmitting(true);
     router.push(
       buildExploreHref({
-        profileId: selectedLens.profileId,
-        locationQuery: locationQuery.trim(),
+        profileId: lens.profileId,
+        locationQuery: trimmed,
         entrySource: "landing",
         appMode: "explorer",
-        lensId: selectedLens.id,
+        lensId: lens.id,
       }),
     );
   };
 
-  const handleUseCurrentLocation = async () => {
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    if (activeIndex >= 0 && suggestions[activeIndex]) {
+      openSuggestion(suggestions[activeIndex]);
+      return;
+    }
+    openPlace(locationQuery);
+  };
+
+  const openSuggestion = (suggestion: LocationSearchResult) => {
+    setShowSuggestions(false);
+    setLocationQuery(suggestion.shortName ?? suggestion.name);
+    setSubmitting(true);
+    router.push(
+      buildExploreHref({
+        profileId: lens.profileId,
+        entrySource: "landing",
+        appMode: "explorer",
+        lensId: lens.id,
+        lat: Number(suggestion.coordinates.lat.toFixed(6)),
+        lng: Number(suggestion.coordinates.lng.toFixed(6)),
+      }),
+    );
+  };
+
+  const handleBriefHere = async () => {
     setLocationError(null);
     setLocating(true);
     try {
       const coords = await getCurrentCoordinates();
-      const coordString = `${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}`;
-      setLocationQuery(coordString);
+      router.push(
+        buildExploreHref({
+          profileId: lens.profileId,
+          entrySource: "landing",
+          appMode: "explorer",
+          lensId: lens.id,
+          lat: Number(coords.lat.toFixed(6)),
+          lng: Number(coords.lng.toFixed(6)),
+        }),
+      );
     } catch (err) {
       setLocationError(err instanceof Error ? err.message : "Unable to read your location.");
-    } finally {
       setLocating(false);
     }
   };
 
-  const stepFillPct1 = Math.min(100, (step - 1) * 50);
-  const stepFillPct2 = Math.min(100, (step - 2) * 100);
-  const lensColor = selectedLens ? getLensColor(selectedLens.id) : "var(--accent)";
-  const SelectedLensIcon = selectedLens ? getLensIcon(selectedLens.icon) : Globe2;
-
-  const [demoPickerOpen, setDemoPickerOpen] = useState(false);
+  const dropdownOpen = showSuggestions && (suggestionsLoading || suggestions.length > 0);
 
   return (
     <div
-      className="flex min-h-screen flex-col overflow-x-hidden overflow-y-auto"
+      className="flex min-h-screen flex-col overflow-x-hidden"
       style={{
-        background: `radial-gradient(ellipse at 20% 0%, color-mix(in srgb, var(--accent) 6%, transparent) 0%, transparent 60%), var(--background)`,
+        background: `radial-gradient(ellipse at 20% 0%, color-mix(in srgb, var(--accent) 7%, transparent) 0%, transparent 60%), var(--background)`,
       }}
     >
-      {/* Sticky topbar — minimal header */}
       <header
-        className="sticky top-0 z-30 flex flex-col items-center justify-center gap-2 border-b px-4 py-3 backdrop-blur-md sm:py-4"
+        className="sticky top-0 z-30 border-b px-4 py-2.5 backdrop-blur-md sm:px-8"
         style={{
           borderColor: "var(--border-soft)",
           background: "color-mix(in srgb, var(--background) 90%, transparent)",
         }}
       >
-        {/* Logo + theme toggle row */}
-        <div className="flex w-full items-center justify-between">
-          <div className="flex items-center gap-2">
+        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3">
+          <Link href="/" className="flex items-center gap-2">
             <span
               className="flex h-7 w-7 items-center justify-center rounded-lg border"
               style={{ borderColor: "var(--border-soft)", background: "var(--surface-panel)", color: "var(--accent)" }}
               aria-hidden="true"
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.5" />
-                <path
-                  d="M3 12h18M12 3c2.5 3 3.8 6 3.8 9s-1.3 6-3.8 9c-2.5-3-3.8-6-3.8-9s1.3-6 3.8-9z"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                />
-                <circle cx="12" cy="12" r="2.5" fill="currentColor" />
-              </svg>
+              <Mountain className="h-4 w-4" />
             </span>
             <span className="text-sm font-semibold tracking-tight" style={{ color: "var(--foreground)" }}>
               GeoSight
             </span>
+          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/explore"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition hover:bg-[var(--surface-soft)]"
+              style={{ borderColor: "var(--border-soft)", color: "var(--foreground)" }}
+            >
+              Open the map
+            </Link>
+            <ThemeToggle compact />
           </div>
-          <ThemeToggle compact />
         </div>
       </header>
 
-      {/* Main content */}
       <main
         id="main-content"
-        className="mx-auto flex w-full max-w-5xl flex-col gap-12 px-4 pb-12 pt-6 sm:px-8 sm:pt-8"
+        className="mx-auto flex w-full max-w-5xl flex-col gap-12 px-4 pb-12 pt-6 sm:gap-16 sm:px-8 sm:pt-12"
       >
-        {/* Hero */}
-        <section className="grid items-center gap-6 lg:grid-cols-2 lg:gap-10 -mx-4 px-4 sm:-mx-8 sm:px-8">
-          {/* Left column: Content */}
-          <div className="flex flex-col gap-6">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center rounded-full border border-[color:var(--accent-strong)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-medium text-[var(--accent-foreground)]">
-                Version 2 · LiDAR field scout
-              </span>
-            </div>
-            <h1 className="text-5xl sm:text-6xl font-semibold leading-tight tracking-tight" style={{ color: "var(--foreground)" }}>
-              See the ground{" "}
-              <span style={{ color: "var(--muted-foreground)" }}>under the trees.</span>
+        <section className="grid items-start gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:gap-12">
+          <div className="flex min-w-0 flex-col gap-5">
+            <span
+              className="inline-flex w-fit items-center rounded-full border px-3 py-1 text-xs font-medium"
+              style={{
+                borderColor: "var(--accent-strong)",
+                background: "var(--accent-soft)",
+                color: "var(--accent-foreground)",
+              }}
+            >
+              Version 2 · LiDAR field scout
+            </span>
+            <h1
+              className="text-4xl font-semibold leading-[1.08] tracking-tight sm:text-6xl"
+              style={{ color: "var(--foreground)" }}
+            >
+              See the ground <span style={{ color: "var(--muted-foreground)" }}>under the trees.</span>
             </h1>
             <p className="max-w-xl text-base leading-relaxed" style={{ color: "var(--muted-foreground)" }}>
-              Scout any spot from home with bare-earth LiDAR hillshade, slope and contours, then pull up the same brief on your phone in the field, with live weather, roads, trails and water when you have service. Built with OpenAI Codex.
+              Scout a spot from home with bare-earth LiDAR, then take the same brief into the field. Live
+              weather, trails and water load whenever you have signal.
             </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                onClick={() => setDemoPickerOpen(true)}
-                size="lg"
-                className="rounded-full gap-2"
-              >
-                <Sparkles className="h-4 w-4" /> Watch a demo
-              </Button>
-              <button
-                type="button"
-                onClick={() => document.getElementById("lens-stepper")?.scrollIntoView({ behavior: "smooth" })}
-                className="text-sm transition hover:underline"
-                style={{ color: "var(--muted-foreground)" }}
-              >
-                Or configure your own →
-              </button>
-              <button
-                type="button"
-                onClick={() => setWalkthroughOpen(true)}
-                className="text-sm transition hover:underline"
-                style={{ color: "var(--muted-foreground)" }}
-              >
-                Take a quick tour
-              </button>
-            </div>
-          </div>
 
-          {/* Right column: Video */}
-          <div className="hidden lg:flex flex-col justify-start pt-8">
-            <div className="relative w-full aspect-square rounded-3xl overflow-hidden border shadow-lg" style={{ borderColor: "var(--border-soft)" }}>
-              <video
-                ref={videoRef}
-                src="/videos/geosight-intro.mp4"
-                title="GeoSight Introduction"
-                autoPlay
-                muted={!videoAudioEnabled}
-                loop
-                playsInline
-                className="absolute inset-0 w-full h-full object-cover"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  setVideoAudioEnabled(!videoAudioEnabled);
-                  if (videoRef.current) {
-                    videoRef.current.muted = videoAudioEnabled;
-                  }
-                }}
-                aria-label={videoAudioEnabled ? "Mute video" : "Unmute video"}
-                className="absolute bottom-4 right-4 flex h-10 w-10 items-center justify-center rounded-full border transition hover:bg-[color:var(--surface-soft)]"
-                style={{
-                  background: "rgba(0,0,0,0.5)",
-                  borderColor: "rgba(255,255,255,0.3)",
-                  color: "white",
-                }}
-              >
-                {videoAudioEnabled ? (
-                  <Volume2 className="h-5 w-5" />
-                ) : (
-                  <VolumeX className="h-5 w-5" />
-                )}
-              </button>
-            </div>
-          </div>
-        </section>
-
-        {/* How it works */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {HOW_IT_WORKS.map((item) => {
-            const Icon = item.icon;
-            return (
+            {/* Start card: the one thing to do on this page */}
+            <div
+              className="flex flex-col gap-4 rounded-2xl border p-4 sm:p-5"
+              style={{
+                background: "var(--surface-panel)",
+                borderColor: "var(--border-soft)",
+                boxShadow: "var(--shadow-soft)",
+              }}
+            >
               <div
-                key={item.step}
-                className="flex flex-col gap-2 rounded-xl border p-4"
-                style={{ background: "var(--surface-panel)", borderColor: "var(--border-soft)" }}
+                role="radiogroup"
+                aria-label="What are you scouting for?"
+                data-walkthrough="landing-lens-tabs"
+                className="grid grid-cols-3 gap-1 rounded-xl border p-1"
+                style={{ background: "var(--surface-soft)", borderColor: "var(--border-soft)" }}
               >
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className="flex h-8 w-8 items-center justify-center rounded-lg"
-                    style={{
-                      background: "color-mix(in srgb, var(--accent) 12%, transparent)",
-                      color: "var(--accent)",
-                    }}
-                  >
-                    <Icon size={16} />
-                  </span>
-                  <span
-                    className="text-xs uppercase tracking-[0.18em]"
-                    style={{ color: "var(--muted-foreground)" }}
-                  >
-                    {item.step}
-                  </span>
-                </div>
-                <div className="text-sm font-semibold" style={{ color: "var(--foreground)" }}>
-                  {item.title}
-                </div>
-                <div className="text-xs leading-relaxed" style={{ color: "var(--muted-foreground)" }}>
-                  {item.body}
-                </div>
+                {LENS_TABS.map((tab) => {
+                  const Icon = tab.icon;
+                  const selected = tab.id === lensId;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setLensId(tab.id)}
+                      className="flex h-11 items-center justify-center gap-1.5 rounded-lg text-sm font-medium transition"
+                      style={{
+                        background: selected ? "var(--background-elevated, var(--surface-panel))" : "transparent",
+                        color: selected ? "var(--foreground)" : "var(--muted-foreground)",
+                        boxShadow: selected ? "var(--shadow-soft)" : "none",
+                      }}
+                    >
+                      <Icon size={15} />
+                      {tab.label}
+                    </button>
+                  );
+                })}
               </div>
-            );
-          })}
-        </div>
+              <p className="-mt-1 text-sm" style={{ color: "var(--muted-foreground)" }}>
+                {activeTab.blurb}
+              </p>
 
-        {/* Stepper */}
-        <div
-          id="lens-stepper"
-          className="flex w-fit items-center gap-3 rounded-xl border px-5 py-4"
-          role="group"
-          aria-label="Set up your analysis"
-          style={{ background: "var(--surface-panel)", borderColor: "var(--border-soft)" }}
-        >
-          <StepDot n={1} label="Choose a lens" active={step === 1} done={step > 1} onClick={() => setStep(1)} />
-          {/* Rail 1 */}
-          <div className="h-0.5 min-w-8 max-w-20 flex-1 overflow-hidden rounded-full" style={{ background: "var(--border-soft)" }}>
-            <div
-              className="h-full rounded-full transition-all duration-300"
-              style={{ width: `${stepFillPct1}%`, background: "var(--accent)" }}
-            />
-          </div>
-          <StepDot
-            n={2}
-            label="Pick a place"
-            active={step === 2}
-            done={step > 2}
-            disabled={!selectedLensId}
-            onClick={() => selectedLensId && setStep(2)}
-          />
-          {/* Rail 2 */}
-          <div className="h-0.5 min-w-8 max-w-20 flex-1 overflow-hidden rounded-full" style={{ background: "var(--border-soft)" }}>
-            <div
-              className="h-full rounded-full transition-all duration-300"
-              style={{ width: `${stepFillPct2}%`, background: "var(--accent)" }}
-            />
-          </div>
-          <StepDot
-            n={3}
-            label="Review & launch"
-            active={step === 3}
-            done={false}
-            disabled={step < 3}
-            onClick={() => step >= 3 && setStep(3)}
-          />
-        </div>
+              <Button
+                type="button"
+                onClick={handleBriefHere}
+                disabled={locating}
+                size="lg"
+                data-walkthrough="landing-locate-button"
+                className="h-12 w-full gap-2 rounded-xl text-[15px]"
+              >
+                {locating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Crosshair className="h-4 w-4" />}
+                {locating ? "Finding you…" : "Brief where I'm standing"}
+              </Button>
 
-        {/* Step panels */}
-        <section aria-live="polite" className="min-h-72">
-          {/* ── Step 1: Choose lens ── */}
-          {step === 1 && (
-            <LensGrid
-              lenses={EXPLORER_LENSES}
-              selectedId={selectedLensId}
-              onSelect={handleSelectLens}
-            />
-          )}
+              <div className="flex items-center gap-3 text-xs" style={{ color: "var(--muted-foreground)" }}>
+                <span className="h-px flex-1" style={{ background: "var(--border-soft)" }} />
+                or search a place
+                <span className="h-px flex-1" style={{ background: "var(--border-soft)" }} />
+              </div>
 
-          {/* ── Step 2: Pick location ── */}
-          {step === 2 && selectedLens && (
-            <div className="flex max-w-2xl flex-col gap-5">
-              <div className="flex flex-col gap-1">
-                <label
-                  htmlFor="location-input"
-                  className="text-lg font-semibold"
-                  style={{ color: "var(--foreground)" }}
-                >
-                  Where should we analyze?
+              <form onSubmit={handleSubmit} className="relative flex gap-2" role="search">
+                <label htmlFor="location-input" className="sr-only">
+                  Place, address or coordinates
                 </label>
-                <span className="text-sm" style={{ color: "var(--muted-foreground)" }}>
-                  Address, place name, lat/long, or drop a KML/GeoJSON. For the{" "}
-                  <strong>{selectedLens.label}</strong> lens.
-                </span>
-              </div>
-
-              <div className="relative flex gap-2.5">
                 <div
-                  className="flex min-h-12 flex-1 items-center gap-2.5 rounded-xl border px-4 transition focus-within:ring-2"
+                  className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-xl border px-3 transition focus-within:ring-2"
                   style={{
-                    background: "var(--surface-panel)",
+                    background: "var(--background)",
                     borderColor: "var(--border-soft)",
                     ["--tw-ring-color" as string]: "var(--accent-soft)",
                   }}
                 >
-                  <Navigation className="h-4 w-4 shrink-0" style={{ color: "var(--muted-foreground)" }} />
+                  <Search className="h-4 w-4 shrink-0" style={{ color: "var(--muted-foreground)" }} />
                   <input
                     id="location-input"
                     ref={inputRef}
-                    autoFocus
+                    data-walkthrough="landing-location-input"
+                    type="search"
+                    enterKeyHint="go"
                     autoComplete="off"
                     autoCorrect="off"
                     autoCapitalize="off"
                     spellCheck={false}
                     value={locationQuery}
-                    onChange={(e) => { setLocationQuery(e.target.value); setLocationError(null); }}
+                    onChange={(e) => {
+                      setLocationQuery(e.target.value);
+                      setLocationError(null);
+                      setShowSuggestions(true);
+                    }}
                     onFocus={() => setShowSuggestions(true)}
-                    onBlur={() => { window.setTimeout(() => setShowSuggestions(false), 120); }}
+                    onBlur={() => {
+                      window.setTimeout(() => setShowSuggestions(false), 150);
+                    }}
                     onKeyDown={(e) => {
-                      const dropdownOpen = showSuggestions && (suggestionsLoading || suggestions.length > 0);
                       if (e.key === "ArrowDown" && dropdownOpen) {
                         e.preventDefault();
                         setActiveIndex((i) => Math.min(i + 1, suggestions.length - 1));
@@ -647,98 +428,80 @@ export function LandingPage() {
                         e.preventDefault();
                         setShowSuggestions(false);
                         setActiveIndex(-1);
-                      } else if (e.key === "Enter") {
-                        if (activeIndex >= 0 && suggestions[activeIndex]) {
-                          e.preventDefault();
-                          handleSelectSuggestion(suggestions[activeIndex]);
-                        } else {
-                          handleSubmitLocation();
-                        }
                       }
                     }}
-                    placeholder={`e.g. ${selectedLens.tagline.split(".")[0]}`}
+                    placeholder="Place, address or lat, long"
                     role="combobox"
                     aria-controls="landing-location-suggestions"
                     aria-describedby={locationError ? "location-error" : undefined}
                     aria-invalid={!!locationError}
                     aria-autocomplete="list"
-                    aria-expanded={showSuggestions && (suggestionsLoading || suggestions.length > 0)}
+                    aria-expanded={dropdownOpen}
                     aria-activedescendant={activeIndex >= 0 ? `landing-sug-${activeIndex}` : undefined}
-                    className="flex-1 bg-transparent py-3 text-[15px] outline-none"
+                    className="min-w-0 flex-1 bg-transparent py-3 text-base outline-none [&::-webkit-search-cancel-button]:hidden"
                     style={{ color: "var(--foreground)" }}
                   />
-                  <button
-                    type="button"
-                    onClick={handleUseCurrentLocation}
-                    disabled={locating}
-                    title="Use my current location"
-                    aria-label="Use my current location"
-                    className="flex h-8 w-8 items-center justify-center rounded-md transition hover:opacity-80 disabled:opacity-40"
-                    style={{ color: "var(--muted-foreground)" }}
-                  >
-                    {locating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Navigation className="h-4 w-4" />}
-                  </button>
                 </div>
                 <Button
-                  type="button"
-                  onClick={handleSubmitLocation}
-                  className="h-12 rounded-xl px-5"
+                  type="submit"
+                  variant="secondary"
+                  disabled={submitting}
+                  aria-label="Open this place"
+                  className="h-12 shrink-0 rounded-xl px-4"
                 >
-                  Continue <ArrowRight className="ml-1.5 h-4 w-4" />
+                  {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+                  <span className="ml-1.5 hidden sm:inline">Go</span>
                 </Button>
 
-                {/* Autocomplete dropdown */}
-                {showSuggestions && (suggestionsLoading || suggestions.length > 0) && (
+                {dropdownOpen && (
                   <div
-                    className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 rounded-2xl border border-[color:var(--border-soft)] p-3 shadow-[var(--shadow-panel)]"
-                    style={{ background: "var(--surface-panel)" }}
+                    className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 rounded-2xl border p-2 shadow-[var(--shadow-panel)]"
+                    style={{ background: "var(--surface-panel)", borderColor: "var(--border-soft)" }}
                     id="landing-location-suggestions"
                     role="listbox"
-                    aria-label="Location suggestions"
+                    aria-label="Matching places"
                   >
-                    <div className="mb-2 text-xs uppercase tracking-[0.18em]" style={{ color: "var(--muted-foreground)" }}>
-                      Suggested matches
-                    </div>
                     {suggestionsLoading ? (
-                      <div className="flex items-center gap-2 text-sm" style={{ color: "var(--muted-foreground)" }}>
+                      <div
+                        className="flex items-center gap-2 px-2 py-2 text-sm"
+                        style={{ color: "var(--muted-foreground)" }}
+                      >
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        Finding place matches...
+                        Finding places…
                       </div>
                     ) : (
-                      <div className="space-y-1">
-                        {suggestions.map((suggestion, index) => (
-                          <button
-                            key={`${suggestion.name}-${suggestion.coordinates.lat}-${suggestion.coordinates.lng}`}
-                            id={`landing-sug-${index}`}
-                            type="button"
-                            role="option"
-                            aria-selected={index === activeIndex}
-                            onMouseEnter={() => setActiveIndex(index)}
-                            onClick={() => handleSelectSuggestion(suggestion)}
-                            className="w-full rounded-xl border px-4 py-3 text-left transition"
-                            style={{
-                              background: index === activeIndex ? "var(--accent-soft)" : "var(--surface-raised)",
-                              borderColor: index === activeIndex ? "var(--accent-strong)" : "var(--border-soft)",
-                              color: index === activeIndex ? "var(--accent-foreground)" : "var(--foreground)",
-                            }}
-                          >
-                            <div className="text-sm font-medium">{suggestion.name}</div>
-                            <div className="mt-0.5 text-xs" style={{ color: "var(--muted-foreground)" }}>
-                              {suggestion.coordinates.lat.toFixed(4)}, {suggestion.coordinates.lng.toFixed(4)}
-                            </div>
-                          </button>
-                        ))}
-                      </div>
+                      suggestions.map((suggestion, index) => (
+                        <button
+                          key={`${suggestion.name}-${suggestion.coordinates.lat}-${suggestion.coordinates.lng}`}
+                          id={`landing-sug-${index}`}
+                          type="button"
+                          role="option"
+                          aria-selected={index === activeIndex}
+                          onMouseEnter={() => setActiveIndex(index)}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => openSuggestion(suggestion)}
+                          className="block w-full rounded-xl px-3 py-2.5 text-left transition"
+                          style={{
+                            background: index === activeIndex ? "var(--accent-soft)" : "transparent",
+                            color: "var(--foreground)",
+                          }}
+                        >
+                          <div className="truncate text-sm font-medium">{suggestion.name}</div>
+                          <div className="mt-0.5 text-xs" style={{ color: "var(--muted-foreground)" }}>
+                            {suggestion.coordinates.lat.toFixed(4)}, {suggestion.coordinates.lng.toFixed(4)}
+                          </div>
+                        </button>
+                      ))
                     )}
                   </div>
                 )}
-              </div>
+              </form>
 
               {locationError && (
                 <div
                   id="location-error"
                   role="alert"
-                  className="flex w-fit items-center gap-1.5 rounded-lg border px-3 py-2 text-sm"
+                  className="rounded-lg border px-3 py-2 text-sm"
                   style={{
                     color: "var(--danger-foreground)",
                     background: "var(--danger-soft)",
@@ -749,169 +512,130 @@ export function LandingPage() {
                 </div>
               )}
 
-              {/* Suggestions */}
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <span className="eyebrow mr-1">
-                  Try one ·{" "}
-                  <span style={{ color: "var(--accent)" }}>✦ great for demo</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs" style={{ color: "var(--muted-foreground)" }}>
+                  Try
                 </span>
-                {getStartersForLens(selectedLens?.id).map((s) => (
+                {getStartersForLens(lens.id).map((starter) => (
                   <button
-                    key={s.label}
+                    key={starter.label}
                     type="button"
-                    onClick={() => { setLocationQuery(s.label); setLocationError(null); }}
-                    className="rounded-full border px-2.5 py-1 text-xs transition"
+                    onClick={() => {
+                      setLocationQuery(starter.label);
+                      openPlace(starter.label);
+                    }}
+                    className="min-h-9 rounded-full border px-3 py-1.5 text-xs transition hover:border-[color:var(--accent-strong)]"
                     style={{
-                      background: "var(--surface-panel)",
-                      borderColor: s.demo ? "var(--accent)" : "var(--border-soft)",
+                      background: "var(--background)",
+                      borderColor: "var(--border-soft)",
                       color: "var(--foreground)",
                     }}
                   >
-                    {s.demo && (
-                      <span style={{ color: "var(--accent)", marginRight: "3px" }}>✦</span>
-                    )}
-                    {s.label}
+                    {starter.label}
                   </button>
                 ))}
               </div>
-
-              {/* Nav */}
-              <div className="flex items-center justify-between pt-2">
-                <Button variant="ghost" size="sm" onClick={() => setStep(1)}>
-                  <ArrowLeft className="mr-1.5 h-3.5 w-3.5" /> Back to lenses
-                </Button>
-              </div>
             </div>
-          )}
 
-          {/* ── Step 3: Review & launch ── */}
-          {step === 3 && selectedLens && (
-            <div className="flex max-w-2xl flex-col gap-5">
-              <div
-                className="flex flex-col gap-4 rounded-2xl border p-6"
-                style={{ background: "var(--surface-panel)", borderColor: "var(--border-soft)" }}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+              <button
+                type="button"
+                onClick={() => setDemoPickerOpen(true)}
+                className="inline-flex min-h-10 items-center gap-1.5 font-medium transition hover:underline"
+                style={{ color: "var(--accent)" }}
               >
-                {/* Lens row */}
-                <div className="flex flex-col gap-1.5">
-                  <span className="eyebrow">Lens</span>
-                  <div className="flex items-center gap-2.5 text-[15px]" style={{ color: "var(--foreground)" }}>
-                    <span
-                      className="flex h-6 w-6 items-center justify-center rounded-md"
-                      style={{ color: lensColor, background: `color-mix(in srgb, ${lensColor} 15%, transparent)` }}
-                    >
-                      <SelectedLensIcon size={13} />
-                    </span>
-                    <strong>{selectedLens.label}</strong>
-                    <button
-                      type="button"
-                      onClick={() => setStep(1)}
-                      className="ml-auto text-xs font-medium hover:underline"
-                      style={{ color: "var(--accent)" }}
-                    >
-                      Change
-                    </button>
-                  </div>
-                </div>
-
-                {/* Location row */}
-                <div className="flex flex-col gap-1.5">
-                  <span className="eyebrow">Location</span>
-                  <div className="flex items-center gap-2 text-[15px]" style={{ color: "var(--foreground)" }}>
-                    <Pin className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--muted-foreground)" }} />
-                    <strong>{locationQuery.trim()}</strong>
-                    <button
-                      type="button"
-                      onClick={() => setStep(2)}
-                      className="ml-auto text-xs font-medium hover:underline"
-                      style={{ color: "var(--accent)" }}
-                    >
-                      Change
-                    </button>
-                  </div>
-                </div>
-
-                {/* Factors row */}
-                {selectedLens.factors && selectedLens.factors.length > 0 && (
-                  <div className="flex flex-col gap-1.5">
-                    <span className="eyebrow">You&apos;ll get</span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {selectedLens.factors.map((f) => (
-                        <span
-                          key={f}
-                          className="rounded-full border px-2.5 py-1 text-xs"
-                          style={{
-                            background: "var(--surface-soft)",
-                            borderColor: "var(--border-soft)",
-                            color: "var(--muted-foreground)",
-                          }}
-                        >
-                          {f}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Blurb */}
-                <p
-                  className="border-t pt-4 text-sm leading-relaxed"
-                  style={{ borderColor: "var(--border-soft)", color: "var(--muted-foreground)" }}
-                >
-                  {selectedLens.whyItMatters}
-                </p>
-              </div>
-
-              {/* Nav */}
-              <div className="flex items-center justify-between pt-2">
-                <Button variant="ghost" size="sm" onClick={() => setStep(2)}>
-                  <ArrowLeft className="mr-1.5 h-3.5 w-3.5" /> Back
-                </Button>
-                <Button
-                  type="button"
-                  onClick={handleLaunch}
-                  disabled={submitting}
-                  size="lg"
-                  className="rounded-xl px-6"
-                >
-                  {submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                  Launch workspace <ArrowRight className="ml-1.5 h-4 w-4" />
-                </Button>
-              </div>
+                <Sparkles className="h-4 w-4" /> Watch a guided demo
+              </button>
+              <button
+                type="button"
+                onClick={() => setWalkthroughOpen(true)}
+                className="inline-flex min-h-10 items-center transition hover:underline"
+                style={{ color: "var(--muted-foreground)" }}
+              >
+                Take a quick tour
+              </button>
             </div>
-          )}
+          </div>
+
+          {/* Intro video: large screens only, so phones in the field don't spend data on it */}
+          <div className="hidden lg:block">
+            <div
+              className="relative aspect-square w-full overflow-hidden rounded-3xl border shadow-lg"
+              style={{ borderColor: "var(--border-soft)" }}
+            >
+              <video
+                ref={videoRef}
+                src="/videos/geosight-intro.mp4"
+                title="GeoSight introduction"
+                autoPlay
+                muted={!videoAudioEnabled}
+                loop
+                playsInline
+                preload="metadata"
+                className="absolute inset-0 h-full w-full object-cover"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setVideoAudioEnabled(!videoAudioEnabled);
+                  if (videoRef.current) {
+                    videoRef.current.muted = videoAudioEnabled;
+                  }
+                }}
+                aria-label={videoAudioEnabled ? "Mute video" : "Unmute video"}
+                className="absolute bottom-4 right-4 flex h-10 w-10 items-center justify-center rounded-full border"
+                style={{ background: "rgba(0,0,0,0.5)", borderColor: "rgba(255,255,255,0.3)", color: "white" }}
+              >
+                {videoAudioEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
+              </button>
+            </div>
+          </div>
         </section>
 
-        {/* Trust strip */}
-        <TrustStrip />
+        <section aria-labelledby="features-heading" className="flex flex-col gap-4">
+          <h2 id="features-heading" className="eyebrow">
+            What you get
+          </h2>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            {FEATURES.map((feature) => {
+              const Icon = feature.icon;
+              return (
+                <div
+                  key={feature.title}
+                  className="flex flex-col gap-2 rounded-xl border p-4"
+                  style={{ background: "var(--surface-panel)", borderColor: "var(--border-soft)" }}
+                >
+                  <span
+                    className="flex h-8 w-8 items-center justify-center rounded-lg"
+                    style={{ background: "color-mix(in srgb, var(--accent) 12%, transparent)", color: "var(--accent)" }}
+                  >
+                    <Icon size={16} />
+                  </span>
+                  <h3 className="text-sm font-semibold" style={{ color: "var(--foreground)" }}>
+                    {feature.title}
+                  </h3>
+                  <p className="text-sm leading-relaxed" style={{ color: "var(--muted-foreground)" }}>
+                    {feature.body}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+          <p className="text-xs leading-relaxed" style={{ color: "var(--muted-foreground)" }}>
+            Coverage is deepest in Washington. The rest of the US has the USGS 3DEP baseline. On a phone, add
+            GeoSight to your home screen and it opens like an app. Not for navigation.
+          </p>
+        </section>
 
-        {/* Pro link */}
-        <div className="flex items-center gap-4">
-          <button
-            type="button"
-            onClick={() => router.push("/explore?mode=pro")}
-            className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs transition"
-            style={{
-              background: "var(--surface-soft)",
-              borderColor: "var(--border-soft)",
-              color: "var(--muted-foreground)",
-            }}
-          >
-            Open the full workspace <ArrowRight className="h-3.5 w-3.5" />
-          </button>
-        </div>
+        <TrustStrip />
 
         <Footer />
       </main>
 
-      <WalkthroughOverlay
-        open={walkthroughOpen}
-        steps={LANDING_WALKTHROUGH_STEPS}
-        onClose={dismissWalkthrough}
-      />
+      <WalkthroughOverlay open={walkthroughOpen} steps={LANDING_WALKTHROUGH_STEPS} onClose={dismissWalkthrough} />
 
-      {/* Demo picker modal */}
       {demoPickerOpen && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-[rgba(4,10,18,0.72)] p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-[rgba(4,10,18,0.72)] p-3 backdrop-blur-sm sm:items-center sm:p-4">
           <button
             type="button"
             className="absolute inset-0 cursor-default"
@@ -919,18 +643,15 @@ export function LandingPage() {
             onClick={() => setDemoPickerOpen(false)}
           />
           <section
-            className="relative z-10 flex w-full max-w-lg flex-col overflow-hidden rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--background-elevated)] shadow-[var(--shadow-panel)]"
+            className="relative z-10 flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--background-elevated)] shadow-[var(--shadow-panel)]"
             role="dialog"
             aria-modal="true"
             aria-label="Choose a demo"
           >
             <div className="flex items-start justify-between gap-4 border-b border-[color:var(--border-soft)] px-5 py-4">
               <div>
-                <div className="eyebrow">Interactive</div>
-                <h2 className="mt-1 text-xl font-semibold text-[var(--foreground)]">
-                  <Sparkles className="mr-2 inline h-4 w-4 text-[var(--accent)]" />
-                  Choose a demo
-                </h2>
+                <div className="eyebrow">Guided demo</div>
+                <h2 className="mt-1 text-xl font-semibold text-[var(--foreground)]">Choose a demo</h2>
               </div>
               <Button
                 type="button"
@@ -943,7 +664,7 @@ export function LandingPage() {
                 <span className="text-base">✕</span>
               </Button>
             </div>
-            <div className="space-y-2 p-4">
+            <div className="space-y-2 overflow-y-auto p-4">
               {DEMO_SCENARIOS.map((scenario) => {
                 const href = buildExploreHref({
                   profileId: scenario.profileId,
@@ -969,9 +690,7 @@ export function LandingPage() {
                       <div className="mt-0.5 text-sm leading-5 text-[var(--muted-foreground)]">
                         {scenario.tagline}
                       </div>
-                      <div className="mt-2 text-xs text-[var(--accent)]">
-                        {scenario.steps.length} guided steps →
-                      </div>
+                      <div className="mt-2 text-xs text-[var(--accent)]">{scenario.steps.length} guided steps →</div>
                     </div>
                   </button>
                 );
