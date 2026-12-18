@@ -304,3 +304,30 @@ export function formatResolution(resolutionM: number): string {
   if (resolutionM < 1) return `${Number(resolutionM.toFixed(1))} m`;
   return `${Math.round(resolutionM)} m`;
 }
+
+/**
+ * Where the LiDAR check for the selected spot stands: LiDAR found, still
+ * checking, checked and none found, or not known (offline, outside the US,
+ * or a saved brief).
+ */
+export type LidarCheck = "lidar" | "checking" | "none" | "unknown";
+
+/** One line naming the survey year and resolution under the selected spot. */
+export function describeSpotSurvey(
+  terrain: TerrainDerivatives | null | undefined,
+  check: LidarCheck,
+): string | null {
+  if (check === "lidar" && terrain?.source === "usgs_3dep_lidar") {
+    const resolution = terrain.resolutionM ? `${formatResolution(terrain.resolutionM)} ` : "";
+    return terrain.surveyYear
+      ? `${resolution}LiDAR, flown ${terrain.surveyYear}`
+      : `${resolution}LiDAR, survey year not listed`;
+  }
+  if (check === "checking") return "Checking for 1 m LiDAR here";
+  if (check === "none") {
+    return terrain?.resolutionM
+      ? `About ${formatResolution(terrain.resolutionM)} elevation, no 1 m LiDAR found here`
+      : "No 1 m LiDAR found here";
+  }
+  return null;
+}

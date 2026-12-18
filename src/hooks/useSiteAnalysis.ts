@@ -8,7 +8,13 @@ import { DEFAULT_GLOBE_VIEW } from "@/lib/starter-regions";
 import { describeSavedAge, findSavedBrief, roundCoordinate, saveBrief } from "@/lib/offline-briefs";
 import { fetchFieldAccess, mergeFieldAccess, needsFieldAccess } from "@/lib/field-access";
 import { fetchDeviceWeather, mergeDeviceWeather, needsDeviceWeather } from "@/lib/weather-fallback";
-import { fetchLidarTerrain, mergeLidarTerrain, needsLidarTerrain } from "@/lib/lidar-terrain";
+import {
+  fetchLidarTerrain,
+  mergeLidarTerrain,
+  needsLidarTerrain,
+  type LidarCheck,
+} from "@/lib/lidar-terrain";
+import { isInsideUs3depBounds } from "@/lib/map-layers";
 import { Coordinates, GeodataResult, MissionProfile, SiteScore } from "@/types";
 
 const GEODATA_REQUEST_TIMEOUT_MS = 18_000;
@@ -110,6 +116,7 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
   const weatherTriedRef = useRef<string | null>(null);
   const lidarTriedRef = useRef<string | null>(null);
   const [fieldAccessFailedKey, setFieldAccessFailedKey] = useState<string | null>(null);
+  const [lidarCheckedKey, setLidarCheckedKey] = useState<string | null>(null);
 
   useEffect(() => {
     const isDefaultView =
@@ -294,6 +301,9 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
       })
       .catch((err) => {
         console.warn("[lidar] slope from this device failed:", err);
+      })
+      .finally(() => {
+        setLidarCheckedKey(requestKey);
       });
   }, [geodata, online, savedBriefAt, coords.lat, coords.lng]);
 
@@ -309,5 +319,16 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
   const currentKey = `${roundCoordinate(coords.lat)}:${roundCoordinate(coords.lng)}`;
   const fieldAccessFailed = fieldAccessFailedKey === currentKey;
 
-  return { geodata, score, loading, error, savedBriefAt, fieldAccessFailed };
+  let lidarCheck: LidarCheck = "unknown";
+  if (geodata?.terrainDerivatives?.source === "usgs_3dep_lidar") {
+    lidarCheck = "lidar";
+  } else if (geodata && isInsideUs3depBounds(coords.lat, coords.lng)) {
+    if (lidarCheckedKey === currentKey) {
+      lidarCheck = "none";
+    } else if (online && savedBriefAt === null) {
+      lidarCheck = "checking";
+    }
+  }
+
+  return { geodata, score, loading, error, savedBriefAt, fieldAccessFailed, lidarCheck };
 }
