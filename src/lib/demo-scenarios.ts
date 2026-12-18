@@ -24,9 +24,58 @@ export interface DemoScenario {
 
 export const DEMO_SCENARIOS: DemoScenario[] = [
   {
+    id: "franklin",
+    label: "Franklin ghost town",
+    tagline: "See the ground under the trees at an old coal town near Black Diamond, WA",
+    icon: "⛏️",
+    lat: 47.3031,
+    lng: -121.9711,
+    lensId: "general-explore",
+    appMode: "explorer",
+    locationName: "Franklin, Green River Gorge, WA",
+    steps: [
+      {
+        title: "Franklin, Green River Gorge, WA",
+        message:
+          "Franklin was a coal town of about 1,000 people from the 1880s. Most of the mining had stopped by 1919, and the townsite is now under second-growth forest near Black Diamond.",
+        targetId: "demo-globe",
+        duration: 6000,
+      },
+      {
+        title: "Forest vs bare earth",
+        message:
+          "Open Map layers and turn on Forest vs bare earth, then drag the divider. USGS 1 m LiDAR removes the trees, so grades, cuts and flat ground show as shapes you can't see from above.",
+        targetId: "demo-globe",
+        duration: 7000,
+      },
+      {
+        title: "Survey year on every layer",
+        message:
+          "Each LiDAR layer says when it was flown and how fine it is, so you know how old this picture of the ground is.",
+        targetId: "demo-globe",
+        duration: 5500,
+      },
+      {
+        title: "Measure what you see",
+        message:
+          "Draw a line across a grade or a ravine to get a measured elevation profile instead of a guess.",
+        cardId: "elevation-profile",
+        targetId: "demo-panel",
+        duration: 6000,
+      },
+      {
+        title: "Look, don't dig",
+        message:
+          "A shape in the LiDAR is a terrain feature, not a confirmed site. Historic places like Franklin are protected: stay on the trail, take photos and leave everything where it is.",
+        targetId: "demo-panel",
+        duration: 6500,
+      },
+    ],
+  },
+  {
     id: "trail-scout",
     label: "Trail Scout",
-    tagline: "Exploring Yosemite Valley, CA for hiking & recreation planning",
+    tagline: "Planning a hike in Yosemite Valley, CA",
     icon: "🥾",
     lat: 37.8651,
     lng: -119.5383,
@@ -35,93 +84,33 @@ export const DEMO_SCENARIOS: DemoScenario[] = [
     locationName: "Yosemite Valley, CA",
     steps: [
       {
-        title: "Trail Scout — Yosemite Valley, CA",
+        title: "Trail Scout, Yosemite Valley, CA",
         message:
-          "The Trail Scout lens evaluates terrain, access, elevation profile, and current conditions for hiking and outdoor recreation planning.",
+          "The Trail Scout lens looks at terrain, access, elevation and current conditions for a day on the trail.",
         targetId: "demo-globe",
         duration: 5000,
       },
       {
-        title: "3D Terrain Navigation",
+        title: "3D terrain",
         message:
-          "Powered by Cesium with live satellite, road, and hillshade basemaps. Switch to drive mode and navigate the terrain first-person with WASD controls.",
+          "Fly the valley on the 3D globe with satellite, road and hillshade basemaps, or switch to the 2D map for LiDAR and public land layers.",
         targetId: "demo-globe",
         duration: 5500,
       },
       {
-        title: "NPS Official Trail Data",
+        title: "NPS trail data",
         message:
-          "National Park Service trails: surface type, difficulty rating, length, and accessibility status pulled directly from the NPS API — not crowdsourced.",
+          "National Park Service trails with surface, difficulty, length and accessibility, from the NPS API.",
         cardId: "nps-trails",
         targetId: "demo-panel",
         duration: 6000,
       },
       {
-        title: "Nearby Places",
+        title: "Nearby places",
         message:
-          "OpenStreetMap data surfaces trailheads, campgrounds, ranger stations, and visitor centers within the analysis radius — with distance and category.",
+          "OpenStreetMap trailheads, campgrounds, ranger stations and visitor centers near the spot, with distance and category.",
         targetId: "demo-nearby",
         duration: 5500,
-      },
-      {
-        title: "Drought & Wildfire Conditions",
-        message:
-          "Precipitation deficit, aridity index, and fire proximity from NOAA and NASA — conditions that matter for backcountry safety and seasonal access.",
-        cardId: "drought-risk",
-        targetId: "demo-panel",
-        duration: 6000,
-      },
-    ],
-  },
-  {
-    id: "energy-solar",
-    label: "Solar Site Analysis",
-    tagline: "Evaluating Phoenix, AZ for a commercial solar installation",
-    icon: "☀️",
-    lat: 33.4484,
-    lng: -112.074,
-    lensId: "energy-solar",
-    appMode: "explorer",
-    locationName: "Phoenix, AZ",
-    steps: [
-      {
-        title: "Solar Site Analysis — Phoenix, AZ",
-        message:
-          "The Energy & Solar lens pulls live NASA POWER climatology data — global horizontal irradiance, clearness index, UV index, and monthly solar averages for this exact coordinate.",
-        targetId: "demo-globe",
-        duration: 5000,
-      },
-      {
-        title: "Solar Resource Card",
-        message:
-          "Annual GHI, peak sun hours, best/worst month, and clearness index from NASA POWER. The sky dome shows the sun's arc for today and the chart plots elevation across all 24 hours.",
-        cardId: "solar-resource",
-        targetId: "demo-panel",
-        duration: 6500,
-      },
-      {
-        title: "Live Sun Path & Time Slider",
-        message:
-          "Drag the time-of-day slider to see real solar elevation and azimuth at any hour. Shadow multiplier updates live — critical for panel tilt and shading analysis.",
-        cardId: "solar-resource",
-        targetId: "demo-panel",
-        duration: 6500,
-      },
-      {
-        title: "UV Index & Climate History",
-        message:
-          "Monthly UV index from NASA POWER alongside 30-year climate averages. Phoenix peaks above UV index 10 — high irradiance, minimal cloud cover, strong solar case.",
-        cardId: "solar-resource",
-        targetId: "demo-panel",
-        duration: 6000,
-      },
-      {
-        title: "GeoAnalyst — Solar Feasibility",
-        message:
-          "Ask GeoSight: 'Is this a strong site for a commercial solar installation?' The AI reasons over live irradiance, climate trajectory, and land use context — not generic advice.",
-        cardId: "chat",
-        targetId: "demo-panel",
-        duration: 6000,
       },
     ],
   },
