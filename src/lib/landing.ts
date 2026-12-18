@@ -56,12 +56,6 @@ const DEFAULT_LENS_STARTERS: LensStarter[] = [
 ];
 
 const LENS_STARTERS: Record<string, LensStarter[]> = {
-  "energy-solar": [
-    { label: "Phoenix, AZ", demo: true },
-    { label: "Tucson, AZ", demo: true },
-    { label: "Las Vegas, NV" },
-    { label: "Sacramento, CA" },
-  ],
   "hunt-planner": [
     { label: "Bozeman, MT", demo: true },
     { label: "Pinedale, WY" },
@@ -74,41 +68,11 @@ const LENS_STARTERS: Record<string, LensStarter[]> = {
     { label: "Zion National Park, UT" },
     { label: "Glacier National Park, MT" },
   ],
-  "road-trip": [
-    { label: "Bend, OR", demo: true },
-    { label: "Sedona, AZ" },
-    { label: "Asheville, NC" },
-    { label: "Taos, NM" },
-  ],
-  "land-quick-check": [
-    { label: "Bellevue, WA", demo: true },
-    { label: "Austin, TX" },
-    { label: "Raleigh, NC" },
-    { label: "Boulder, CO" },
-  ],
   "general-explore": [
     { label: "Yosemite Valley, CA", demo: true },
     { label: "Olympic National Park, WA" },
     { label: "Austin, TX" },
     { label: "Boulder, CO" },
-  ],
-  agriculture: [
-    { label: "Fresno, CA", demo: true },
-    { label: "Lincoln, NE" },
-    { label: "Davenport, IA" },
-    { label: "Lubbock, TX" },
-  ],
-  "emergency-response": [
-    { label: "Paradise, CA", demo: true },
-    { label: "Asheville, NC" },
-    { label: "Fort Myers, FL" },
-    { label: "Boulder, CO" },
-  ],
-  "field-research": [
-    { label: "Mammoth Lakes, CA", demo: true },
-    { label: "Moab, UT" },
-    { label: "Big Bend, TX" },
-    { label: "Homer, AK" },
   ],
 };
 

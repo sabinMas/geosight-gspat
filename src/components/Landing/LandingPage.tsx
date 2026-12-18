@@ -8,23 +8,18 @@ import {
   ArrowRight,
   Check,
   Compass,
-  FlaskConical,
   Globe2,
   HelpCircle,
   Layers,
-  Leaf,
   Loader2,
-  Map,
   Navigation,
   Pin,
-  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Target,
   Trees,
   Volume2,
   VolumeX,
-  Zap,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/Theme/ThemeToggle";
 import { WalkthroughOverlay } from "@/components/Explore/WalkthroughOverlay";
@@ -47,26 +42,14 @@ const LANDING_WALKTHROUGH_STORAGE_KEY = "geosight-landing-walkthrough-seen";
 const ICONS: Record<string, ComponentType<{ className?: string; size?: number }>> = {
   Target,
   Trees,
-  Map,
-  Layers,
   Compass,
-  Zap,
-  Leaf,
-  ShieldAlert,
-  FlaskConical,
   Globe2,
 };
 
 const LENS_COLORS: Record<string, string> = {
   "hunt-planner": "#fb923c",
   "trail-scout": "#34d399",
-  "road-trip": "#60a5fa",
-  "land-quick-check": "#a78bfa",
   "general-explore": "#00e5ff",
-  "energy-solar": "#f59e0b",
-  agriculture: "#22c55e",
-  "emergency-response": "#ef4444",
-  "field-research": "#8b5cf6",
 };
 
 const TRUST_SOURCES = ["USGS 3DEP LiDAR", "NOAA", "Open-Meteo", "NASA FIRMS", "FEMA", "OpenStreetMap"];

@@ -1,8 +1,4 @@
 export const LENS_LABELS = {
-  "home-buying": "Home Buying",
-  "site-development": "Residential Site Development",
-  commercial: "Commercial / Warehouse",
-  infrastructure: "Data Center Cooling",
   hiking: "Hiking / Recreation",
 } as const;
 
@@ -13,11 +9,7 @@ const PUBLIC_TO_PROFILE_ID = {
 } as const;
 
 const PROFILE_TO_PUBLIC_LENS_ID = {
-  "home-buying": "home-buying",
-  "site-development": "site-development",
-  commercial: "commercial",
   hiking: "hiking",
-  "data-center": "infrastructure",
 } as const;
 
 // Profiles retired in GeoSight v2 resolve to the default outdoor profile.
