@@ -37,6 +37,7 @@ export default async function ExplorePage({
     entrySource: (firstValue(params.entrySource) as ExploreInitState["entrySource"]) ?? "direct",
     appMode: parseAppMode(firstValue(params.mode) ?? null),
     lensId,
+    mapView: parseMapView(firstValue(params.view)),
   };
 
   return (
@@ -44,4 +45,8 @@ export default async function ExplorePage({
       <ExploreWorkspace />
     </ExploreProvider>
   );
+}
+
+function parseMapView(value: string | undefined): "2d" | "3d" | undefined {
+  return value === "2d" || value === "3d" ? value : undefined;
 }

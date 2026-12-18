@@ -336,14 +336,18 @@ export function useExploreState(init: ExploreInitParams): ExploreState {
   const [earthquakeMarkers, setEarthquakeMarkers] = useState<EarthquakeEvent[]>([]);
   const [activeLensId, setActiveLensId] = useState<string | null>(init.lensId ?? null);
   const [driveMode, setDriveMode] = useState(false);
-  const [mapEngine, setMapEngine] = useState<"cesium" | "maplibre">("cesium");
-  // Phones start on the lighter 2D map, which also carries the LiDAR layers.
+  const [mapEngine, setMapEngine] = useState<"cesium" | "maplibre">(
+    init.mapView === "2d" ? "maplibre" : "cesium",
+  );
+  // Phones start on the lighter 2D map, which also carries the LiDAR layers,
+  // unless the link asked for a view.
   useEffect(() => {
+    if (init.mapView) return;
     if (typeof window === "undefined" || !window.matchMedia) return;
     if (window.matchMedia("(max-width: 1023px)").matches) {
       setMapEngine("maplibre");
     }
-  }, []);
+  }, [init.mapView]);
   const [drawingTool, setDrawingTool] = useState<DrawingTool>("none");
   const [drawnShapes, setDrawnShapes] = useState<DrawnShape[]>([]);
   const [importedLayers, setImportedLayers] = useState<ImportedLayer[]>([]);

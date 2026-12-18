@@ -26,3 +26,27 @@ jobs:
         run: npx next lint --dir src --quiet
       - name: Unit tests
         run: npx jest --ci
+
+  demo-path:
+    name: Demo path (Playwright)
+    # Playwright 1.58 has no Chromium build for ubuntu-latest (26.04) yet.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Run the demo path in 2D and 3D
+        run: npx playwright test tests/playwright/demo-path.spec.ts
+      - name: Keep the trace when it fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-demo-path
+          path: test-results/
+          retention-days: 7
