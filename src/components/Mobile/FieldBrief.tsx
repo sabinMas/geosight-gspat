@@ -82,6 +82,26 @@ function accessLine(
   return `${feature.name ? `${feature.name} (${kind})` : titleCase(kind)}, ${miles(feature.distanceKm)}`;
 }
 
+/** Server-side nearest road and water, used when the phone's own lookup fails. */
+export function serverAccessRows(
+  geodata: GeodataResult,
+  show: Array<"road" | "trail" | "water" | "trailheads">,
+): Array<[string, string]> {
+  const describe = (item: { name: string; distanceKm: number | null } | null | undefined, fallbackKind: string) => {
+    if (!item || typeof item.distanceKm !== "number" || !item.name) return null;
+    // The server falls back to an OSM tag value ("turning_circle") when a feature has no name.
+    const tagLike = /^[a-z_]+$/.test(item.name);
+    const kind = tagLike ? item.name.replace(/_/g, " ") : fallbackKind;
+    return accessLine({ name: tagLike ? null : item.name, kind, distanceKm: item.distanceKm }, 0);
+  };
+  const rows: Array<[string, string]> = [];
+  const road = show.includes("road") ? describe(geodata.nearestRoad, "road") : null;
+  const water = show.includes("water") ? describe(geodata.nearestWaterBody, "water") : null;
+  if (road) rows.push(["Road", road]);
+  if (water) rows.push(["Water", water]);
+  return rows;
+}
+
 function Stat({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
     <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
@@ -111,6 +131,28 @@ function AccessBox({
 }) {
   const access = geodata.fieldAccess;
   if (!access) {
+    // The phone couldn't reach OpenStreetMap, but the server's lookup may still
+    // have the nearest road and water. Trails only come from the phone's lookup.
+    const fallback = failed && !saved ? serverAccessRows(geodata, show) : [];
+    if (fallback.length > 0) {
+      return (
+        <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
+          <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">Getting in</div>
+          <dl className="mt-1 grid grid-cols-[4.5rem_1fr] gap-x-2 gap-y-1 text-sm text-[var(--foreground)]">
+            {fallback.map(([label, value]) => (
+              <div key={label} className="contents">
+                <dt className="text-[var(--muted-foreground)]">{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="mt-1 text-[11px] text-[var(--muted-foreground)]">
+            From a wider OpenStreetMap search. Trails couldn&apos;t be checked from this phone just now. Mapped is not
+            the same as open to the public.
+          </div>
+        </div>
+      );
+    }
     return (
       <p className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2 text-sm text-[var(--muted-foreground)]">
         {saved
