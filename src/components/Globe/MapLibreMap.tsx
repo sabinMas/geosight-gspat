@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Coordinates, GlobeViewMode, RegionSelection } from "@/types";
@@ -35,6 +35,12 @@ import {
   paddedFetchBbox,
   type Bbox,
 } from "@/lib/public-land-layer";
+import {
+  WALKING_RINGS_SOURCE_ID,
+  buildWalkingRings,
+  describeWalkingPace,
+  walkingRingLabels,
+} from "@/lib/walking-rings";
 
 interface MapLibreMapProps {
   selectedPoint: Coordinates;
@@ -42,6 +48,8 @@ interface MapLibreMapProps {
   globeViewMode: GlobeViewMode;
   /** Survey year and resolution under the selected spot, when known. */
   spotSurvey?: string | null;
+  /** Ground slope at the selected spot, for walking-time rings. */
+  spotSlopeDegrees?: number | null;
   onPointSelect: (coords: Coordinates) => void;
 }
 
@@ -105,6 +113,35 @@ function applyOverlays(map: maplibregl.Map, active: LidarOverlayId[]) {
 }
 
 const PUBLIC_LAND_STORAGE_KEY = "geosight.publicLand";
+const WALKING_STORAGE_KEY = "geosight.walkingRings";
+const WALKING_LINE_ID = `${WALKING_RINGS_SOURCE_ID}-line`;
+
+function applyWalkingRings(map: maplibregl.Map, on: boolean, data: GeoJSON.FeatureCollection | null) {
+  if (!on || !data) {
+    if (map.getLayer(WALKING_LINE_ID)) map.removeLayer(WALKING_LINE_ID);
+    if (map.getSource(WALKING_RINGS_SOURCE_ID)) map.removeSource(WALKING_RINGS_SOURCE_ID);
+    return;
+  }
+  const source = map.getSource(WALKING_RINGS_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
+  if (source) {
+    source.setData(data);
+  } else {
+    map.addSource(WALKING_RINGS_SOURCE_ID, { type: "geojson", data });
+  }
+  if (!map.getLayer(WALKING_LINE_ID)) {
+    map.addLayer({
+      id: WALKING_LINE_ID,
+      type: "line",
+      source: WALKING_RINGS_SOURCE_ID,
+      paint: {
+        "line-color": "#facc15",
+        "line-width": ["match", ["get", "minutes"], 60, 2.5, 30, 2, 1.5],
+        "line-opacity": 0.9,
+        "line-dasharray": [3, 2],
+      },
+    });
+  }
+}
 const PUBLIC_LAND_FILL_ID = `${PUBLIC_LAND_SOURCE_ID}-fill`;
 const PUBLIC_LAND_LINE_ID = `${PUBLIC_LAND_SOURCE_ID}-line`;
 const EMPTY_COLLECTION: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
@@ -248,6 +285,7 @@ export function MapLibreMap({
   selectedRegion,
   globeViewMode,
   spotSurvey = null,
+  spotSlopeDegrees = null,
   onPointSelect,
 }: MapLibreMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -267,6 +305,8 @@ export function MapLibreMap({
   const publicLandFetchRef = useRef<{ bbox: Bbox; zoom: number; truncated: boolean } | null>(null);
   const publicLandAbortRef = useRef<AbortController | null>(null);
   const publicLandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const walkingOnRef = useRef(false);
+  const walkingDataRef = useRef<GeoJSON.FeatureCollection | null>(null);
 
   const [overlays, setOverlays] = useState<LidarOverlayId[]>(DEFAULT_OVERLAYS);
   const [panelOpen, setPanelOpen] = useState(false);
@@ -276,6 +316,7 @@ export function MapLibreMap({
   const [zoom, setZoom] = useState(12);
   const [publicLandOn, setPublicLandOn] = useState(false);
   const [publicLandState, setPublicLandState] = useState<PublicLandState>("idle");
+  const [walkingOn, setWalkingOn] = useState(false);
 
   onPointSelectRef.current = onPointSelect;
   regionRef.current = selectedRegion;
@@ -285,6 +326,7 @@ export function MapLibreMap({
     setOverlays(readStoredOverlays());
     try {
       setPublicLandOn(window.localStorage.getItem(PUBLIC_LAND_STORAGE_KEY) === "on");
+      setWalkingOn(window.localStorage.getItem(WALKING_STORAGE_KEY) === "on");
     } catch {
       // Storage blocked: start with the layer off.
     }
@@ -387,6 +429,7 @@ export function MapLibreMap({
       applyOverlays(map, overlaysRef.current);
       applySwipeLayer(map, swipeOnRef.current);
       applyPublicLand(map, publicLandOnRef.current, publicLandDataRef.current);
+      applyWalkingRings(map, walkingOnRef.current, walkingDataRef.current);
     });
 
     map.on("zoomend", () => setZoom(map.getZoom()));
@@ -441,6 +484,23 @@ export function MapLibreMap({
     if (map?.isStyleLoaded()) applyPublicLand(map, publicLandOn, publicLandDataRef.current);
     if (publicLandOn) refreshPublicLand();
   }, [publicLandOn, refreshPublicLand]);
+
+  // Walking-time rings around the selected spot.
+  const walkingData = useMemo(
+    () => buildWalkingRings({ lat: selectedPoint.lat, lng: selectedPoint.lng }, spotSlopeDegrees),
+    [selectedPoint.lat, selectedPoint.lng, spotSlopeDegrees],
+  );
+  useEffect(() => {
+    walkingOnRef.current = walkingOn;
+    walkingDataRef.current = walkingData;
+    try {
+      window.localStorage.setItem(WALKING_STORAGE_KEY, walkingOn ? "on" : "off");
+    } catch {
+      // The choice just won't persist.
+    }
+    const map = mapRef.current;
+    if (map?.isStyleLoaded()) applyWalkingRings(map, walkingOn, walkingData);
+  }, [walkingOn, walkingData]);
 
   // Forest vs bare-earth swipe: a second, non-interactive map shows satellite
   // imagery left of the divider, and follows the main map's camera.
@@ -546,7 +606,7 @@ export function MapLibreMap({
   const insideUs = isInsideUs3depBounds(selectedPoint.lat, selectedPoint.lng);
   const swipeNeedsZoom = swipeOn && zoom < 6;
   const anyOverlay = overlays.length > 0;
-  const layerCount = overlays.length + (publicLandOn ? 1 : 0);
+  const layerCount = overlays.length + (publicLandOn ? 1 : 0) + (walkingOn ? 1 : 0);
   const publicLandStatus: Record<PublicLandState, string | null> = {
     idle: null,
     loading: "Loading boundaries…",
@@ -737,6 +797,32 @@ export function MapLibreMap({
                     </p>
                   ) : null}
                   <p className="mt-1 text-[var(--muted-foreground)]">{PUBLIC_LAND_NOTE}</p>
+                </div>
+              ) : null}
+            </div>
+            <div className="mt-2 border-t border-[color:var(--border-soft)] pt-2">
+              <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl px-2 py-2 hover:bg-[var(--surface-soft)]">
+                <input
+                  type="checkbox"
+                  className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent)]"
+                  checked={walkingOn}
+                  onChange={() => setWalkingOn((on) => !on)}
+                />
+                <span>
+                  <span className="block font-medium">Walking time</span>
+                  <span className="block text-xs text-[var(--muted-foreground)]">
+                    Rings for how far you could walk from your spot in 15, 30 and 60 minutes.
+                  </span>
+                </span>
+              </label>
+              {walkingOn ? (
+                <div className="px-2 pb-1 text-xs">
+                  <ul className="flex flex-wrap gap-x-3 gap-y-1 font-semibold text-[var(--foreground)]">
+                    {walkingRingLabels(spotSlopeDegrees).map((label) => (
+                      <li key={label}>{label}</li>
+                    ))}
+                  </ul>
+                  <p className="mt-1 text-[var(--muted-foreground)]">{describeWalkingPace(spotSlopeDegrees)}</p>
                 </div>
               ) : null}
             </div>
