@@ -3,8 +3,6 @@ import * as Sentry from "@sentry/nextjs";
 import { isProviderTimeoutError } from "@/lib/analysis-provider";
 import { analyzeGeneralExplore } from "@/lib/analysis/generalExplore";
 import { analyzeHuntPlanner } from "@/lib/analysis/huntPlanner";
-import { analyzeLandQuickCheck } from "@/lib/analysis/landQuickCheck";
-import { analyzeRoadTrip } from "@/lib/analysis/roadTrip";
 import { resolveActiveGeometry } from "@/lib/analysis/shared";
 import { analyzeTrailScout } from "@/lib/analysis/trailScout";
 import { logAnalysisProviderFailure, runAnalysisWithFallback } from "@/lib/analysis-runner";
@@ -12,8 +10,6 @@ import { getExplorerLensById } from "@/lib/explorer-lenses";
 import { buildGeneralExplorePrompt } from "@/lib/prompts/generalExplore";
 import { getProfileById } from "@/lib/profiles";
 import { buildHuntPlannerPrompt } from "@/lib/prompts/huntPlanner";
-import { buildLandQuickCheckPrompt } from "@/lib/prompts/landQuickCheck";
-import { buildRoadTripPrompt } from "@/lib/prompts/roadTrip";
 import { buildTrailScoutPrompt } from "@/lib/prompts/trailScout";
 import {
   applyRateLimit,
@@ -105,8 +101,6 @@ export async function POST(request: NextRequest) {
     ![
       "hunt-planner",
       "trail-scout",
-      "land-quick-check",
-      "road-trip",
       "general-explore",
     ].includes(lens.id)
   ) {
@@ -136,11 +130,7 @@ export async function POST(request: NextRequest) {
       ? await analyzeHuntPlanner(geometryContext, locationName)
       : lens.id === "trail-scout"
         ? await analyzeTrailScout(geometryContext, locationName)
-        : lens.id === "land-quick-check"
-          ? await analyzeLandQuickCheck(geometryContext, locationName)
-          : lens.id === "road-trip"
-            ? await analyzeRoadTrip(geometryContext, locationName)
-            : await analyzeGeneralExplore(geometryContext, locationName);
+        : await analyzeGeneralExplore(geometryContext, locationName);
 
   const prompt =
     lens.id === "hunt-planner"
@@ -157,26 +147,12 @@ export async function POST(request: NextRequest) {
             metrics: computation.promptContext,
             activeLayerLabels: body.activeLayerLabels,
           })
-        : lens.id === "land-quick-check"
-          ? buildLandQuickCheckPrompt({
-              locationName,
-              geometrySource: body.geometrySource,
-              metrics: computation.promptContext,
-              activeLayerLabels: body.activeLayerLabels,
-            })
-          : lens.id === "road-trip"
-            ? buildRoadTripPrompt({
-                locationName,
-                geometrySource: body.geometrySource,
-                metrics: computation.promptContext,
-                activeLayerLabels: body.activeLayerLabels,
-              })
-            : buildGeneralExplorePrompt({
-                locationName,
-                geometrySource: body.geometrySource,
-                metrics: computation.promptContext,
-                activeLayerLabels: body.activeLayerLabels,
-              });
+        : buildGeneralExplorePrompt({
+            locationName,
+            geometrySource: body.geometrySource,
+            metrics: computation.promptContext,
+            activeLayerLabels: body.activeLayerLabels,
+          });
 
   // Check result cache before calling Cerebras
   const promptHash = hashQuestion(prompt);

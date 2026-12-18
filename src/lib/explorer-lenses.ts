@@ -12,7 +12,7 @@ export interface ExplorerLens {
   factors?: string[];
 }
 
-const ALL_EXPLORER_LENSES: ExplorerLens[] = [
+const LENS_DEFINITIONS: ExplorerLens[] = [
   {
     id: "hunt-planner",
     label: "Hunt Planner",
@@ -61,52 +61,6 @@ const ALL_EXPLORER_LENSES: ExplorerLens[] = [
     factors: ["Elevation", "Surface", "Water", "Shade", "Distance"],
   },
   {
-    id: "road-trip",
-    label: "Road Trip",
-    icon: "Map",
-    tagline: "Discover what's scenic, surprising, and worth stopping for.",
-    profileId: "hiking",
-    defaultCards: [
-      "active-location",
-      "chat",
-      "results",
-      "factor-breakdown",
-      "route-planner",
-      "terrain-viewer",
-      "hazard-context",
-      "climate-history",
-      "trip-summary",
-    ],
-    summaryQuestion:
-      "Is this a good road trip stop? Tell me what's interesting, scenic, and worth seeing here.",
-    whyItMatters:
-      "Surfaces nearby points of interest, terrain character, climate comfort, hazard context, and seasonal conditions.",
-    factors: ["Distance", "Fuel", "Lodging", "Weather", "Scenery"],
-  },
-  {
-    id: "land-quick-check",
-    label: "Land Quick-Check",
-    icon: "Layers",
-    tagline: "Flood risk, slope, soil, and access — plain English.",
-    profileId: "residential",
-    defaultCards: [
-      "active-location",
-      "chat",
-      "results",
-      "factor-breakdown",
-      "hazard-context",
-      "flood-risk",
-      "elevation-profile",
-      "air-quality",
-      "outdoor-fit",
-    ],
-    summaryQuestion:
-      "Give me a plain-English summary of this land — flood risk, terrain, and access.",
-    whyItMatters:
-      "Evaluates flood zone exposure, terrain slope, soil bearing signals, access routes, and air quality for the parcel.",
-    factors: ["Zoning", "Flood", "Soil", "Access", "Utilities"],
-  },
-  {
     id: "general-explore",
     label: "Discover",
     icon: "Compass",
@@ -129,96 +83,6 @@ const ALL_EXPLORER_LENSES: ExplorerLens[] = [
       "Checks terrain character, hazard context, flood risk, air quality, and elevation to surface what stands out.",
     factors: ["LiDAR terrain", "Slope", "Hazards", "Weather", "Fires"],
   },
-  {
-    id: "energy-solar",
-    label: "Energy & Solar",
-    icon: "Zap",
-    tagline: "Solar resource, wind potential, and grid proximity.",
-    profileId: "energy-solar",
-    factors: ["Solar", "Wind", "Transmission", "Land use", "Permits"],
-    defaultCards: [
-      "active-location",
-      "chat",
-      "results",
-      "factor-breakdown",
-      "solar-resource",
-      "thermal-load",
-      "terrain-viewer",
-      "climate-history",
-      "wildfire-risk",
-      "infrastructure-access",
-    ],
-    summaryQuestion:
-      "How suitable is this location for a solar or wind energy project? Summarize solar resource, grid access, and land constraints.",
-    whyItMatters:
-      "Evaluates solar irradiance proxies, grid and transmission proximity, terrain flatness, land cover suitability, and construction access.",
-  },
-  {
-    id: "agriculture",
-    label: "Agriculture & Land",
-    icon: "Leaf",
-    tagline: "Soil quality, water access, and growing conditions.",
-    profileId: "agriculture",
-    factors: ["Soil", "Water", "Climate", "Topography", "Markets"],
-    defaultCards: [
-      "active-location",
-      "chat",
-      "results",
-      "factor-breakdown",
-      "hazard-context",
-      "flood-risk",
-      "climate-history",
-      "elevation-profile",
-    ],
-    summaryQuestion:
-      "Is this land suitable for farming or agriculture? Summarize soil quality, water access, and growing conditions.",
-    whyItMatters:
-      "Evaluates soil drainage and buildability, water proximity, climate growing-season signals, terrain slope, and road access to markets.",
-  },
-  {
-    id: "emergency-response",
-    label: "Emergency Response",
-    icon: "ShieldAlert",
-    tagline: "Access routes, population exposure, and facility gaps.",
-    profileId: "emergency-response",
-    factors: ["Access", "Population", "Hazards", "Facilities", "Comms"],
-    defaultCards: [
-      "active-location",
-      "chat",
-      "results",
-      "factor-breakdown",
-      "hazard-context",
-      "flood-risk",
-      "wildfire-risk",
-      "disaster-alerts",
-    ],
-    summaryQuestion:
-      "How well-prepared is this area for emergency response? Summarize access, hazard exposure, and infrastructure gaps.",
-    whyItMatters:
-      "Evaluates road network density, population concentration proxies, hazard exposure, communications readiness, and critical infrastructure proximity.",
-  },
-  {
-    id: "field-research",
-    label: "Field Research",
-    icon: "FlaskConical",
-    tagline: "Habitat quality, ecological diversity, and site access.",
-    profileId: "field-research",
-    factors: ["Habitat", "Species", "Protection", "Access", "Monitoring"],
-    defaultCards: [
-      "active-location",
-      "chat",
-      "results",
-      "factor-breakdown",
-      "terrain-viewer",
-      "elevation-profile",
-      "air-quality",
-      "climate-history",
-    ],
-    summaryQuestion:
-      "Is this a good field research site? Summarize habitat quality, ecological diversity signals, and access conditions.",
-    whyItMatters:
-      "Evaluates natural land cover, aquatic feature proximity, topographic diversity, climate stability, and field access via road proximity.",
-  },
 ];
 
 /**
@@ -229,7 +93,7 @@ const ALL_EXPLORER_LENSES: ExplorerLens[] = [
 const VISIBLE_LENS_IDS = ["general-explore", "trail-scout", "hunt-planner"] as const;
 
 export const EXPLORER_LENSES: ExplorerLens[] = VISIBLE_LENS_IDS.map((id) => {
-  const lens = ALL_EXPLORER_LENSES.find((candidate) => candidate.id === id);
+  const lens = LENS_DEFINITIONS.find((candidate) => candidate.id === id);
   if (!lens) {
     throw new Error(`Missing lens definition: ${id}`);
   }
@@ -258,5 +122,5 @@ export function resolveLensId(id: string | null | undefined): string | undefined
 
 export function getExplorerLensById(id: string): ExplorerLens | undefined {
   const resolved = resolveLensId(id) ?? id;
-  return ALL_EXPLORER_LENSES.find((lens) => lens.id === resolved);
+  return EXPLORER_LENSES.find((lens) => lens.id === resolved);
 }
