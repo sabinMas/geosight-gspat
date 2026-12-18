@@ -8,9 +8,8 @@
  * two opposite points and above two others, by real amounts. These are terrain shapes, not sightings.
  */
 
-/** 81 x 81 cells, 20 m apart: about a mile across. */
-export const SADDLE_GRID_SIZE = 81;
-export const SADDLE_GRID_SPACING_M = 20;
+import { SPOT_GRID_SIZE, SPOT_GRID_SPACING_M } from "@/lib/spot-grid";
+
 /**
  * Two ring sizes, so both small notches and wider passes show up.
  * radius is in cells; deadband is the height change that still counts as level
@@ -76,8 +75,8 @@ function ringRuns(diffs: number[], deadband: number): Run[] {
  */
 export function findSaddles(
   values: (number | null)[],
-  size: number = SADDLE_GRID_SIZE,
-  spacingM: number = SADDLE_GRID_SPACING_M,
+  size: number = SPOT_GRID_SIZE,
+  spacingM: number = SPOT_GRID_SPACING_M,
 ): Saddle[] {
   if (values.length !== size * size) return [];
   const at = (row: number, col: number) => values[row * size + col];

@@ -10,6 +10,8 @@ import { describeLandStatus, type LandCheck, type LandUse } from "@/lib/land-sta
 import { describeDaylight } from "@/lib/daylight";
 import { useSaddles, type SaddleCheck } from "@/hooks/useSaddles";
 import type { Saddle } from "@/lib/saddles";
+import { useViewshed, type ViewCheck } from "@/hooks/useViewshed";
+import type { Viewshed } from "@/lib/viewshed";
 
 interface FieldBriefProps {
   geodata: GeodataResult | null;
@@ -299,6 +301,60 @@ function SaddleBox({ check, saddles }: { check: SaddleCheck; saddles: Saddle[] }
   );
 }
 
+/** What you can see from the spot on bare ground, worked out when asked. */
+function ViewBox({ check, view, onRun }: { check: ViewCheck; view: Viewshed | null; onRun: () => void }) {
+  const status =
+    check === "checking"
+      ? "Working out the view from here…"
+      : check === "offline"
+        ? "The view check needs signal."
+        : check === "outside"
+          ? "The view check uses USGS 3DEP elevation, which covers the US."
+          : check === "failed"
+            ? "Couldn't read the elevation data for the view just now."
+            : null;
+  const open = view?.sectors.filter((s) => s.reachesEdge).map((s) => s.sector) ?? [];
+  const blocked = view?.sectors.filter((s) => s.farthestM < 150) ?? [];
+  return (
+    <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
+      <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">View from here</div>
+      {check === "idle" ? (
+        <button
+          type="button"
+          onClick={onRun}
+          className="mt-1 min-h-11 w-full rounded-full border border-[color:var(--border-soft)] text-sm font-medium text-[var(--foreground)]"
+        >
+          What can I see from here?
+        </button>
+      ) : status ? (
+        <p className="mt-1 text-sm text-[var(--muted-foreground)]">{status}</p>
+      ) : view ? (
+        <ul className="mt-1 space-y-1 text-sm text-[var(--foreground)]">
+          <li>
+            About {Math.round(view.visibleShare * 100)}% of the ground within {miles(view.radiusM / 1000)} is in sight.
+          </li>
+          {open.length > 0 ? (
+            <li>
+              {open.length === 8 ? "Open in every direction" : `Open to the ${open.join(", ")}`}
+              <span className="text-[var(--muted-foreground)]">, out to {miles(view.radiusM / 1000)} or more</span>
+            </li>
+          ) : null}
+          {blocked.length > 0 ? (
+            <li>
+              Blocked close by to the {blocked.map((s) => s.sector).join(", ")}
+              <span className="text-[var(--muted-foreground)]">, within {feet(Math.max(...blocked.map((s) => s.farthestM)))}</span>
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
+      <p className="mt-1 text-[11px] leading-4 text-[var(--muted-foreground)]">
+        From USGS 3DEP bare-earth elevation at eye height. Trees and buildings aren&apos;t in this data, so the real view
+        is often smaller.
+      </p>
+    </div>
+  );
+}
+
 /** The few facts someone standing at the spot needs, sized for a phone. */
 export function FieldBrief({
   geodata,
@@ -313,6 +369,7 @@ export function FieldBrief({
     setTab(defaultBriefTab(lensId));
   }, [lensId]);
   const saddleState = useSaddles(geodata?.coordinates ?? null, tab === "hunt");
+  const viewState = useViewshed(geodata?.coordinates ?? null);
 
   if (!geodata) {
     return (
@@ -403,6 +460,7 @@ export function FieldBrief({
               {nowStat}
               {firesStat}
             </div>
+            <ViewBox check={viewState.check} view={viewState.view} onRun={viewState.run} />
             {gaugeLine}
             <p className="text-sm text-[var(--muted-foreground)]">
               Shapes on the LiDAR layers are terrain features, not confirmed sites. Look, don&apos;t dig.
