@@ -8,6 +8,7 @@ import { DEFAULT_GLOBE_VIEW } from "@/lib/starter-regions";
 import { describeSavedAge, findSavedBrief, roundCoordinate, saveBrief } from "@/lib/offline-briefs";
 import { fetchFieldAccess, mergeFieldAccess, needsFieldAccess } from "@/lib/field-access";
 import { fetchDeviceWeather, mergeDeviceWeather, needsDeviceWeather } from "@/lib/weather-fallback";
+import { withFreshWeather } from "@/lib/weather-freshness";
 import {
   fetchLidarTerrain,
   mergeLidarTerrain,
@@ -85,7 +86,7 @@ async function fetchGeodataForPoint(lat: number, lng: number, requestKey: string
       throw new Error("GeoSight couldn't load this location right now.");
     }
 
-    const data = (await response.json()) as GeodataResult;
+    const data = withFreshWeather((await response.json()) as GeodataResult);
     geodataCache.set(requestKey, {
       data,
       cachedAt: Date.now(),
@@ -160,7 +161,7 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
       const saved = findSavedBrief(coords.lat, coords.lng);
       setLoading(false);
       if (saved) {
-        setGeodata(saved.data);
+        setGeodata(withFreshWeather(saved.data));
         setSavedBriefAt(saved.savedAt);
         setError(`You're offline. Showing the brief saved ${describeSavedAge(saved.savedAt)}.`);
       } else {
@@ -188,7 +189,7 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
             setGeodata(staleGeodata);
             setError("Live refresh timed out. Showing a recent cached location snapshot.");
           } else if (saved) {
-            setGeodata(saved.data);
+            setGeodata(withFreshWeather(saved.data));
             setSavedBriefAt(saved.savedAt);
             setError(
               `Couldn't reach live data. Showing the brief saved ${describeSavedAge(saved.savedAt)}.`,
