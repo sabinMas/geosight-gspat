@@ -100,7 +100,7 @@ async function getJson<T>(url: string): Promise<T> {
     // NWS asks server-side callers to name their app.
     headers["User-Agent"] = "GeoSight (geosight.earth)";
   }
-  const response = await fetchWithTimeout(url, { headers, next: { revalidate: 60 * 60 } }, EXTERNAL_TIMEOUTS.fast);
+  const response = await fetchWithTimeout(url, { headers, cache: "no-store" }, EXTERNAL_TIMEOUTS.fast);
   if (!response.ok) {
     throw new Error(`NWS request failed with ${response.status}.`);
   }
