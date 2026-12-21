@@ -40,7 +40,7 @@ export async function fetchNwsAlerts(lat: number, lng: number): Promise<NwsAlert
       Accept: "application/geo+json",
       "User-Agent": "GeoSight/1.0 (geosight-gspat.vercel.app)",
     },
-    next: { revalidate: 300 }, // 5-min cache — alerts change fast
+    cache: "no-store", // alerts change fast; the 1-hour geodata cache already limits calls
   }, EXTERNAL_TIMEOUTS.standard);
 
   if (!response.ok) {

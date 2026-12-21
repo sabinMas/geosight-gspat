@@ -416,7 +416,8 @@ export async function GET(request: NextRequest) {
       ),
     ]);
   const responseHeaders = {
-    "Cache-Control": "s-maxage=21600, stale-while-revalidate=43200",
+    // Weather and alerts go stale fast, so keep the CDN copy as short as the 1-hour Redis cache.
+    "Cache-Control": "s-maxage=3600, stale-while-revalidate=600",
     ...rateLimitHeaders(rateLimit),
     "X-Cache": "MISS",
   };
