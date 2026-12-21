@@ -666,12 +666,37 @@ function scoreCustomMetric(
   }
 }
 
+const NONE_FOUND: Record<DistanceSource, string> = {
+  water: "No mapped water found in the OpenStreetMap search area.",
+  power: "No mapped power lines found in the OpenStreetMap search area.",
+  road: "No mapped roads found in the OpenStreetMap search area.",
+};
+
+/** A nearest-feature line that says "none found" instead of "unknown distance". */
+export function describeNearestFeature(
+  feature: { name: string; distanceKm: number | null },
+  source: DistanceSource,
+) {
+  if (feature.distanceKm === null) {
+    return NONE_FOUND[source] ?? NONE_FOUND.road;
+  }
+  return `${feature.name} at ${formatDistanceKm(feature.distanceKm)}.`;
+}
+
+/** Only the weather readings that came back, or a plain note when none did. */
+export function describeClimateReading(climate: GeodataResult["climate"]) {
+  const parts = [
+    climate.averageTempC !== null ? `Avg ${climate.averageTempC} C` : null,
+    climate.coolingDegreeDays !== null ? `CDD ${climate.coolingDegreeDays}` : null,
+    climate.precipitationMm !== null ? `precipitation ${climate.precipitationMm} mm` : null,
+  ].filter(Boolean);
+  return parts.length > 0 ? `${parts.join(", ")}.` : "Weather not available for this spot right now.";
+}
+
 function buildFactorDetail(geodata: GeodataResult, factor: ScoringFactor) {
   if (factor.scoreFn === "distance") {
-    const reading = getDistanceReading(geodata, factor.params.source as DistanceSource);
-    return `${reading.name} at ${
-      reading.distanceKm === null ? "unknown distance" : `${reading.distanceKm.toFixed(1)} km`
-    }.`;
+    const source = factor.params.source as DistanceSource;
+    return describeNearestFeature(getDistanceReading(geodata, source), source);
   }
 
   if (factor.scoreFn === "elevation") {
@@ -681,7 +706,7 @@ function buildFactorDetail(geodata: GeodataResult, factor: ScoringFactor) {
   }
 
   if (factor.scoreFn === "climate") {
-    return `Avg ${geodata.climate.averageTempC ?? "?"} C, CDD ${geodata.climate.coolingDegreeDays ?? "?"}, precipitation ${geodata.climate.precipitationMm ?? "?"} mm.`;
+    return describeClimateReading(geodata.climate);
   }
 
   if (factor.scoreFn === "landcover") {
@@ -695,19 +720,12 @@ function buildFactorDetail(geodata: GeodataResult, factor: ScoringFactor) {
     switch (String(factor.params.metric ?? "")) {
       case "waterAccess": {
         const nearestGauge = getNearestStreamGauge(geodata);
+        const waterLine = describeNearestFeature(geodata.nearestWaterBody, "water").replace(/\.$/, "");
         if (!nearestGauge) {
-          return `Nearest mapped water feature ${geodata.nearestWaterBody.name} at ${
-            geodata.nearestWaterBody.distanceKm === null
-              ? "unknown distance"
-              : formatDistanceKm(geodata.nearestWaterBody.distanceKm)
-          }; no nearby USGS discharge gauge in range.`;
+          return `${waterLine}; no USGS stream gauge in range.`;
         }
 
-        return `${geodata.nearestWaterBody.name} at ${
-          geodata.nearestWaterBody.distanceKm === null
-            ? "unknown distance"
-            : formatDistanceKm(geodata.nearestWaterBody.distanceKm)
-        }; nearest USGS gauge ${nearestGauge.siteName} (${formatDistanceKm(nearestGauge.distanceKm)}) reporting ${
+        return `${waterLine}; nearest USGS gauge ${nearestGauge.siteName} (${formatDistanceKm(nearestGauge.distanceKm)}) reporting ${
           nearestGauge.dischargeCfs === null
             ? "unknown discharge"
             : `${nearestGauge.dischargeCfs.toLocaleString()} cfs`

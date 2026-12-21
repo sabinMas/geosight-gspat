@@ -1,5 +1,8 @@
 import { Coordinates, GeodataResult, WeatherForecastDay } from "@/types";
 import { EXTERNAL_TIMEOUTS, fetchWithTimeout } from "@/lib/network";
+import { fetchNwsSnapshot, isNwsCoordinate } from "@/lib/nws-forecast";
+
+export type WeatherProvider = "Open-Meteo" | "National Weather Service";
 
 type ForecastResponse = {
   current?: {
@@ -106,6 +109,8 @@ function buildForecastDay(
 export async function fetchClimateSnapshot(coords: Coordinates): Promise<{
   climate: GeodataResult["climate"];
   forecast: WeatherForecastDay[];
+  /** Who the weather came from, or null when no one answered. */
+  provider: WeatherProvider | null;
 }> {
   const [forecastResult, airQualityResult] = await Promise.allSettled([
     fetchWithTimeout(
@@ -159,7 +164,30 @@ export async function fetchClimateSnapshot(coords: Coordinates): Promise<{
       ).filter((day): day is WeatherForecastDay => day !== null)
     : [];
 
+  const airQualityIndex = parseNullableNumber(airQuality?.current?.us_aqi);
+
+  if (forecastDays.length === 0 && parseNullableNumber(forecastData?.current?.temperature_2m) === null) {
+    // Open-Meteo gave us nothing. In the US, the National Weather Service can stand in.
+    if (isNwsCoordinate(coords)) {
+      try {
+        const nws = await fetchNwsSnapshot(coords);
+        if (nws.forecast.length > 0 || nws.climate.currentTempC !== null) {
+          return {
+            climate: { ...nws.climate, airQualityIndex },
+            forecast: nws.forecast,
+            provider: "National Weather Service",
+          };
+        }
+      } catch (error) {
+        console.warn("[nws] backup forecast failed:", error instanceof Error ? error.message : error);
+      }
+    }
+  }
+
+  const answered = forecastDays.length > 0 || parseNullableNumber(forecastData?.current?.temperature_2m) !== null;
+
   return {
+    provider: answered ? "Open-Meteo" : null,
     climate: {
       currentTempC: parseNullableNumber(forecastData?.current?.temperature_2m),
       averageTempC: averageTemp,
@@ -168,7 +196,7 @@ export async function fetchClimateSnapshot(coords: Coordinates): Promise<{
       coolingDegreeDays: averageTemp === null ? null : Math.max(Math.round(averageTemp * 18), 0),
       precipitationMm: parseNullableNumber(forecastData?.daily?.precipitation_sum?.[0]),
       windSpeedKph: parseNullableNumber(forecastData?.current?.wind_speed_10m),
-      airQualityIndex: parseNullableNumber(airQuality?.current?.us_aqi),
+      airQualityIndex,
       weatherRiskSummary: weatherRiskLabels.length
         ? `${weatherRiskLabels.join(", ")} conditions expected`
         : null,

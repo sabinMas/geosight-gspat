@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.2 (Dec 21, 2026)
+
+- Phone-first landing page: Discover, Trail and Hunt tabs, "Brief where I'm standing" and place search in one card at the top. The old three-step setup and v1 wording are gone, and a "What you get" section describes v2.
+- Dependable data: in the US, the forecast falls back to the National Weather Service when Open-Meteo doesn't answer, and the brief says so.
+- Missing readings say "Not available" with a plain reason instead of a dash, and an empty forecast says so instead of disappearing.
+- Score details say "No mapped water found" instead of "unknown distance". Demographics and soil cards say "Not reported" or "Not mapped here".
+- Landing page Playwright test runs in CI.
+
 ## v2.1 (Dec 18, 2026)
 
 - Saddle finder in the Hunt tab: the nearest low passes between high ground, from USGS 3DEP elevation.
