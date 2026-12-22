@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { OfflineAreaSaver } from "@/components/Globe/OfflineAreaSaver";
 import type { Coordinates, GlobeViewMode, RegionSelection } from "@/types";
 import {
   LIDAR_OVERLAYS,
@@ -41,7 +42,6 @@ import {
   describeWalkingPace,
   walkingRingLabels,
 } from "@/lib/walking-rings";
-import { OfflineAreaSaver } from "@/components/Globe/OfflineAreaSaver";
 
 interface MapLibreMapProps {
   selectedPoint: Coordinates;
