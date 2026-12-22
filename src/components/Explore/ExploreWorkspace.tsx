@@ -1,6 +1,7 @@
 "use client";
 
 import { describeSpotSurvey } from "@/lib/lidar-terrain";
+import type { UserFix } from "@/lib/way-back";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -256,6 +257,8 @@ export function ExploreWorkspace() {
   );
   const [captureOverlayArmed, setCaptureOverlayArmed] = useState(false);
   const [captureViewSnapshot, setCaptureViewSnapshot] = useState<GlobeViewSnapshot | null>(null);
+  /** Live GPS fix while the phone's locate button is following the user. */
+  const [userFix, setUserFix] = useState<UserFix | null>(null);
   const [exportBusy, setExportBusy] = useState(false);
   const [captureFigure, setCaptureFigure] = useState<CaptureFigureOptions>({
     title: "",
@@ -2104,6 +2107,7 @@ export function ExploreWorkspace() {
                   globeViewMode={state.globeViewMode}
                   spotSurvey={describeSpotSurvey(data.geodata?.terrainDerivatives, data.lidarCheck)}
                   spotSlopeDegrees={data.geodata?.terrainDerivatives?.slopeDegrees ?? null}
+                  userFix={userFix}
                   onPointSelect={(coords) => {
                     setCalloutDismissed(false);
                     state.selectPoint(coords);
@@ -2119,6 +2123,7 @@ export function ExploreWorkspace() {
                       globeViewMode={state.globeViewMode}
                       spotSurvey={describeSpotSurvey(data.geodata?.terrainDerivatives, data.lidarCheck)}
                       spotSlopeDegrees={data.geodata?.terrainDerivatives?.slopeDegrees ?? null}
+                      userFix={userFix}
                       onPointSelect={(coords) => {
                         setCalloutDismissed(false);
                         state.selectPoint(coords);
@@ -2660,6 +2665,8 @@ export function ExploreWorkspace() {
         lensId={state.activeLensId}
         score={data.siteScore}
         loading={data.loading}
+        spot={state.selectedPoint}
+        onUserPositionChange={setUserFix}
         onLocate={(result) => {
           state.setInitError(null);
           setCalloutDismissed(false);

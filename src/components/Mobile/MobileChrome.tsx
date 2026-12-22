@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { getExplorerLensById } from "@/lib/explorer-lenses";
 import type { LandCheck } from "@/lib/land-status";
+import { describeAccuracy, describeWayToSpot, fixFromPosition, type UserFix } from "@/lib/way-back";
 import { Coordinates, GeodataResult, LocationSearchResult, MissionProfile, SiteScore } from "@/types";
 
 type SnapPoint = "peek" | "half" | "full";
@@ -24,7 +25,10 @@ interface MobileChromeProps {
   score: SiteScore | null;
   loading: boolean;
   onLocate: (result: LocationSearchResult) => void;
-  onUserPositionChange?: (coords: { lat: number; lng: number } | null) => void;
+  /** The selected spot, for the "way back" line while following your position. */
+  spot?: Coordinates | null;
+  /** Every GPS fix while following, with its accuracy; null when following stops. */
+  onUserPositionChange?: (fix: UserFix | null) => void;
   /** Called with the first GPS fix after the user taps the locate button. */
   onUseMyLocation?: (coords: Coordinates) => void;
   onOpenChat: () => void;
@@ -46,6 +50,7 @@ export function MobileChrome({
   score,
   loading,
   onLocate,
+  spot = null,
   onUserPositionChange,
   onUseMyLocation,
   onOpenChat,
@@ -60,6 +65,7 @@ export function MobileChrome({
   const [snap, setSnap] = useState<SnapPoint>("peek");
   const [tracking, setTracking] = useState(false);
   const [locateMessage, setLocateMessage] = useState<string | null>(null);
+  const [fix, setFix] = useState<UserFix | null>(null);
   const watchId = useRef<number | null>(null);
   const awaitingFirstFix = useRef(false);
   const online = useOnlineStatus();
@@ -70,6 +76,7 @@ export function MobileChrome({
       watchId.current = null;
     }
     setTracking(false);
+    setFix(null);
     onUserPositionChange?.(null);
   }, [onUserPositionChange]);
 
@@ -83,8 +90,10 @@ export function MobileChrome({
     awaitingFirstFix.current = true;
     watchId.current = navigator.geolocation.watchPosition(
       (pos) => {
-        const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        onUserPositionChange?.(coords);
+        const nextFix = fixFromPosition(pos);
+        const coords = { lat: nextFix.lat, lng: nextFix.lng };
+        setFix(nextFix);
+        onUserPositionChange?.(nextFix);
         if (awaitingFirstFix.current) {
           awaitingFirstFix.current = false;
           setLocateMessage(null);
@@ -94,6 +103,8 @@ export function MobileChrome({
       (positionError) => {
         awaitingFirstFix.current = false;
         setTracking(false);
+        setFix(null);
+        onUserPositionChange?.(null);
         if (watchId.current !== null) {
           navigator.geolocation.clearWatch(watchId.current);
         }
@@ -112,6 +123,10 @@ export function MobileChrome({
 
   const lensLabel = lensId ? getExplorerLensById(lensId)?.label : undefined;
   const scoreValue = score && !loading ? Math.round(score.total) : null;
+  const wayBack =
+    tracking && fix && spot && locationReady
+      ? [describeWayToSpot(fix, spot), describeAccuracy(fix.accuracyM)].filter(Boolean).join(" · ")
+      : null;
 
   const peek = (
     <div className="flex items-center gap-3">
@@ -128,9 +143,15 @@ export function MobileChrome({
         <div className="truncate text-sm font-semibold text-[var(--foreground)]">
           {locationReady ? locationName : "Search a place to begin"}
         </div>
-        <div className="truncate text-xs text-[var(--muted-foreground)]">
-          {locationReady ? (lensLabel ?? profile.name) : "Tap the search above"}
-        </div>
+        {wayBack ? (
+          <div className="truncate text-xs font-medium text-[var(--accent)]" aria-live="polite">
+            {wayBack}
+          </div>
+        ) : (
+          <div className="truncate text-xs text-[var(--muted-foreground)]">
+            {locationReady ? (lensLabel ?? profile.name) : "Tap the search above"}
+          </div>
+        )}
       </div>
       {locationReady ? (
         <Button
