@@ -31,6 +31,7 @@ import {
   SubsurfaceRenderMode,
 } from "@/types";
 import { drawnShapesToFeatureCollection } from "@/lib/analysis-geometry";
+import { isConstrainedConnection, readConnection } from "@/lib/connection";
 
 export type ExploreInitParams = ExploreInitState;
 type LayerMoveDirection = "up" | "down";
@@ -115,6 +116,8 @@ export interface ExploreState {
   setDriveMode: Dispatch<SetStateAction<boolean>>;
   mapEngine: "cesium" | "maplibre";
   setMapEngine: Dispatch<SetStateAction<"cesium" | "maplibre">>;
+  /** False until the first client render has picked 2D or 3D. */
+  mapEngineReady: boolean;
   drawingTool: DrawingTool;
   setDrawingTool: Dispatch<SetStateAction<DrawingTool>>;
   drawnShapes: DrawnShape[];
@@ -339,14 +342,21 @@ export function useExploreState(init: ExploreInitParams): ExploreState {
   const [mapEngine, setMapEngine] = useState<"cesium" | "maplibre">(
     init.mapView === "2d" ? "maplibre" : "cesium",
   );
-  // Phones start on the lighter 2D map, which also carries the LiDAR layers,
-  // unless the link asked for a view.
+  // Neither map renders until the engine is picked, so a phone never starts
+  // downloading the 3D globe's code only to switch to 2D a moment later.
+  const [mapEngineReady, setMapEngineReady] = useState(Boolean(init.mapView));
+  // Phones, and any device on data saver or 2G, start on the lighter 2D map,
+  // which also carries the LiDAR layers, unless the link asked for a view.
   useEffect(() => {
     if (init.mapView) return;
-    if (typeof window === "undefined" || !window.matchMedia) return;
-    if (window.matchMedia("(max-width: 1023px)").matches) {
+    const phone =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(max-width: 1023px)").matches;
+    if (phone || isConstrainedConnection(readConnection())) {
       setMapEngine("maplibre");
     }
+    setMapEngineReady(true);
   }, [init.mapView]);
   const [drawingTool, setDrawingTool] = useState<DrawingTool>("none");
   const [drawnShapes, setDrawnShapes] = useState<DrawnShape[]>([]);
@@ -829,6 +839,7 @@ export function useExploreState(init: ExploreInitParams): ExploreState {
     setDriveMode,
     mapEngine,
     setMapEngine,
+    mapEngineReady,
     drawingTool,
     setDrawingTool,
     drawnShapes,

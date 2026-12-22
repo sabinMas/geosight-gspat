@@ -121,7 +121,11 @@ async function fetchSuperfundSites(lat: number, lng: number) {
     `primary_latitude_decimal_val/lessThan/${maxLat}/` +
     `primary_longitude_decimal_val/greaterThan/${minLng}/` +
     `primary_longitude_decimal_val/lessThan/${maxLng}/1:500/JSON`;
-  const payload = (await fetchJsonArray(dmapUrl)) ?? (await fetchJsonArray(efserviceUrl)) ?? [];
+  const payload = (await fetchJsonArray(dmapUrl)) ?? (await fetchJsonArray(efserviceUrl));
+  if (payload === null) {
+    // Both EPA services failed. Zero sites would read as "nothing nearby".
+    throw new Error("EPA Envirofacts did not answer.");
+  }
 
   return payload
     .map((entry) => {
@@ -167,7 +171,11 @@ async function fetchTriFacilities(lat: number, lng: number) {
     `fac_latitude/lessThan/${dmapMaxLat}/` +
     `fac_longitude/greaterThan/${dmapMinLng}/` +
     `fac_longitude/lessThan/${dmapMaxLng}/1:500/JSON`;
-  const payload = (await fetchJsonArray(dmapUrl)) ?? (await fetchJsonArray(efserviceUrl)) ?? [];
+  const payload = (await fetchJsonArray(dmapUrl)) ?? (await fetchJsonArray(efserviceUrl));
+  if (payload === null) {
+    // Both EPA services failed. Zero sites would read as "nothing nearby".
+    throw new Error("EPA Envirofacts did not answer.");
+  }
 
   return payload
     .map((entry) => {
@@ -214,12 +222,9 @@ export async function getEPAHazards(
       nearestSuperfundName: nearestSuperfund?.name ?? null,
       nearestSuperfundDistanceKm: nearestSuperfund?.distanceKm ?? null,
     };
-  } catch {
-    return {
-      superfundCount: 0,
-      triCount: 0,
-      nearestSuperfundName: null,
-      nearestSuperfundDistanceKm: null,
-    };
+  } catch (error) {
+    // Let the caller mark contamination screening as unavailable instead of
+    // showing "0 Superfund sites" for a spot we couldn't check.
+    throw error instanceof Error ? error : new Error("EPA Envirofacts lookup failed.");
   }
 }

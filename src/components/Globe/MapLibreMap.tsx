@@ -42,6 +42,7 @@ import {
   describeWalkingPace,
   walkingRingLabels,
 } from "@/lib/walking-rings";
+import { USER_ACCURACY_SOURCE_ID, accuracyCircle, type UserFix } from "@/lib/way-back";
 
 interface MapLibreMapProps {
   selectedPoint: Coordinates;
@@ -51,6 +52,8 @@ interface MapLibreMapProps {
   spotSurvey?: string | null;
   /** Ground slope at the selected spot, for walking-time rings. */
   spotSlopeDegrees?: number | null;
+  /** Live GPS fix while the phone is following the user, drawn as a blue dot. */
+  userFix?: UserFix | null;
   onPointSelect: (coords: Coordinates) => void;
 }
 
@@ -143,6 +146,42 @@ function applyWalkingRings(map: maplibregl.Map, on: boolean, data: GeoJSON.Featu
     });
   }
 }
+const USER_ACCURACY_FILL_ID = `${USER_ACCURACY_SOURCE_ID}-fill`;
+const USER_ACCURACY_LINE_ID = `${USER_ACCURACY_SOURCE_ID}-line`;
+
+/** The GPS accuracy circle around the user, kept on top of every other layer. */
+function applyUserAccuracy(map: maplibregl.Map, fix: UserFix | null) {
+  if (!fix) {
+    if (map.getLayer(USER_ACCURACY_LINE_ID)) map.removeLayer(USER_ACCURACY_LINE_ID);
+    if (map.getLayer(USER_ACCURACY_FILL_ID)) map.removeLayer(USER_ACCURACY_FILL_ID);
+    if (map.getSource(USER_ACCURACY_SOURCE_ID)) map.removeSource(USER_ACCURACY_SOURCE_ID);
+    return;
+  }
+  const data = accuracyCircle(fix);
+  const source = map.getSource(USER_ACCURACY_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
+  if (source) {
+    source.setData(data);
+  } else {
+    map.addSource(USER_ACCURACY_SOURCE_ID, { type: "geojson", data });
+  }
+  if (!map.getLayer(USER_ACCURACY_FILL_ID)) {
+    map.addLayer({
+      id: USER_ACCURACY_FILL_ID,
+      type: "fill",
+      source: USER_ACCURACY_SOURCE_ID,
+      paint: { "fill-color": "#3b82f6", "fill-opacity": 0.15 },
+    });
+  }
+  if (!map.getLayer(USER_ACCURACY_LINE_ID)) {
+    map.addLayer({
+      id: USER_ACCURACY_LINE_ID,
+      type: "line",
+      source: USER_ACCURACY_SOURCE_ID,
+      paint: { "line-color": "#3b82f6", "line-width": 1, "line-opacity": 0.6 },
+    });
+  }
+}
+
 const PUBLIC_LAND_FILL_ID = `${PUBLIC_LAND_SOURCE_ID}-fill`;
 const PUBLIC_LAND_LINE_ID = `${PUBLIC_LAND_SOURCE_ID}-line`;
 const EMPTY_COLLECTION: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
@@ -287,11 +326,14 @@ export function MapLibreMap({
   globeViewMode,
   spotSurvey = null,
   spotSlopeDegrees = null,
+  userFix = null,
   onPointSelect,
 }: MapLibreMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
+  const userMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const userFixRef = useRef<UserFix | null>(null);
   const onPointSelectRef = useRef(onPointSelect);
   const overlaysRef = useRef<LidarOverlayId[]>(DEFAULT_OVERLAYS);
   const regionRef = useRef(selectedRegion);
@@ -431,6 +473,7 @@ export function MapLibreMap({
       applySwipeLayer(map, swipeOnRef.current);
       applyPublicLand(map, publicLandOnRef.current, publicLandDataRef.current);
       applyWalkingRings(map, walkingOnRef.current, walkingDataRef.current);
+      applyUserAccuracy(map, userFixRef.current);
     });
 
     map.on("zoomend", () => setZoom(map.getZoom()));
@@ -592,6 +635,38 @@ export function MapLibreMap({
     map.easeTo({ center: [selectedPoint.lng, selectedPoint.lat], duration: 400 });
   }, [selectedPoint.lat, selectedPoint.lng]);
 
+  // Live position dot and accuracy circle while the phone follows the user.
+  useEffect(() => {
+    userFixRef.current = userFix;
+    const map = mapRef.current;
+    if (!map) return;
+    if (map.isStyleLoaded()) applyUserAccuracy(map, userFix);
+    if (!userFix) {
+      userMarkerRef.current?.remove();
+      userMarkerRef.current = null;
+      return;
+    }
+    if (!userMarkerRef.current) {
+      const el = document.createElement("div");
+      el.className = "geosight-user-dot";
+      el.setAttribute("role", "img");
+      el.setAttribute("aria-label", "Your position");
+      userMarkerRef.current = new maplibregl.Marker({ element: el })
+        .setLngLat([userFix.lng, userFix.lat])
+        .addTo(map);
+    } else {
+      userMarkerRef.current.setLngLat([userFix.lng, userFix.lat]);
+    }
+  }, [userFix]);
+
+  useEffect(
+    () => () => {
+      userMarkerRef.current?.remove();
+      userMarkerRef.current = null;
+    },
+    [],
+  );
+
   // Sync region polygon.
   useEffect(() => {
     const map = mapRef.current;
@@ -688,7 +763,7 @@ export function MapLibreMap({
               <button
                 type="button"
                 onClick={() => setSwipeOn(false)}
-                className="min-h-9 rounded-full bg-white/15 px-3 font-semibold"
+                className="min-h-11 rounded-full bg-white/15 px-4 font-semibold"
               >
                 Exit swipe
               </button>

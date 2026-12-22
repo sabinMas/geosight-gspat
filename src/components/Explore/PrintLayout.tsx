@@ -1,7 +1,6 @@
 "use client";
 
 import { type RefObject, useMemo, useState } from "react";
-import { toPng } from "html-to-image";
 import { FileOutput, Printer, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GeodataResult, SiteScore } from "@/types";
@@ -82,7 +81,7 @@ export function PrintLayout({
       const mapSnapshot = sections.mapSnapshot ? await captureMapSnapshot() : null;
       const activeCardsSnapshot =
         sections.activeCardContents && workspaceContentRef.current
-          ? await toPng(workspaceContentRef.current, {
+          ? await (await import("html-to-image")).toPng(workspaceContentRef.current, {
               cacheBust: true,
               pixelRatio: 2,
               backgroundColor: "#08141d",

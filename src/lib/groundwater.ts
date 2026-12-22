@@ -1,6 +1,7 @@
 import { EXTERNAL_TIMEOUTS, fetchWithTimeout } from "@/lib/network";
 import { calculateDistanceKm } from "@/lib/nearby-places";
 import { Coordinates } from "@/types";
+import { isInUsTerritory } from "@/lib/us-territory";
 
 export interface GroundwaterWell {
   siteNumber: string;
@@ -92,7 +93,7 @@ type MonitoringLocationCollection = {
 };
 
 function isUsCoordinate({ lat, lng }: Coordinates) {
-  return lat >= 18 && lat <= 72 && lng >= -180 && lng <= -64;
+  return isInUsTerritory(lat, lng);
 }
 
 function parseNullableNumber(value: string | number | null | undefined) {
