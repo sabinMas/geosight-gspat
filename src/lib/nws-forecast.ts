@@ -1,5 +1,6 @@
 import { Coordinates, GeodataResult, WeatherForecastDay } from "@/types";
 import { EXTERNAL_TIMEOUTS, fetchWithTimeout } from "@/lib/network";
+import { isInUsTerritory } from "@/lib/us-territory";
 
 /**
  * Backup forecast from the US National Weather Service, used when Open-Meteo
@@ -25,7 +26,7 @@ const NWS_HOST = "https://api.weather.gov/";
 
 export function isNwsCoordinate(coords: Coordinates) {
   // Lower 48, Alaska, Hawaii, Puerto Rico and the US Virgin Islands.
-  return coords.lat >= 17.5 && coords.lat <= 72 && coords.lng >= -180 && coords.lng <= -64;
+  return isInUsTerritory(coords.lat, coords.lng);
 }
 
 function toCelsius(value: number | null | undefined, unit: string | undefined) {

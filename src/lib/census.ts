@@ -1,6 +1,7 @@
 import { Coordinates, GeodataResult } from "@/types";
 import { EXTERNAL_TIMEOUTS, fetchWithTimeout } from "@/lib/network";
 import { fetchEurostatDemographics, supportsEurostatCountry } from "@/lib/eurostat";
+import { isInUsTerritory } from "@/lib/us-territory";
 
 type FccAreaResponse = {
   results?: Array<{
@@ -35,7 +36,7 @@ function parseNullableNumber(value: string | undefined) {
 }
 
 function isLikelyUsCoordinate(coords: Coordinates) {
-  return coords.lat >= 18 && coords.lat <= 72 && coords.lng >= -180 && coords.lng <= -64;
+  return isInUsTerritory(coords.lat, coords.lng);
 }
 
 async function reverseGeocodeCountry(coords: Coordinates) {

@@ -155,7 +155,7 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     title: "Elevation profile",
     summary: "Inspect a sampled terrain transect through the region.",
     questionAnswered: "How does elevation change across the active region?",
-    regionCoverage: "US high-res via USGS; global fallback via OpenTopoData",
+    regionCoverage: "US high-res via USGS; global via Copernicus 90 m (Open-Meteo)",
     failureMode: "Returns partial or null transect values when elevation providers fail",
     freshnessWindow: "On demand with 6 hour elevation caching",
     nextActions: ["Adjust transect length", "Pair with terrain viewer", "Use slope context in analysis"],

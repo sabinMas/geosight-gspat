@@ -66,6 +66,19 @@ export function lidarTileUrl(rasterFunction: string): string {
   );
 }
 
+/**
+ * The same 3DEP rendering for Cesium's UrlTemplateImageryProvider, which fills
+ * in each Web Mercator tile's bounds with its own template tags.
+ */
+export function lidarCesiumTileUrl(rasterFunction: string): string {
+  const rule = encodeURIComponent(JSON.stringify({ rasterFunction }));
+  return (
+    `${THREE_DEP_IMAGE_SERVER}?bbox={westProjected},{southProjected},{eastProjected},{northProjected}` +
+    `&bboxSR=3857&imageSR=3857&size={width},{height}&format=png&transparent=true` +
+    `&renderingRule=${rule}&f=image`
+  );
+}
+
 export function lidarSourceId(id: LidarOverlayId): string {
   return `lidar-${id}`;
 }

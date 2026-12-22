@@ -1,6 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
 import { getGeodataCache, setGeodataCache } from "@/lib/user-storage";
+import {
+  collectFailedSources,
+  decideGeodataCachePolicy,
+  GEODATA_ERROR_CACHE_CONTROL,
+} from "@/lib/geodata-cache-policy";
 import { getClimateHistory } from "@/lib/climate-history";
 import { getNearbyGroundwaterWells } from "@/lib/groundwater";
 import { createDeadline } from "@/lib/deadline";
@@ -39,11 +44,13 @@ import {
 import { buildRegistryAwareSourceMeta, downgradeEmptyLiveSources } from "@/lib/source-metadata";
 import { sanitizeStreamGauges } from "@/lib/stream-gauges";
 import { fetchEarthquakeSummary } from "@/lib/usgs-earthquakes";
-import { fetchElevation } from "@/lib/usgs";
+import { ELEVATION_SOURCE_LABELS, fetchElevationWithSource } from "@/lib/usgs";
 import { getNearbyStreamGauges } from "@/lib/water";
+import { getNearbyCanadianGauges, isNearCanada } from "@/lib/eccc-hydrometric";
 import { getSolarResource } from "@/lib/solar-resource";
 import { getTerrainDerivatives } from "@/lib/terrain-derivatives";
 import { DatasetAttemptSummary, GeodataResult, SourceDomain } from "@/types";
+import { isInUsTerritory } from "@/lib/us-territory";
 
 // Simple tracker for recording provider call attempts and outcomes
 class DatasetTracker {
@@ -128,7 +135,7 @@ const PROVIDER_TIMEOUTS = {
 } as const;
 
 function isLikelyUsCoordinate(lat: number, lng: number) {
-  return lat >= 18 && lat <= 72 && lng >= -180 && lng <= -64;
+  return isInUsTerritory(lat, lng);
 }
 
 function isLikelyEuropeanCoordinate(lat: number, lng: number) {
@@ -303,6 +310,16 @@ export async function GET(request: NextRequest) {
         "stream gauges",
       )
     : Promise.resolve([]);
+  // Canadian gauges for points in or near Canada. Near the border both
+  // networks are asked, so a spot in the North Cascades sees gauges on both sides.
+  const askCanadianGauges = isNearCanada({ lat, lng });
+  const canadianGaugePromise = askCanadianGauges
+    ? timed(
+        getNearbyCanadianGauges({ lat, lng }),
+        PROVIDER_TIMEOUTS.water,
+        "canadian stream gauges",
+      )
+    : Promise.resolve([]);
   const groundwaterPromise = isUsPoint
     ? timed(
         getNearbyGroundwaterWells({ lat, lng }),
@@ -375,9 +392,10 @@ export async function GET(request: NextRequest) {
     solarResourceResult,
     nwsAlertResult,
     terrainDerivativesResult,
+    canadianGaugeResult,
   ] =
     await Promise.allSettled([
-      timed(fetchElevation({ lat, lng }), GEODATA_BUDGET_MS, "elevation"),
+      timed(fetchElevationWithSource({ lat, lng }), GEODATA_BUDGET_MS, "elevation"),
       timed(
         fetchNearbyInfrastructure(bbox),
         PROVIDER_TIMEOUTS.infrastructure,
@@ -414,10 +432,9 @@ export async function GET(request: NextRequest) {
         PROVIDER_TIMEOUTS.terrainDerivatives,
         "terrain derivatives",
       ),
+      canadianGaugePromise,
     ]);
   const responseHeaders = {
-    // Weather and alerts go stale fast, so keep the CDN copy as short as the 1-hour Redis cache.
-    "Cache-Control": "s-maxage=3600, stale-while-revalidate=600",
     ...rateLimitHeaders(rateLimit),
     "X-Cache": "MISS",
   };
@@ -491,10 +508,16 @@ export async function GET(request: NextRequest) {
       isUsPoint && broadbandResult.status === "fulfilled"
         ? broadbandResult.value
         : eurostatBroadband;
-    const streamGauges =
-      isUsPoint && waterGaugeResult.status === "fulfilled"
-        ? sanitizeStreamGauges(waterGaugeResult.value)
+    const usGauges =
+      isUsPoint && waterGaugeResult.status === "fulfilled" ? waterGaugeResult.value : [];
+    const canadianGauges =
+      askCanadianGauges && canadianGaugeResult.status === "fulfilled"
+        ? canadianGaugeResult.value
         : [];
+    if (canadianGaugeResult.status === "rejected") {
+      console.warn(`[geodata] ECCC hydrometric failed: ${String(canadianGaugeResult.reason)}`);
+    }
+    const streamGauges = sanitizeStreamGauges([...usGauges, ...canadianGauges]);
     const hasSoilProfile =
       soilProfile !== null && Object.values(soilProfile).some((value) => value !== null);
     const hasSeismicDesign =
@@ -504,7 +527,7 @@ export async function GET(request: NextRequest) {
 
     const assembledData = {
       coordinates: { lat, lng },
-      elevationMeters: elevationResult.status === "fulfilled" ? elevationResult.value : null,
+      elevationMeters: elevationResult.status === "fulfilled" ? elevationResult.value.value : null,
       nearestWaterBody: buildNearestFeature({ lat, lng }, waterways, "Nearby mapped waterway"),
       nearestRoad: buildNearestFeature({ lat, lng }, roads, "Road network"),
       nearestPower: buildNearestFeature({ lat, lng }, power, "Transmission infrastructure"),
@@ -587,28 +610,35 @@ export async function GET(request: NextRequest) {
 
     Object.assign(partial, assembledData);
 
+    const elevationSource =
+      elevationResult.status === "fulfilled" && elevationResult.value.value !== null
+        ? elevationResult.value.source
+        : null;
     const geodata: GeodataResult = {
       ...assembledData,
       sources: {
       elevation: buildRegistryAwareSourceMeta({
         id: "elevation",
         label: "Elevation",
-        provider: isLikelyUsCoordinate(lat, lng) ? "USGS National Map EPQS" : "OpenTopoData SRTM",
+        // Name the model that actually answered, not the one we tried first.
+        provider: elevationSource
+          ? ELEVATION_SOURCE_LABELS[elevationSource]
+          : isLikelyUsCoordinate(lat, lng)
+            ? ELEVATION_SOURCE_LABELS["usgs-epqs"]
+            : ELEVATION_SOURCE_LABELS["open-meteo-copernicus"],
         domain: "terrain",
         context: registryContext,
-        status:
-          elevationResult.status === "fulfilled" && elevationResult.value !== null
-            ? "live"
-            : "unavailable",
+        status: elevationSource ? "live" : "unavailable",
         lastUpdated: now,
         freshness: "On-demand request",
-        coverage: "US high-res via USGS EPQS; global fallback via OpenTopoData SRTM",
+        coverage:
+          "US high-res via USGS EPQS (about 10 m); global via Copernicus DEM GLO-90 (Open-Meteo), with OpenTopoData SRTM as a backup",
         confidence:
-          elevationResult.status === "fulfilled" && elevationResult.value !== null
-            ? isLikelyUsCoordinate(lat, lng)
-              ? "Direct point elevation lookup with region-aware fallback."
-              : "Direct point elevation lookup from the global SRTM fallback."
-            : "No elevation response was returned for this point.",
+          elevationSource === "usgs-epqs"
+            ? "Direct point elevation lookup from USGS 3DEP."
+            : elevationSource
+              ? "Direct point elevation lookup from a global 90 m elevation model."
+              : "No elevation response was returned for this point.",
       }),
       infrastructure: buildRegistryAwareSourceMeta({
         id: "infrastructure",
@@ -851,24 +881,31 @@ export async function GET(request: NextRequest) {
       water: buildRegistryAwareSourceMeta({
         id: "water-gauges",
         label: "Stream gauges",
-        provider: "USGS Water Services",
+        provider:
+          isUsPoint && askCanadianGauges
+            ? "USGS Water Services + ECCC Hydrometric"
+            : askCanadianGauges
+              ? "ECCC Hydrometric (Water Survey of Canada)"
+              : "USGS Water Services",
         domain: "hydrology",
         context: registryContext,
         status:
-          !isUsPoint
+          !isUsPoint && !askCanadianGauges
             ? "unavailable"
-            : waterGaugeResult.status === "fulfilled" && waterGaugeResult.value.length > 0
+            : streamGauges.length > 0
               ? "live"
               : "limited",
         lastUpdated: now,
-        freshness: "Cached up to 15 minutes for discharge and 30 minutes for gauge metadata",
-        coverage: "United States stream gauge network",
+        freshness: isUsPoint
+          ? "Cached up to 15 minutes for discharge and 30 minutes for gauge metadata"
+          : "Latest 5-minute reading from each station",
+        coverage: "United States (USGS) and Canada (Water Survey of Canada) stream gauge networks",
         confidence:
-          !isUsPoint
-            ? "USGS Water Services is currently only used for US gauges."
-            : waterGaugeResult.status === "fulfilled" && waterGaugeResult.value.length > 0
-              ? "Direct live discharge readings from nearby active USGS stream gauges."
-              : "No nearby active USGS discharge gauges were returned within the current search radius.",
+          !isUsPoint && !askCanadianGauges
+            ? "Live stream gauges are currently used for the US and Canada only."
+            : streamGauges.length > 0
+              ? "Direct live readings from nearby active stream gauges."
+              : "No nearby active stream gauges were returned within the current search radius.",
       }),
       groundwater: buildRegistryAwareSourceMeta({
         id: "groundwater",
@@ -1103,7 +1140,7 @@ export async function GET(request: NextRequest) {
       }),
     },
       sourceNotes: [
-      "Elevation via USGS EPQS in the US, with OpenTopoData SRTM fallback for global coverage.",
+      "Elevation via USGS EPQS in the US, and the Copernicus 90 m DEM (Open-Meteo) everywhere else, with OpenTopoData SRTM as a backup.",
       "Overpass OSM features for roads, power lines, waterways, amenities, and land-use context.",
       "Open-Meteo current weather, forecast, and air-quality snapshots.",
       "USGS earthquake event feed summarized within 250 km over the last 30 days.",
@@ -1149,17 +1186,44 @@ export async function GET(request: NextRequest) {
       terrainDerivatives: geodata.terrainDerivatives,
     });
 
-    // Cache the assembled result (fire-and-forget). Skip it when the weather
-    // didn't come back, so the next visitor gets a fresh try at the forecast.
-    if (geodata.weatherForecast.length > 0) {
-      setGeodataCache(lat, lng, geodata);
+    // Decide how long this result may be cached. A result with holes in it
+    // (weather missing, or core sources that timed out) is kept briefly or
+    // not at all, so the next visitor gets a fresh try once the source recovers.
+    const failedCoreSources = collectFailedSources(
+      {
+        infrastructure: infrastructureResult,
+        climate: climateResult,
+        earthquakes: hazardResult,
+        "flood zone": floodZoneResult,
+        "terrain derivatives": terrainDerivativesResult,
+      },
+      ["infrastructure", "climate", "earthquakes", "flood zone", "terrain derivatives"],
+    );
+    if (geodata.elevationMeters === null || elevationResult.status === "rejected") {
+      failedCoreSources.push("elevation");
+    }
+    const cachePolicy = decideGeodataCachePolicy({
+      hasWeather: geodata.weatherForecast.length > 0,
+      failedCoreSources,
+    });
+
+    if (cachePolicy.redisTtlSeconds > 0) {
+      // Write after the response is sent; after() keeps the function alive for it.
+      after(() => setGeodataCache(lat, lng, geodata, cachePolicy.redisTtlSeconds));
     }
 
     // Optionally include dataset attempt tracking in response
     const response = includeAttempts ? { ...geodata, datasetAttempts: tracker.getAttempts() } : geodata;
 
     return NextResponse.json(response, {
-      headers: responseHeaders,
+      headers: {
+        ...responseHeaders,
+        "Cache-Control": cachePolicy.cacheControl,
+        "X-Geodata-Completeness": cachePolicy.level,
+        ...(cachePolicy.failedSources.length > 0
+          ? { "X-Geodata-Missing": cachePolicy.failedSources.join(", ") }
+          : {}),
+      },
     });
   } catch (error) {
     // Capture error to Sentry with regional context
@@ -1185,7 +1249,7 @@ export async function GET(request: NextRequest) {
       },
       {
         status: 500,
-        headers: responseHeaders,
+        headers: { ...responseHeaders, "Cache-Control": GEODATA_ERROR_CACHE_CONTROL },
       },
     );
   }
