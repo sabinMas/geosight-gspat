@@ -41,6 +41,7 @@ import { sanitizeStreamGauges } from "@/lib/stream-gauges";
 import { fetchEarthquakeSummary } from "@/lib/usgs-earthquakes";
 import { ELEVATION_SOURCE_LABELS, fetchElevationWithSource } from "@/lib/usgs";
 import { getNearbyStreamGauges } from "@/lib/water";
+import { getNearbyCanadianGauges, isNearCanada } from "@/lib/eccc-hydrometric";
 import { getSolarResource } from "@/lib/solar-resource";
 import { getTerrainDerivatives } from "@/lib/terrain-derivatives";
 import { DatasetAttemptSummary, GeodataResult, SourceDomain } from "@/types";
@@ -304,6 +305,16 @@ export async function GET(request: NextRequest) {
         "stream gauges",
       )
     : Promise.resolve([]);
+  // Canadian gauges for points in or near Canada. Near the border both
+  // networks are asked, so a spot in the North Cascades sees gauges on both sides.
+  const askCanadianGauges = isNearCanada({ lat, lng });
+  const canadianGaugePromise = askCanadianGauges
+    ? timed(
+        getNearbyCanadianGauges({ lat, lng }),
+        PROVIDER_TIMEOUTS.water,
+        "canadian stream gauges",
+      )
+    : Promise.resolve([]);
   const groundwaterPromise = isUsPoint
     ? timed(
         getNearbyGroundwaterWells({ lat, lng }),
@@ -376,6 +387,7 @@ export async function GET(request: NextRequest) {
     solarResourceResult,
     nwsAlertResult,
     terrainDerivativesResult,
+    canadianGaugeResult,
   ] =
     await Promise.allSettled([
       timed(fetchElevationWithSource({ lat, lng }), GEODATA_BUDGET_MS, "elevation"),
@@ -415,6 +427,7 @@ export async function GET(request: NextRequest) {
         PROVIDER_TIMEOUTS.terrainDerivatives,
         "terrain derivatives",
       ),
+      canadianGaugePromise,
     ]);
   const responseHeaders = {
     // Weather and alerts go stale fast, so keep the CDN copy as short as the 1-hour Redis cache.
@@ -492,10 +505,16 @@ export async function GET(request: NextRequest) {
       isUsPoint && broadbandResult.status === "fulfilled"
         ? broadbandResult.value
         : eurostatBroadband;
-    const streamGauges =
-      isUsPoint && waterGaugeResult.status === "fulfilled"
-        ? sanitizeStreamGauges(waterGaugeResult.value)
+    const usGauges =
+      isUsPoint && waterGaugeResult.status === "fulfilled" ? waterGaugeResult.value : [];
+    const canadianGauges =
+      askCanadianGauges && canadianGaugeResult.status === "fulfilled"
+        ? canadianGaugeResult.value
         : [];
+    if (canadianGaugeResult.status === "rejected") {
+      console.warn(`[geodata] ECCC hydrometric failed: ${String(canadianGaugeResult.reason)}`);
+    }
+    const streamGauges = sanitizeStreamGauges([...usGauges, ...canadianGauges]);
     const hasSoilProfile =
       soilProfile !== null && Object.values(soilProfile).some((value) => value !== null);
     const hasSeismicDesign =
@@ -859,24 +878,31 @@ export async function GET(request: NextRequest) {
       water: buildRegistryAwareSourceMeta({
         id: "water-gauges",
         label: "Stream gauges",
-        provider: "USGS Water Services",
+        provider:
+          isUsPoint && askCanadianGauges
+            ? "USGS Water Services + ECCC Hydrometric"
+            : askCanadianGauges
+              ? "ECCC Hydrometric (Water Survey of Canada)"
+              : "USGS Water Services",
         domain: "hydrology",
         context: registryContext,
         status:
-          !isUsPoint
+          !isUsPoint && !askCanadianGauges
             ? "unavailable"
-            : waterGaugeResult.status === "fulfilled" && waterGaugeResult.value.length > 0
+            : streamGauges.length > 0
               ? "live"
               : "limited",
         lastUpdated: now,
-        freshness: "Cached up to 15 minutes for discharge and 30 minutes for gauge metadata",
-        coverage: "United States stream gauge network",
+        freshness: isUsPoint
+          ? "Cached up to 15 minutes for discharge and 30 minutes for gauge metadata"
+          : "Latest 5-minute reading from each station",
+        coverage: "United States (USGS) and Canada (Water Survey of Canada) stream gauge networks",
         confidence:
-          !isUsPoint
-            ? "USGS Water Services is currently only used for US gauges."
-            : waterGaugeResult.status === "fulfilled" && waterGaugeResult.value.length > 0
-              ? "Direct live discharge readings from nearby active USGS stream gauges."
-              : "No nearby active USGS discharge gauges were returned within the current search radius.",
+          !isUsPoint && !askCanadianGauges
+            ? "Live stream gauges are currently used for the US and Canada only."
+            : streamGauges.length > 0
+              ? "Direct live readings from nearby active stream gauges."
+              : "No nearby active stream gauges were returned within the current search radius.",
       }),
       groundwater: buildRegistryAwareSourceMeta({
         id: "groundwater",
