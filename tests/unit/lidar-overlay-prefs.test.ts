@@ -3,7 +3,13 @@ import {
   orderedOverlays,
   parseStoredLidarOverlays,
 } from "@/lib/lidar-overlay-prefs";
-import { lidarCesiumTileUrl, lidarTileUrl } from "@/lib/map-layers";
+import {
+  LIDAR_OVERLAYS,
+  lidarCesiumTileUrl,
+  lidarTileUrl,
+  overlayCesiumTileUrl,
+  overlayTileUrl,
+} from "@/lib/map-layers";
 
 describe("parseStoredLidarOverlays", () => {
   it("uses the default when nothing is saved", () => {
@@ -44,5 +50,35 @@ describe("lidarCesiumTileUrl", () => {
     expect(url).toContain(`renderingRule=${rule}`);
     expect(lidarTileUrl("Slope Map")).toContain(`renderingRule=${rule}`);
     expect(url.split("?")[0]).toBe(lidarTileUrl("Slope Map").split("?")[0]);
+  });
+});
+
+describe("1 m LiDAR coverage overlay", () => {
+  const coverage = LIDAR_OVERLAYS.find((overlay) => overlay.id === "coverage");
+
+  it("is offered beside the bare-earth layers and draws from state-wide zoom", () => {
+    expect(coverage?.kind).toBe("coverage");
+    expect(coverage?.minZoom).toBeLessThan(6);
+    expect(parseStoredLidarOverlays('["coverage"]')).toEqual(["coverage"]);
+  });
+
+  it("asks the 3DEP index for the 1 meter footprints in 2D and 3D", () => {
+    if (!coverage) throw new Error("coverage overlay missing");
+    const flat = overlayTileUrl(coverage);
+    const globe = overlayCesiumTileUrl(coverage);
+    for (const url of [flat, globe]) {
+      expect(url).toContain("3DEPElevationIndex/MapServer/export");
+      expect(url).toContain("layers=show:1");
+      expect(url).toContain("transparent=true");
+    }
+    expect(flat).toContain("bbox={bbox-epsg-3857}");
+    expect(globe).toContain("bbox={westProjected},{southProjected},{eastProjected},{northProjected}");
+  });
+
+  it("leaves the bare-earth layers on the elevation service", () => {
+    const hillshade = LIDAR_OVERLAYS.find((overlay) => overlay.id === "hillshade");
+    if (!hillshade) throw new Error("hillshade overlay missing");
+    expect(overlayTileUrl(hillshade)).toBe(lidarTileUrl(hillshade.rasterFunction));
+    expect(overlayCesiumTileUrl(hillshade)).toBe(lidarCesiumTileUrl(hillshade.rasterFunction));
   });
 });

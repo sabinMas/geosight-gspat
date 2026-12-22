@@ -13,7 +13,8 @@ import {
 import {
   LIDAR_OVERLAYS,
   US_3DEP_BOUNDS,
-  lidarCesiumTileUrl,
+  overlayCesiumTileUrl,
+  type LidarOverlay,
   type LidarOverlayId,
 } from "@/lib/map-layers";
 import { orderedOverlays } from "@/lib/lidar-overlay-prefs";
@@ -34,10 +35,10 @@ function isViewerUsable(viewer: Viewer | null | undefined): viewer is Viewer {
   return !!viewer && !viewer.isDestroyed();
 }
 
-function makeProvider(rasterFunction: string): UrlTemplateImageryProvider {
+function makeProvider(overlay: LidarOverlay): UrlTemplateImageryProvider {
   const [west, south, east, north] = US_3DEP_BOUNDS;
   return new UrlTemplateImageryProvider({
-    url: lidarCesiumTileUrl(rasterFunction),
+    url: overlayCesiumTileUrl(overlay),
     tilingScheme: new WebMercatorTilingScheme(),
     rectangle: Rectangle.fromDegrees(west, south, east, north),
     tileWidth: 256,
@@ -84,7 +85,7 @@ export function useCesiumLidarLayers({
       if (!overlay) continue;
       let layer = layers.get(id);
       if (!layer || !viewer.imageryLayers.contains(layer)) {
-        layer = viewer.imageryLayers.addImageryProvider(makeProvider(overlay.rasterFunction));
+        layer = viewer.imageryLayers.addImageryProvider(makeProvider(overlay));
         layers.set(id, layer);
       }
       layer.alpha = overlay.opacity;
@@ -119,7 +120,7 @@ export function useCesiumLidarLayers({
     if (!existing || !viewer.imageryLayers.contains(existing)) {
       const hillshade = LIDAR_OVERLAYS.find((item) => item.id === "hillshade");
       if (!hillshade) return;
-      const layer = viewer.imageryLayers.addImageryProvider(makeProvider(hillshade.rasterFunction));
+      const layer = viewer.imageryLayers.addImageryProvider(makeProvider(hillshade));
       layer.alpha = 1;
       layer.splitDirection = SplitDirection.RIGHT;
       viewer.imageryLayers.raiseToTop(layer);
