@@ -481,6 +481,9 @@ export function FieldBrief({
   const today = geodata.weatherForecast?.[0];
   const terrain = geodata.terrainDerivatives;
   const alerts = geodata.weatherAlerts?.alerts ?? [];
+  // A US spot where the alert check failed (as opposed to "no alerts").
+  const alertsUnchecked =
+    !geodata.weatherAlerts && geodata.sources?.weatherAlerts?.status === "limited";
   const fires = geodata.hazards?.activeFireCount7d ?? null;
   const gauge = geodata.streamGauges?.[0];
   const alertEnd = alerts[0] ? (alerts[0].ends ?? alerts[0].expires) : null;
@@ -540,6 +543,10 @@ export function FieldBrief({
           {alerts.length > 1 ? ` and ${alerts.length - 1} more weather alerts` : ""} in effect here
           {alertEndLabel ? ` until ${alertEndLabel}` : ""}.
         </div>
+      ) : alertsUnchecked ? (
+        <p role="status" className="rounded-2xl border border-[color:var(--border-soft)] px-3 py-2 text-sm text-[var(--muted-foreground)]">
+          Couldn&apos;t check National Weather Service alerts just now. Check weather.gov before you head out.
+        </p>
       ) : null}
 
       <div role="tablist" aria-label="Brief view" className="grid grid-cols-3 gap-1 rounded-full bg-[var(--surface-soft)] p-1">
