@@ -685,7 +685,7 @@ export function MapLibreMap({
               <button
                 type="button"
                 onClick={() => setSwipeOn(false)}
-                className="min-h-9 rounded-full bg-white/15 px-3 font-semibold"
+                className="min-h-11 rounded-full bg-white/15 px-4 font-semibold"
               >
                 Exit swipe
               </button>
