@@ -15,6 +15,7 @@ import {
   isInsideUs3depBounds,
   lidarSourceId,
   lidarTileUrl,
+  overlayTileUrl,
   type LidarOverlayId,
 } from "@/lib/map-layers";
 import {
@@ -90,10 +91,10 @@ function applyOverlays(map: maplibregl.Map, active: LidarOverlayId[]) {
     if (!map.getSource(sourceId)) {
       map.addSource(sourceId, {
         type: "raster",
-        tiles: [lidarTileUrl(overlay.rasterFunction)],
+        tiles: [overlayTileUrl(overlay)],
         tileSize: 256,
         bounds: US_3DEP_BOUNDS,
-        minzoom: 6,
+        minzoom: overlay.minZoom ?? 6,
         maxzoom: 17,
         attribution: USGS_ATTRIBUTION,
       });
@@ -108,7 +109,7 @@ function applyOverlays(map: maplibregl.Map, active: LidarOverlayId[]) {
           id: layerId,
           type: "raster",
           source: sourceId,
-          minzoom: 6,
+          minzoom: overlay.minZoom ?? 6,
           paint: { "raster-opacity": overlay.opacity, "raster-fade-duration": 150 },
         },
         before,
