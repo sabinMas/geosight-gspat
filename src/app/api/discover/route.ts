@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { runDiscoveryQuery } from "@/lib/discovery";
+import { DiscoveryError, runDiscoveryQuery } from "@/lib/discovery";
 import {
   applyRateLimit,
   createRateLimitResponse,
@@ -40,16 +40,22 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (error) {
+    // Only messages written for the user are shown; a timeout or network
+    // error gets a plain retry message instead of its internal wording.
+    const isUserFacing = error instanceof DiscoveryError;
+    if (!isUserFacing) {
+      console.warn(`[discover] failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
     return NextResponse.json(
       {
-        error:
-          error instanceof Error
-            ? error.message
-            : "GeoSight could not turn that prompt into a discovery shortlist.",
+        error: isUserFacing
+          ? error.message
+          : "GeoSight could not build a shortlist right now. Try again in a moment.",
+        retryable: !isUserFacing,
       },
       {
-        status: 422,
-        headers: rateLimitHeaders(rateLimit),
+        status: isUserFacing ? 422 : 502,
+        headers: { ...rateLimitHeaders(rateLimit), "Cache-Control": "no-store" },
       },
     );
   }
