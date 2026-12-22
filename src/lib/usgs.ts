@@ -5,9 +5,10 @@ import {
 } from "@/types";
 import { buildElevationTransect } from "@/lib/geospatial";
 import { EXTERNAL_TIMEOUTS, fetchWithTimeout } from "@/lib/network";
+import { isInUsTerritory } from "@/lib/us-territory";
 
 export function isLikelyUsCoordinate(coords: Coordinates) {
-  return coords.lat >= 18 && coords.lat <= 72 && coords.lng >= -180 && coords.lng <= -64;
+  return isInUsTerritory(coords.lat, coords.lng);
 }
 
 async function fetchElevationUsgs(coords: Coordinates) {
