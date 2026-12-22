@@ -44,6 +44,7 @@ import { getNearbyStreamGauges } from "@/lib/water";
 import { getSolarResource } from "@/lib/solar-resource";
 import { getTerrainDerivatives } from "@/lib/terrain-derivatives";
 import { DatasetAttemptSummary, GeodataResult, SourceDomain } from "@/types";
+import { isInUsTerritory } from "@/lib/us-territory";
 
 // Simple tracker for recording provider call attempts and outcomes
 class DatasetTracker {
@@ -128,7 +129,7 @@ const PROVIDER_TIMEOUTS = {
 } as const;
 
 function isLikelyUsCoordinate(lat: number, lng: number) {
-  return lat >= 18 && lat <= 72 && lng >= -180 && lng <= -64;
+  return isInUsTerritory(lat, lng);
 }
 
 function isLikelyEuropeanCoordinate(lat: number, lng: number) {

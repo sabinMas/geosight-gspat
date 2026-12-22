@@ -1,5 +1,6 @@
 import { EXTERNAL_TIMEOUTS, fetchWithTimeout } from "@/lib/network";
 import { Coordinates, SoilProfileExtended } from "@/types";
+import { isInUsTerritory } from "@/lib/us-territory";
 
 export interface SoilProfile {
   mapUnitName: string | null;
@@ -29,7 +30,7 @@ type SoilProfileResponse = {
 };
 
 function isUsCoordinate({ lat, lng }: Coordinates) {
-  return lat >= 18 && lat <= 72 && lng >= -180 && lng <= -64;
+  return isInUsTerritory(lat, lng);
 }
 
 function parseNullableNumber(value: unknown) {
