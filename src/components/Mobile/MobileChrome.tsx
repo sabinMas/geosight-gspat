@@ -2,15 +2,34 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, Crosshair, Globe, Map as MapIcon, MapPin, Sparkles, WifiOff } from "lucide-react";
+import {
+  ChevronLeft,
+  Crosshair,
+  Globe,
+  Map as MapIcon,
+  MapPin,
+  Navigation2,
+  Sparkles,
+  WifiOff,
+} from "lucide-react";
 import { SearchBar } from "@/components/Shell/SearchBar";
 import { MobileBottomSheet } from "@/components/Mobile/MobileBottomSheet";
 import { FieldBrief } from "@/components/Mobile/FieldBrief";
+import { SavedOnPhone } from "@/components/Mobile/SavedOnPhone";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { requestCompassPermission, useCompassHeading } from "@/hooks/useCompassHeading";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { getExplorerLensById } from "@/lib/explorer-lenses";
 import type { LandCheck } from "@/lib/land-status";
+import {
+  arrowRotation,
+  bearingDeg,
+  describeAccuracy,
+  describeWayToSpot,
+  fixFromPosition,
+  type UserFix,
+} from "@/lib/way-back";
 import { Coordinates, GeodataResult, LocationSearchResult, MissionProfile, SiteScore } from "@/types";
 
 type SnapPoint = "peek" | "half" | "full";
@@ -24,7 +43,10 @@ interface MobileChromeProps {
   score: SiteScore | null;
   loading: boolean;
   onLocate: (result: LocationSearchResult) => void;
-  onUserPositionChange?: (coords: { lat: number; lng: number } | null) => void;
+  /** The selected spot, for the "way back" line while following your position. */
+  spot?: Coordinates | null;
+  /** Every GPS fix while following, with its accuracy; null when following stops. */
+  onUserPositionChange?: (fix: UserFix | null) => void;
   /** Called with the first GPS fix after the user taps the locate button. */
   onUseMyLocation?: (coords: Coordinates) => void;
   onOpenChat: () => void;
@@ -36,6 +58,8 @@ interface MobileChromeProps {
   landCheck?: LandCheck;
   mapEngine?: "cesium" | "maplibre";
   onMapEngineChange?: (engine: "cesium" | "maplibre") => void;
+  /** Open a brief saved on this phone. */
+  onOpenSavedBrief?: (coords: Coordinates, name: string) => void;
 }
 
 export function MobileChrome({
@@ -46,6 +70,7 @@ export function MobileChrome({
   score,
   loading,
   onLocate,
+  spot = null,
   onUserPositionChange,
   onUseMyLocation,
   onOpenChat,
@@ -56,10 +81,12 @@ export function MobileChrome({
   landCheck = "unknown",
   mapEngine,
   onMapEngineChange,
+  onOpenSavedBrief,
 }: MobileChromeProps) {
   const [snap, setSnap] = useState<SnapPoint>("peek");
   const [tracking, setTracking] = useState(false);
   const [locateMessage, setLocateMessage] = useState<string | null>(null);
+  const [fix, setFix] = useState<UserFix | null>(null);
   const watchId = useRef<number | null>(null);
   const awaitingFirstFix = useRef(false);
   const online = useOnlineStatus();
@@ -70,6 +97,7 @@ export function MobileChrome({
       watchId.current = null;
     }
     setTracking(false);
+    setFix(null);
     onUserPositionChange?.(null);
   }, [onUserPositionChange]);
 
@@ -80,11 +108,15 @@ export function MobileChrome({
     }
     setTracking(true);
     setLocateMessage("Finding your position…");
+    // Ask for the compass inside the same tap; iPhones refuse the ask otherwise.
+    void requestCompassPermission();
     awaitingFirstFix.current = true;
     watchId.current = navigator.geolocation.watchPosition(
       (pos) => {
-        const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        onUserPositionChange?.(coords);
+        const nextFix = fixFromPosition(pos);
+        const coords = { lat: nextFix.lat, lng: nextFix.lng };
+        setFix(nextFix);
+        onUserPositionChange?.(nextFix);
         if (awaitingFirstFix.current) {
           awaitingFirstFix.current = false;
           setLocateMessage(null);
@@ -94,6 +126,8 @@ export function MobileChrome({
       (positionError) => {
         awaitingFirstFix.current = false;
         setTracking(false);
+        setFix(null);
+        onUserPositionChange?.(null);
         if (watchId.current !== null) {
           navigator.geolocation.clearWatch(watchId.current);
         }
@@ -112,6 +146,16 @@ export function MobileChrome({
 
   const lensLabel = lensId ? getExplorerLensById(lensId)?.label : undefined;
   const scoreValue = score && !loading ? Math.round(score.total) : null;
+  const wayToSpot = tracking && fix && spot && locationReady ? describeWayToSpot(fix, spot) : null;
+  const wayBack =
+    wayToSpot && fix ? [wayToSpot, describeAccuracy(fix.accuracyM)].filter(Boolean).join(" · ") : null;
+  const compassHeading = useCompassHeading(tracking);
+  // Point the arrow with the compass, or with the direction of travel while walking.
+  const facing = compassHeading ?? fix?.headingDeg ?? null;
+  const arrowDeg =
+    wayToSpot && fix && spot && facing !== null && wayToSpot !== "You're at the spot"
+      ? arrowRotation(bearingDeg(fix, spot), facing)
+      : null;
 
   const peek = (
     <div className="flex items-center gap-3">
@@ -128,16 +172,29 @@ export function MobileChrome({
         <div className="truncate text-sm font-semibold text-[var(--foreground)]">
           {locationReady ? locationName : "Search a place to begin"}
         </div>
-        <div className="truncate text-xs text-[var(--muted-foreground)]">
-          {locationReady ? (lensLabel ?? profile.name) : "Tap the search above"}
-        </div>
+        {wayBack ? (
+          <div className="flex items-center gap-1 text-xs font-medium text-[var(--accent)]" aria-live="polite">
+            {arrowDeg !== null ? (
+              <Navigation2
+                aria-hidden="true"
+                className="h-3.5 w-3.5 shrink-0 fill-current transition-transform"
+                style={{ transform: `rotate(${Math.round(arrowDeg)}deg)` }}
+              />
+            ) : null}
+            <span className="truncate">{wayBack}</span>
+          </div>
+        ) : (
+          <div className="truncate text-xs text-[var(--muted-foreground)]">
+            {locationReady ? (lensLabel ?? profile.name) : "Tap the search above"}
+          </div>
+        )}
       </div>
       {locationReady ? (
         <Button
           type="button"
           size="icon"
           variant="default"
-          className="h-10 w-10 shrink-0 rounded-full"
+          className="h-11 w-11 shrink-0 rounded-full"
           onClick={(e) => {
             e.stopPropagation();
             onOpenChat();
@@ -165,6 +222,7 @@ export function MobileChrome({
         fieldAccessFailed={fieldAccessFailed}
         landCheck={landCheck}
         lensId={lensId}
+        spotName={locationReady ? locationName : null}
       />
 
       {locationReady ? (
@@ -178,6 +236,20 @@ export function MobileChrome({
           <Sparkles className="mr-2 h-4 w-4" />
           {online ? "Ask GeoSight about this place" : "Ask GeoSight needs signal"}
         </Button>
+      ) : null}
+
+      {onOpenSavedBrief ? (
+        <SavedOnPhone
+          geodata={locationReady && !loading ? geodata : null}
+          locationName={locationName}
+          locationReady={locationReady}
+          online={online}
+          showingSavedCopy={savedBriefAt !== null}
+          onOpen={(coords, name) => {
+            setSnap("half");
+            onOpenSavedBrief(coords, name);
+          }}
+        />
       ) : null}
     </div>
   );

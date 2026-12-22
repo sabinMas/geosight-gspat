@@ -68,7 +68,7 @@ function buildAvailabilityRating(gauges: StreamGaugeResult[]): {
   tone: "success" | "accent" | "warning" | "danger";
 } {
   if (!gauges.length) {
-    return { label: "No gauge data", description: "No active USGS stream gauges within 50 km", tone: "danger" };
+    return { label: "No gauge data", description: "No active stream gauges within 50 km", tone: "danger" };
   }
 
   const withFlow = gauges.filter((g) => g.dischargeCfs !== null && g.dischargeCfs > 0);
@@ -133,13 +133,13 @@ export function StreamGaugeCard({ geodata }: StreamGaugeCardProps) {
           tone="partial"
           eyebrow="Coverage"
           title="No active gauges within range"
-          description="No active USGS stream gauges were found within 50 km of this location. This card covers the contiguous United States only via USGS NWIS."
+          description="No active stream gauges were found within 50 km of this location. This card covers the United States (USGS) and Canada (Water Survey of Canada)."
           compact
         />
         <TrustSummaryPanel
           summary={trustSummary}
           sources={sources}
-          note="USGS National Water Information System — stream gauge network covers the contiguous US. International locations are not supported by this card."
+          note="USGS National Water Information System for the US and the Water Survey of Canada real-time network for Canada. Other countries are not covered by this card yet."
         />
       </WorkspaceCardShell>
     );
@@ -229,7 +229,7 @@ export function StreamGaugeCard({ geodata }: StreamGaugeCardProps) {
       <TrustSummaryPanel
         summary={trustSummary}
         sources={sources}
-        note="Discharge readings are instantaneous values from the USGS National Water Information System (NWIS) IV service. Flow classification uses normalized runoff index (CFS per square mile of drainage area) when available; falls back to raw CFS thresholds when drainage area is not mapped. This card covers the contiguous United States only."
+        note="Discharge readings are instantaneous values from the USGS National Water Information System (NWIS) in the US and the Water Survey of Canada real-time network in Canada (converted from m³/s to cfs). Flow classification uses normalized runoff index (CFS per square mile of drainage area) when available; falls back to raw CFS thresholds when drainage area is not mapped."
       />
     </WorkspaceCardShell>
   );

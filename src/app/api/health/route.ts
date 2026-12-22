@@ -61,6 +61,7 @@ async function buildHealthStatus(): Promise<HealthResponse> {
 
     // Weather
     ["open-meteo", () => checkOpenMeteo()],
+    ["nws-alerts", () => checkNwsAlerts()],
 
     // Hazards
     ["usgs-earthquakes", () => checkUSGSEarthquakes()],
@@ -68,6 +69,7 @@ async function buildHealthStatus(): Promise<HealthResponse> {
 
     // Land/Coverage
     ["osm", () => checkOpenStreetMap()],
+    ["overpass", () => checkOverpass()],
 
     // Seismic
     ["usgs-seismic", () => checkUSGSSeismic()],
@@ -101,79 +103,72 @@ async function buildHealthStatus(): Promise<HealthResponse> {
   };
 }
 
-// Simple health check functions for major data providers
-async function checkUSGSElevation(): Promise<number> {
+const HEALTH_USER_AGENT = "GeoSight/2.0 (+https://geosight-gspat.vercel.app)";
+
+/**
+ * Calls a provider and returns the latency. A 4xx/5xx answer counts as down:
+ * a rate-limited or broken provider is not "ok" just because it replied.
+ */
+async function probe(label: string, url: string, init: RequestInit = {}): Promise<number> {
   const start = Date.now();
-  await fetch("https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/identify", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: "geometry=%7B%22x%22:-120,%22y%22:38%7D&geometryType=esriGeometryPoint&f=json",
-    signal: AbortSignal.timeout(3000),
-  }).catch(() => {
-    throw new Error("USGS elevation unreachable");
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...init,
+      headers: { "User-Agent": HEALTH_USER_AGENT, ...(init.headers ?? {}) },
+      cache: "no-store",
+      signal: AbortSignal.timeout(3000),
+    });
+  } catch {
+    throw new Error(`${label} unreachable`);
+  }
+  if (!response.ok) {
+    throw new Error(`${label} answered HTTP ${response.status}`);
+  }
+  // Drain the body so the connection is released.
+  await response.arrayBuffer().catch(() => undefined);
   return Date.now() - start;
 }
 
-async function checkOpenTopoData(): Promise<number> {
-  const start = Date.now();
-  await fetch("https://api.opentopodata.org/v1/srtm30m?locations=-120,38", {
-    signal: AbortSignal.timeout(3000),
-  }).catch(() => {
-    throw new Error("OpenTopoData unreachable");
-  });
-  return Date.now() - start;
-}
+// The same endpoints the brief uses, so "ok" means the brief can get data.
+const checkUSGSElevation = () =>
+  probe(
+    "USGS elevation",
+    "https://epqs.nationalmap.gov/v1/json?x=-120&y=38&units=Meters&wkid=4326&includeDate=false",
+  );
 
-async function checkOpenMeteo(): Promise<number> {
-  const start = Date.now();
-  await fetch("https://api.open-meteo.com/v1/forecast?latitude=38&longitude=-120&current=temperature", {
-    signal: AbortSignal.timeout(3000),
-  }).catch(() => {
-    throw new Error("Open-Meteo unreachable");
-  });
-  return Date.now() - start;
-}
+const checkOpenTopoData = () =>
+  probe("OpenTopoData", "https://api.opentopodata.org/v1/srtm90m?locations=38,-120");
 
-async function checkUSGSEarthquakes(): Promise<number> {
-  const start = Date.now();
-  await fetch("https://earthquake.usgs.gov/fdsnws/event/1/query?format=json&limit=1&starttime=2024-01-01", {
-    signal: AbortSignal.timeout(3000),
-  }).catch(() => {
-    throw new Error("USGS earthquakes unreachable");
-  });
-  return Date.now() - start;
-}
+const checkOpenMeteo = () =>
+  probe(
+    "Open-Meteo",
+    "https://api.open-meteo.com/v1/forecast?latitude=38&longitude=-120&current=temperature_2m",
+  );
 
-async function checkGDACSAlerts(): Promise<number> {
-  const start = Date.now();
-  await fetch("https://www.gdacs.org/api/rss", {
-    signal: AbortSignal.timeout(3000),
-  }).catch(() => {
-    throw new Error("GDACS unreachable");
+const checkNwsAlerts = () =>
+  probe("NWS alerts", "https://api.weather.gov/alerts/active?point=38,-120", {
+    headers: { Accept: "application/geo+json" },
   });
-  return Date.now() - start;
-}
 
-async function checkOpenStreetMap(): Promise<number> {
-  const start = Date.now();
-  await fetch('https://api.openstreetmap.org/api/0.6/capabilities', {
-    signal: AbortSignal.timeout(3000),
-  }).catch(() => {
-    throw new Error("OpenStreetMap unreachable");
-  });
-  return Date.now() - start;
-}
+const checkUSGSEarthquakes = () =>
+  probe(
+    "USGS earthquakes",
+    "https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&limit=1&minmagnitude=4",
+  );
 
-async function checkUSGSSeismic(): Promise<number> {
-  const start = Date.now();
-  await fetch("https://earthquake.usgs.gov/earthquakes/search/geojson?starttime=2024-01-01&limit=1", {
-    signal: AbortSignal.timeout(3000),
-  }).catch(() => {
-    throw new Error("USGS seismic unreachable");
-  });
-  return Date.now() - start;
-}
+const checkGDACSAlerts = () => probe("GDACS", "https://www.gdacs.org/gdacsapi/api/Events/geteventlist/events4app");
+
+const checkOpenStreetMap = () =>
+  probe("OpenStreetMap", "https://api.openstreetmap.org/api/0.6/capabilities");
+
+const checkOverpass = () => probe("Overpass", "https://overpass-api.de/api/status");
+
+const checkUSGSSeismic = () =>
+  probe(
+    "USGS seismic design maps",
+    "https://earthquake.usgs.gov/ws/designmaps/asce7-22.json?latitude=38&longitude=-120&riskCategory=II&siteClass=D&title=GeoSight%20health",
+  );
 
 export async function GET() {
   try {

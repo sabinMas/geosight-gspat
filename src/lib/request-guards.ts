@@ -39,6 +39,8 @@ function getClientIdentifier(request: NextRequest) {
   return request.headers.get("x-real-ip") ?? "anonymous";
 }
 
+const UPSTASH_TIMEOUT_MS = 1_500;
+
 function getUpstashConfig() {
   const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
   const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
@@ -64,6 +66,8 @@ async function runUpstashCommand<T>(command: string[]) {
     },
     body: JSON.stringify(command),
     cache: "no-store",
+    // If Redis hangs, fall back to the in-memory limiter instead of hanging every route.
+    signal: AbortSignal.timeout(UPSTASH_TIMEOUT_MS),
   });
 
   if (!response.ok) {
