@@ -162,7 +162,7 @@ export function MobileChrome({
           type="button"
           size="icon"
           variant="default"
-          className="h-10 w-10 shrink-0 rounded-full"
+          className="h-11 w-11 shrink-0 rounded-full"
           onClick={(e) => {
             e.stopPropagation();
             onOpenChat();
