@@ -1,6 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
 import { getGeodataCache, setGeodataCache } from "@/lib/user-storage";
+import {
+  collectFailedSources,
+  decideGeodataCachePolicy,
+  GEODATA_ERROR_CACHE_CONTROL,
+} from "@/lib/geodata-cache-policy";
 import { getClimateHistory } from "@/lib/climate-history";
 import { getNearbyGroundwaterWells } from "@/lib/groundwater";
 import { createDeadline } from "@/lib/deadline";
@@ -430,8 +435,6 @@ export async function GET(request: NextRequest) {
       canadianGaugePromise,
     ]);
   const responseHeaders = {
-    // Weather and alerts go stale fast, so keep the CDN copy as short as the 1-hour Redis cache.
-    "Cache-Control": "s-maxage=3600, stale-while-revalidate=600",
     ...rateLimitHeaders(rateLimit),
     "X-Cache": "MISS",
   };
@@ -1183,17 +1186,44 @@ export async function GET(request: NextRequest) {
       terrainDerivatives: geodata.terrainDerivatives,
     });
 
-    // Cache the assembled result (fire-and-forget). Skip it when the weather
-    // didn't come back, so the next visitor gets a fresh try at the forecast.
-    if (geodata.weatherForecast.length > 0) {
-      setGeodataCache(lat, lng, geodata);
+    // Decide how long this result may be cached. A result with holes in it
+    // (weather missing, or core sources that timed out) is kept briefly or
+    // not at all, so the next visitor gets a fresh try once the source recovers.
+    const failedCoreSources = collectFailedSources(
+      {
+        infrastructure: infrastructureResult,
+        climate: climateResult,
+        earthquakes: hazardResult,
+        "flood zone": floodZoneResult,
+        "terrain derivatives": terrainDerivativesResult,
+      },
+      ["infrastructure", "climate", "earthquakes", "flood zone", "terrain derivatives"],
+    );
+    if (geodata.elevationMeters === null || elevationResult.status === "rejected") {
+      failedCoreSources.push("elevation");
+    }
+    const cachePolicy = decideGeodataCachePolicy({
+      hasWeather: geodata.weatherForecast.length > 0,
+      failedCoreSources,
+    });
+
+    if (cachePolicy.redisTtlSeconds > 0) {
+      // Write after the response is sent; after() keeps the function alive for it.
+      after(() => setGeodataCache(lat, lng, geodata, cachePolicy.redisTtlSeconds));
     }
 
     // Optionally include dataset attempt tracking in response
     const response = includeAttempts ? { ...geodata, datasetAttempts: tracker.getAttempts() } : geodata;
 
     return NextResponse.json(response, {
-      headers: responseHeaders,
+      headers: {
+        ...responseHeaders,
+        "Cache-Control": cachePolicy.cacheControl,
+        "X-Geodata-Completeness": cachePolicy.level,
+        ...(cachePolicy.failedSources.length > 0
+          ? { "X-Geodata-Missing": cachePolicy.failedSources.join(", ") }
+          : {}),
+      },
     });
   } catch (error) {
     // Capture error to Sentry with regional context
@@ -1219,7 +1249,7 @@ export async function GET(request: NextRequest) {
       },
       {
         status: 500,
-        headers: responseHeaders,
+        headers: { ...responseHeaders, "Cache-Control": GEODATA_ERROR_CACHE_CONTROL },
       },
     );
   }
