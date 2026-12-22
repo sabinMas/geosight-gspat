@@ -23,6 +23,7 @@ import {
   swipeFromKey,
   swipePercentFromPointer,
 } from "@/lib/swipe";
+import { useMapTerrain } from "@/hooks/useMapTerrain";
 import {
   PUBLIC_LAND_COLOR,
   PUBLIC_LAND_FILL_OPACITY,
@@ -360,6 +361,7 @@ export function MapLibreMap({
   const [publicLandOn, setPublicLandOn] = useState(false);
   const [publicLandState, setPublicLandState] = useState<PublicLandState>("idle");
   const [walkingOn, setWalkingOn] = useState(false);
+  const [terrainOn, setTerrainOn] = useState(false);
 
   onPointSelectRef.current = onPointSelect;
   regionRef.current = selectedRegion;
@@ -492,6 +494,8 @@ export function MapLibreMap({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useMapTerrain(mapRef, terrainOn);
 
   // Sync basemap when the view mode changes.
   useEffect(() => {
@@ -684,7 +688,8 @@ export function MapLibreMap({
   const insideUs = isInsideUs3depBounds(selectedPoint.lat, selectedPoint.lng);
   const swipeNeedsZoom = swipeOn && zoom < 6;
   const anyOverlay = overlays.length > 0;
-  const layerCount = overlays.length + (publicLandOn ? 1 : 0) + (walkingOn ? 1 : 0);
+  const layerCount =
+    overlays.length + (publicLandOn ? 1 : 0) + (walkingOn ? 1 : 0) + (terrainOn ? 1 : 0);
   const publicLandStatus: Record<PublicLandState, string | null> = {
     idle: null,
     loading: "Loading boundaries…",
@@ -817,6 +822,8 @@ export function MapLibreMap({
               type="button"
               onClick={() => {
                 setSwipeOn((on) => !on);
+                // The swipe's second map stays flat, so it can't line up with tilted terrain.
+                setTerrainOn(false);
                 setPanelOpen(false);
               }}
               aria-pressed={swipeOn}
@@ -830,6 +837,26 @@ export function MapLibreMap({
               </span>
               <span className="shrink-0 text-xs font-semibold text-[var(--accent)]">
                 {swipeOn ? "On" : "Off"}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTerrainOn((on) => !on);
+                setSwipeOn(false);
+                setPanelOpen(false);
+              }}
+              aria-pressed={terrainOn}
+              className="mt-2 flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border border-[color:var(--border-soft)] px-3 py-2 text-left hover:bg-[var(--surface-soft)]"
+            >
+              <span>
+                <span className="block font-medium">3D terrain</span>
+                <span className="block text-xs text-[var(--muted-foreground)]">
+                  Tilt the map to see ridges and valleys in 3D. Drag with two fingers, or right-drag, to look around.
+                </span>
+              </span>
+              <span className="shrink-0 text-xs font-semibold text-[var(--accent)]">
+                {terrainOn ? "On" : "Off"}
               </span>
             </button>
             <p className="mt-2 border-t border-[color:var(--border-soft)] pt-2 text-xs text-[var(--muted-foreground)]">
