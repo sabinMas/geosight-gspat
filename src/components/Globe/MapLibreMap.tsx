@@ -41,6 +41,7 @@ import {
   describeWalkingPace,
   walkingRingLabels,
 } from "@/lib/walking-rings";
+import { OfflineAreaSaver } from "@/components/Globe/OfflineAreaSaver";
 
 interface MapLibreMapProps {
   selectedPoint: Coordinates;
@@ -597,6 +598,8 @@ export function MapLibreMap({
     if (map?.isStyleLoaded()) applyRegion(map, selectedRegion);
   }, [selectedRegion]);
 
+  const getMap = useCallback(() => mapRef.current, []);
+
   const toggleOverlay = useCallback((id: LidarOverlayId) => {
     setOverlays((current) =>
       current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
@@ -826,6 +829,7 @@ export function MapLibreMap({
                 </div>
               ) : null}
             </div>
+            <OfflineAreaSaver getMap={getMap} center={selectedPoint} />
           </div>
         ) : null}
       </div>
