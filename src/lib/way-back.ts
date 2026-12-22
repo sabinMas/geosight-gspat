@@ -101,3 +101,32 @@ export function fixFromPosition(position: GeolocationPosition): UserFix {
     at: position.timestamp || Date.now(),
   };
 }
+
+/** The parts of a DeviceOrientationEvent the compass needs. */
+export interface OrientationReading {
+  alpha?: number | null;
+  absolute?: boolean;
+  webkitCompassHeading?: number;
+}
+
+/**
+ * Which way the top of the phone points, in degrees from north, from a
+ * device orientation reading. Null when the reading isn't tied to north.
+ * `screenAngleDeg` corrects for a phone held sideways.
+ */
+export function headingFromOrientation(reading: OrientationReading, screenAngleDeg = 0): number | null {
+  let heading: number | null = null;
+  if (typeof reading.webkitCompassHeading === "number" && Number.isFinite(reading.webkitCompassHeading)) {
+    heading = reading.webkitCompassHeading;
+  } else if (reading.absolute && typeof reading.alpha === "number" && Number.isFinite(reading.alpha)) {
+    // alpha grows counterclockwise from north.
+    heading = 360 - reading.alpha;
+  }
+  if (heading === null) return null;
+  return (((heading + screenAngleDeg) % 360) + 360) % 360;
+}
+
+/** How far to turn an arrow drawn pointing up so it points at the spot. */
+export function arrowRotation(bearingToSpotDeg: number, headingDeg: number): number {
+  return (((bearingToSpotDeg - headingDeg) % 360) + 360) % 360;
+}

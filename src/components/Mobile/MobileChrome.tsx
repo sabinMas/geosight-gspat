@@ -2,16 +2,33 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, Crosshair, Globe, Map as MapIcon, MapPin, Sparkles, WifiOff } from "lucide-react";
+import {
+  ChevronLeft,
+  Crosshair,
+  Globe,
+  Map as MapIcon,
+  MapPin,
+  Navigation2,
+  Sparkles,
+  WifiOff,
+} from "lucide-react";
 import { SearchBar } from "@/components/Shell/SearchBar";
 import { MobileBottomSheet } from "@/components/Mobile/MobileBottomSheet";
 import { FieldBrief } from "@/components/Mobile/FieldBrief";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { requestCompassPermission, useCompassHeading } from "@/hooks/useCompassHeading";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { getExplorerLensById } from "@/lib/explorer-lenses";
 import type { LandCheck } from "@/lib/land-status";
-import { describeAccuracy, describeWayToSpot, fixFromPosition, type UserFix } from "@/lib/way-back";
+import {
+  arrowRotation,
+  bearingDeg,
+  describeAccuracy,
+  describeWayToSpot,
+  fixFromPosition,
+  type UserFix,
+} from "@/lib/way-back";
 import { Coordinates, GeodataResult, LocationSearchResult, MissionProfile, SiteScore } from "@/types";
 
 type SnapPoint = "peek" | "half" | "full";
@@ -87,6 +104,8 @@ export function MobileChrome({
     }
     setTracking(true);
     setLocateMessage("Finding your position…");
+    // Ask for the compass inside the same tap; iPhones refuse the ask otherwise.
+    void requestCompassPermission();
     awaitingFirstFix.current = true;
     watchId.current = navigator.geolocation.watchPosition(
       (pos) => {
@@ -123,9 +142,15 @@ export function MobileChrome({
 
   const lensLabel = lensId ? getExplorerLensById(lensId)?.label : undefined;
   const scoreValue = score && !loading ? Math.round(score.total) : null;
+  const wayToSpot = tracking && fix && spot && locationReady ? describeWayToSpot(fix, spot) : null;
   const wayBack =
-    tracking && fix && spot && locationReady
-      ? [describeWayToSpot(fix, spot), describeAccuracy(fix.accuracyM)].filter(Boolean).join(" · ")
+    wayToSpot && fix ? [wayToSpot, describeAccuracy(fix.accuracyM)].filter(Boolean).join(" · ") : null;
+  const compassHeading = useCompassHeading(tracking);
+  // Point the arrow with the compass, or with the direction of travel while walking.
+  const facing = compassHeading ?? fix?.headingDeg ?? null;
+  const arrowDeg =
+    wayToSpot && fix && spot && facing !== null && wayToSpot !== "You're at the spot"
+      ? arrowRotation(bearingDeg(fix, spot), facing)
       : null;
 
   const peek = (
@@ -144,8 +169,15 @@ export function MobileChrome({
           {locationReady ? locationName : "Search a place to begin"}
         </div>
         {wayBack ? (
-          <div className="truncate text-xs font-medium text-[var(--accent)]" aria-live="polite">
-            {wayBack}
+          <div className="flex items-center gap-1 text-xs font-medium text-[var(--accent)]" aria-live="polite">
+            {arrowDeg !== null ? (
+              <Navigation2
+                aria-hidden="true"
+                className="h-3.5 w-3.5 shrink-0 fill-current transition-transform"
+                style={{ transform: `rotate(${Math.round(arrowDeg)}deg)` }}
+              />
+            ) : null}
+            <span className="truncate">{wayBack}</span>
           </div>
         ) : (
           <div className="truncate text-xs text-[var(--muted-foreground)]">
