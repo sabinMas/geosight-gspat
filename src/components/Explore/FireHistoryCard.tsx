@@ -86,6 +86,13 @@ export function FireHistoryCard({ geodata, lat, lng, appMode = "pro" }: FireHist
             </div>
           )}
 
+          {history.unavailableYears && history.unavailableYears.length > 0 ? (
+            <p className="text-xs leading-5 text-[var(--muted-foreground)]">
+              NASA FIRMS didn&apos;t return data for {history.unavailableYears.join(", ")}, so
+              those years are shown as empty, not as fire-free.
+            </p>
+          ) : null}
+
           {isExplorer && (
             <p className="text-sm leading-6 text-[var(--muted-foreground)]">
               {history.totalDetections > 0 ? (
