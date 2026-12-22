@@ -37,6 +37,7 @@ import {
   X,
 } from "lucide-react";
 import { DemoRunner } from "@/components/Demo/DemoRunner";
+import { DiscoveryTourCard } from "@/components/Discoveries/DiscoveryTourCard";
 import { MobileChrome } from "@/components/Mobile/MobileChrome";
 import { DEMO_SCENARIOS } from "@/lib/demo-scenarios";
 import { AnalysisOverviewBanner } from "@/components/Explore/AnalysisOverviewBanner";
@@ -2710,6 +2711,16 @@ export function ExploreWorkspace() {
         sourceNotes={data.geodata?.sourceNotes ?? []}
         onClose={data.closeReportPanel}
       />
+
+      {!activeDemoScenario ? (
+        <DiscoveryTourCard
+          onGo={(discovery) => {
+            setCalloutDismissed(false);
+            state.selectPoint({ lat: discovery.lat, lng: discovery.lng }, discovery.name);
+            data.handleLocationSelection();
+          }}
+        />
+      ) : null}
     </div>
   );
 }
