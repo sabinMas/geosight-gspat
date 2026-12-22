@@ -73,6 +73,7 @@ import {
 import { useGlobeDrawing, useGlobeDrawnShapes } from "@/hooks/useGlobeDrawing";
 import { useRouteDisplay } from "@/hooks/useRouteDisplay";
 import { CoordinateDisplay } from "./CoordinateDisplay";
+import { GlobeLidarPanel } from "./GlobeLidarPanel";
 import { DEFAULT_OVERLAY_LEGEND_ITEMS, LegendPanel } from "./LegendPanel";
 import { LayerState } from "./DataLayers";
 
@@ -2028,6 +2029,12 @@ export function CesiumGlobe({
           </div>
         </div>
       ) : null}
+
+      <GlobeLidarPanel
+        viewerRef={viewerRef}
+        viewerReady={viewerReady}
+        hidden={driveMode || captureMode}
+      />
 
       <CoordinateDisplay viewerRef={viewerRef} viewerReady={viewerReady} />
     </div>
