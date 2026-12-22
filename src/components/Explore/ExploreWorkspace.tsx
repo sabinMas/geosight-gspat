@@ -2100,6 +2100,10 @@ export function ExploreWorkspace() {
               <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-28 bg-gradient-to-b from-[var(--surface-overlay)] to-transparent" />
               {!webglAvailable ? (
                 <NoMapNotice />
+              ) : !state.mapEngineReady ? (
+                <div className="flex h-full items-center justify-center bg-[var(--surface-panel)] text-[var(--muted-foreground)]">
+                  Loading map...
+                </div>
               ) : state.mapEngine === "maplibre" ? (
                 <MapLibreMap
                   selectedPoint={state.selectedPoint}
@@ -2694,6 +2698,12 @@ export function ExploreWorkspace() {
         landCheck={data.landCheck}
         mapEngine={state.mapEngine}
         onMapEngineChange={state.setMapEngine}
+        onOpenSavedBrief={(coords, name) => {
+          state.setInitError(null);
+          setCalloutDismissed(false);
+          state.selectPoint(coords, name);
+          data.handleLocationSelection();
+        }}
       />
 
       {activeDemoScenario && (

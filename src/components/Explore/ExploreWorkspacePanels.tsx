@@ -1,57 +1,143 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { ReactNode } from "react";
 import { ChatPanel } from "@/components/Analysis/ChatPanel";
-import { ImageUpload } from "@/components/Analysis/ImageUpload";
-import { LandClassifier } from "@/components/Analysis/LandClassifier";
 import { ActiveLocationCard } from "@/components/Explore/ActiveLocationCard";
-import { AirQualityCard } from "@/components/Explore/AirQualityCard";
-import { BroadbandCard } from "@/components/Explore/BroadbandCard";
 import { CardSkeleton } from "@/components/Explore/CardSkeleton";
-import { ClimateHistoryCard } from "@/components/Explore/ClimateHistoryCard";
-import { ContaminationRiskCard } from "@/components/Explore/ContaminationRiskCard";
-import { DataDiscoveryCard } from "@/components/Explore/DataDiscoveryCard";
-import { DemographicsCard } from "@/components/Explore/DemographicsCard";
-import { EarthquakeHistoryCard } from "@/components/Explore/EarthquakeHistoryCard";
-import { FireHistoryCard } from "@/components/Explore/FireHistoryCard";
-import { CoolingWaterCard } from "@/components/Explore/CoolingWaterCard";
-import { FloodRiskCard } from "@/components/Explore/FloodRiskCard";
-import { GroundwaterCard } from "@/components/Explore/GroundwaterCard";
-import { DisasterAlertsCard } from "@/components/Explore/DisasterAlertsCard";
-import { WildfireRiskCard } from "@/components/Explore/WildfireRiskCard";
-import { ThermalLoadCard } from "@/components/Explore/ThermalLoadCard";
-import { StreamGaugeCard } from "@/components/Explore/StreamGaugeCard";
-import { SolarResourceCard } from "@/components/Explore/SolarResourceCard";
-import { DroughtRiskCard } from "@/components/Explore/DroughtRiskCard";
-import { HazardCard } from "@/components/Explore/HazardCard";
-import { InfrastructureAccessCard } from "@/components/Explore/InfrastructureAccessCard";
-import { LocalAccessCard } from "@/components/Explore/LocalAccessCard";
-import { SiteReadinessCard } from "@/components/Explore/SiteReadinessCard";
-import { MultiHazardResilienceCard } from "@/components/Explore/MultiHazardResilienceCard";
-import { ResilienceScoreCard } from "@/components/Explore/ResilienceScoreCard";
-import { HazardDetailsCard } from "@/components/Explore/HazardDetailsCard";
-import { OutdoorFitCard } from "@/components/Explore/OutdoorFitCard";
-import { SeismicDesignCard } from "@/components/Explore/SeismicDesignCard";
-import { SoilProfileCard } from "@/components/Explore/SoilProfileCard";
-import { SourceAwarenessCard } from "@/components/Explore/SourceAwarenessCard";
-import { TripSummaryCard } from "@/components/Explore/TripSummaryCard";
-import { NpsTrailsCard } from "@/components/Explore/NpsTrailsCard";
-import { TerrainExportCard } from "@/components/Explore/TerrainExportCard";
-import { RoutePlannerCard } from "@/components/Explore/RoutePlannerCard";
-import { WeatherForecastCard } from "@/components/Explore/WeatherForecastCard";
 import { AnalysisTrendsPanel } from "@/components/Results/AnalysisTrendsPanel";
 import { NearbyPlacesList } from "@/components/Results/NearbyPlacesList";
-import { CompareTable } from "@/components/Scoring/CompareTable";
-import { FactorBreakdown } from "@/components/Scoring/FactorBreakdown";
-import { ScoreCard } from "@/components/Scoring/ScoreCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatePanel } from "@/components/Status/StatePanel";
 import { useExploreData } from "@/hooks/useExploreData";
 import { useExploreState } from "@/hooks/useExploreState";
 import { WORKSPACE_CARD_MAP } from "@/lib/workspace-cards";
 import { WorkspaceCardId } from "@/types";
-import { ElevationProfile } from "../Terrain/ElevationProfile";
-import { TerrainViewer } from "../Terrain/TerrainViewer";
+
+// Cards load on demand: only the ones a lens shows get downloaded, which keeps
+// recharts and the rest of the card code out of the first /explore load.
+// next/dynamic must be called at the top level with a literal import() for
+// Next to split and preload each card, so each one is spelled out.
+const ImageUpload = dynamic(() => import("@/components/Analysis/ImageUpload").then((m) => m.ImageUpload), {
+  loading: () => <CardSkeleton />,
+});
+const LandClassifier = dynamic(() => import("@/components/Analysis/LandClassifier").then((m) => m.LandClassifier), {
+  loading: () => <CardSkeleton />,
+});
+const AirQualityCard = dynamic(() => import("@/components/Explore/AirQualityCard").then((m) => m.AirQualityCard), {
+  loading: () => <CardSkeleton />,
+});
+const BroadbandCard = dynamic(() => import("@/components/Explore/BroadbandCard").then((m) => m.BroadbandCard), {
+  loading: () => <CardSkeleton />,
+});
+const ClimateHistoryCard = dynamic(() => import("@/components/Explore/ClimateHistoryCard").then((m) => m.ClimateHistoryCard), {
+  loading: () => <CardSkeleton />,
+});
+const ContaminationRiskCard = dynamic(() => import("@/components/Explore/ContaminationRiskCard").then((m) => m.ContaminationRiskCard), {
+  loading: () => <CardSkeleton />,
+});
+const DataDiscoveryCard = dynamic(() => import("@/components/Explore/DataDiscoveryCard").then((m) => m.DataDiscoveryCard), {
+  loading: () => <CardSkeleton />,
+});
+const DemographicsCard = dynamic(() => import("@/components/Explore/DemographicsCard").then((m) => m.DemographicsCard), {
+  loading: () => <CardSkeleton />,
+});
+const EarthquakeHistoryCard = dynamic(() => import("@/components/Explore/EarthquakeHistoryCard").then((m) => m.EarthquakeHistoryCard), {
+  loading: () => <CardSkeleton />,
+});
+const FireHistoryCard = dynamic(() => import("@/components/Explore/FireHistoryCard").then((m) => m.FireHistoryCard), {
+  loading: () => <CardSkeleton />,
+});
+const CoolingWaterCard = dynamic(() => import("@/components/Explore/CoolingWaterCard").then((m) => m.CoolingWaterCard), {
+  loading: () => <CardSkeleton />,
+});
+const FloodRiskCard = dynamic(() => import("@/components/Explore/FloodRiskCard").then((m) => m.FloodRiskCard), {
+  loading: () => <CardSkeleton />,
+});
+const GroundwaterCard = dynamic(() => import("@/components/Explore/GroundwaterCard").then((m) => m.GroundwaterCard), {
+  loading: () => <CardSkeleton />,
+});
+const DisasterAlertsCard = dynamic(() => import("@/components/Explore/DisasterAlertsCard").then((m) => m.DisasterAlertsCard), {
+  loading: () => <CardSkeleton />,
+});
+const WildfireRiskCard = dynamic(() => import("@/components/Explore/WildfireRiskCard").then((m) => m.WildfireRiskCard), {
+  loading: () => <CardSkeleton />,
+});
+const ThermalLoadCard = dynamic(() => import("@/components/Explore/ThermalLoadCard").then((m) => m.ThermalLoadCard), {
+  loading: () => <CardSkeleton />,
+});
+const StreamGaugeCard = dynamic(() => import("@/components/Explore/StreamGaugeCard").then((m) => m.StreamGaugeCard), {
+  loading: () => <CardSkeleton />,
+});
+const SolarResourceCard = dynamic(() => import("@/components/Explore/SolarResourceCard").then((m) => m.SolarResourceCard), {
+  loading: () => <CardSkeleton />,
+});
+const DroughtRiskCard = dynamic(() => import("@/components/Explore/DroughtRiskCard").then((m) => m.DroughtRiskCard), {
+  loading: () => <CardSkeleton />,
+});
+const HazardCard = dynamic(() => import("@/components/Explore/HazardCard").then((m) => m.HazardCard), {
+  loading: () => <CardSkeleton />,
+});
+const InfrastructureAccessCard = dynamic(() => import("@/components/Explore/InfrastructureAccessCard").then((m) => m.InfrastructureAccessCard), {
+  loading: () => <CardSkeleton />,
+});
+const LocalAccessCard = dynamic(() => import("@/components/Explore/LocalAccessCard").then((m) => m.LocalAccessCard), {
+  loading: () => <CardSkeleton />,
+});
+const SiteReadinessCard = dynamic(() => import("@/components/Explore/SiteReadinessCard").then((m) => m.SiteReadinessCard), {
+  loading: () => <CardSkeleton />,
+});
+const MultiHazardResilienceCard = dynamic(() => import("@/components/Explore/MultiHazardResilienceCard").then((m) => m.MultiHazardResilienceCard), {
+  loading: () => <CardSkeleton />,
+});
+const ResilienceScoreCard = dynamic(() => import("@/components/Explore/ResilienceScoreCard").then((m) => m.ResilienceScoreCard), {
+  loading: () => <CardSkeleton />,
+});
+const HazardDetailsCard = dynamic(() => import("@/components/Explore/HazardDetailsCard").then((m) => m.HazardDetailsCard), {
+  loading: () => <CardSkeleton />,
+});
+const OutdoorFitCard = dynamic(() => import("@/components/Explore/OutdoorFitCard").then((m) => m.OutdoorFitCard), {
+  loading: () => <CardSkeleton />,
+});
+const SeismicDesignCard = dynamic(() => import("@/components/Explore/SeismicDesignCard").then((m) => m.SeismicDesignCard), {
+  loading: () => <CardSkeleton />,
+});
+const SoilProfileCard = dynamic(() => import("@/components/Explore/SoilProfileCard").then((m) => m.SoilProfileCard), {
+  loading: () => <CardSkeleton />,
+});
+const SourceAwarenessCard = dynamic(() => import("@/components/Explore/SourceAwarenessCard").then((m) => m.SourceAwarenessCard), {
+  loading: () => <CardSkeleton />,
+});
+const TripSummaryCard = dynamic(() => import("@/components/Explore/TripSummaryCard").then((m) => m.TripSummaryCard), {
+  loading: () => <CardSkeleton />,
+});
+const NpsTrailsCard = dynamic(() => import("@/components/Explore/NpsTrailsCard").then((m) => m.NpsTrailsCard), {
+  loading: () => <CardSkeleton />,
+});
+const TerrainExportCard = dynamic(() => import("@/components/Explore/TerrainExportCard").then((m) => m.TerrainExportCard), {
+  loading: () => <CardSkeleton />,
+});
+const RoutePlannerCard = dynamic(() => import("@/components/Explore/RoutePlannerCard").then((m) => m.RoutePlannerCard), {
+  loading: () => <CardSkeleton />,
+});
+const WeatherForecastCard = dynamic(() => import("@/components/Explore/WeatherForecastCard").then((m) => m.WeatherForecastCard), {
+  loading: () => <CardSkeleton />,
+});
+const CompareTable = dynamic(() => import("@/components/Scoring/CompareTable").then((m) => m.CompareTable), {
+  loading: () => <CardSkeleton />,
+});
+const FactorBreakdown = dynamic(() => import("@/components/Scoring/FactorBreakdown").then((m) => m.FactorBreakdown), {
+  loading: () => <CardSkeleton />,
+});
+const ScoreCard = dynamic(() => import("@/components/Scoring/ScoreCard").then((m) => m.ScoreCard), {
+  loading: () => <CardSkeleton />,
+});
+const ElevationProfile = dynamic(() => import("@/components/Terrain/ElevationProfile").then((m) => m.ElevationProfile), {
+  loading: () => <CardSkeleton />,
+});
+const TerrainViewer = dynamic(() => import("@/components/Terrain/TerrainViewer").then((m) => m.TerrainViewer), {
+  loading: () => <CardSkeleton />,
+});
 
 type ExploreStateValue = ReturnType<typeof useExploreState>;
 type ExploreDataValue = ReturnType<typeof useExploreData>;

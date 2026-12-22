@@ -9,22 +9,31 @@ function buildBbox(coords: Coordinates, radiusDeg = 1) {
   return `${west},${south},${east},${north}`;
 }
 
-function parseFireCsv(csv: string): { count: number; maxBrightness: number | null } {
+/**
+ * Parses a FIRMS area CSV. Returns null when the body isn't a FIRMS CSV at all:
+ * FIRMS answers a bad key, a bad day range or a rate limit with a one-line text
+ * message, sometimes with HTTP 200, and that must not read as "no fires".
+ */
+export function parseFireCsv(csv: string): { count: number; maxBrightness: number | null } | null {
   const lines = csv
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
 
-  if (lines.length <= 1) {
-    return { count: 0, maxBrightness: null };
+  const header = lines[0]?.toLowerCase() ?? "";
+  if (!header.startsWith("latitude,")) {
+    return null;
   }
+
+  const columns = header.split(",");
+  const brightnessIndex = columns.findIndex((name) => name.startsWith("bright"));
 
   let count = 0;
   let maxBrightness: number | null = null;
 
   for (const line of lines.slice(1)) {
     const cols = line.split(",");
-    const brightness = Number(cols[2]);
+    const brightness = Number(cols[brightnessIndex >= 0 ? brightnessIndex : 2]);
     count++;
     if (Number.isFinite(brightness) && brightness > 0) {
       maxBrightness =
@@ -35,6 +44,25 @@ function parseFireCsv(csv: string): { count: number; maxBrightness: number | nul
   return { count, maxBrightness };
 }
 
+async function fetchYear(
+  apiKey: string,
+  bbox: string,
+  year: number,
+): Promise<{ count: number; maxBrightness: number | null } | null> {
+  try {
+    const url = `https://firms.modaps.eosdis.nasa.gov/api/area/csv/${apiKey}/VIIRS_SNPP_SP/${bbox}/365/${year}-01-01`;
+    const response = await fetchWithTimeout(
+      url,
+      { headers: { "User-Agent": "GeoSight/2.0 (+https://geosight-gspat.vercel.app)" }, cache: "no-store" },
+      EXTERNAL_TIMEOUTS.standard,
+    );
+    if (!response.ok) return null;
+    return parseFireCsv(await response.text());
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchFireHistory(
   coords: Coordinates,
   yearsBack = 5,
@@ -42,46 +70,46 @@ export async function fetchFireHistory(
   const apiKey = process.env.NASA_FIRMS_MAP_KEY;
   const bbox = buildBbox(coords);
   const currentYear = new Date().getFullYear();
+  const years = Array.from({ length: yearsBack }, (_, index) => currentYear - yearsBack + index);
+
+  // Years are independent, so ask for them together instead of one by one
+  // (up to 10 calls at 12 s each used to run back to back).
+  const results = apiKey
+    ? await Promise.all(years.map((year) => fetchYear(apiKey, bbox, year)))
+    : years.map(() => null);
+
   const byYear: FireSeasonYear[] = [];
+  const unavailableYears: number[] = [];
   let totalDetections = 0;
 
-  for (let i = yearsBack; i >= 1; i--) {
-    const year = currentYear - i;
-    const startDate = `${year}-01-01`;
-
-    if (apiKey) {
-      try {
-        const url = `https://firms.modaps.eosdis.nasa.gov/api/area/csv/${apiKey}/VIIRS_SNPP_SP/${bbox}/365/${startDate}`;
-        const response = await fetchWithTimeout(
-          url,
-          { headers: { "User-Agent": "GeoSight/1.0" }, cache: "no-store" },
-          EXTERNAL_TIMEOUTS.standard,
-        );
-
-        if (response.ok) {
-          const csv = await response.text();
-          const { count, maxBrightness } = parseFireCsv(csv);
-          byYear.push({
-            year,
-            detectionCount: count,
-            maxBrightnessK: maxBrightness !== null ? Number(maxBrightness.toFixed(1)) : null,
-            gdacsAlerts: 0,
-          });
-          totalDetections += count;
-          continue;
-        }
-      } catch {
-        // fall through to zero entry
-      }
+  years.forEach((year, index) => {
+    const result = results[index];
+    if (!result) {
+      unavailableYears.push(year);
+      byYear.push({ year, detectionCount: 0, maxBrightnessK: null, gdacsAlerts: 0 });
+      return;
     }
+    byYear.push({
+      year,
+      detectionCount: result.count,
+      maxBrightnessK: result.maxBrightness !== null ? Number(result.maxBrightness.toFixed(1)) : null,
+      gdacsAlerts: 0,
+    });
+    totalDetections += result.count;
+  });
 
-    byYear.push({ year, detectionCount: 0, maxBrightnessK: null, gdacsAlerts: 0 });
-  }
-
-  const avgDetections = totalDetections / Math.max(byYear.length, 1);
-  const hotYears = byYear
+  const answeredYears = byYear.filter((entry) => !unavailableYears.includes(entry.year));
+  const avgDetections = totalDetections / Math.max(answeredYears.length, 1);
+  const hotYears = answeredYears
     .filter((y) => y.detectionCount > 0 && y.detectionCount > avgDetections * 1.5)
     .map((y) => y.year);
 
-  return { byYear, hotYears, totalDetections, yearsSearched: yearsBack };
+  const status =
+    unavailableYears.length === 0
+      ? "ok"
+      : unavailableYears.length === years.length
+        ? "unavailable"
+        : "partial";
+
+  return { byYear, hotYears, totalDetections, yearsSearched: yearsBack, status, unavailableYears };
 }

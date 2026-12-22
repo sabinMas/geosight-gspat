@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, JetBrains_Mono } from "next/font/google";
 import Script from "next/script";
+import { ServiceWorkerRegister } from "@/components/App/ServiceWorkerRegister";
 import { WebVitalsReporter } from "@/components/App/WebVitalsReporter";
 import AgentPanel from "@/components/agent-panel/AgentPanel";
 import { ThemeProvider } from "@/components/Theme/ThemeProvider";
@@ -84,6 +85,7 @@ export default function RootLayout({
             <LeftSidebarProvider>
               <RightPanelProvider>
                 <WebVitalsReporter />
+                <ServiceWorkerRegister />
                 <AgentPanel>{children}</AgentPanel>
               </RightPanelProvider>
             </LeftSidebarProvider>

@@ -231,7 +231,7 @@ export async function GET(request: NextRequest) {
       url,
       {
         headers: {
-          "User-Agent": "GeoSight geospatial search",
+          "User-Agent": "GeoSight/2.0 (+https://geosight-gspat.vercel.app)",
         },
         next: { revalidate: 60 * 60 * 24 },
       },
@@ -268,8 +268,21 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(matches[0], { headers: cacheHeaders });
     }
 
-    const result = (await response.json()) as NominatimReverseResult;
-    return NextResponse.json(buildPayload(result), {
+    const result = (await response.json()) as NominatimReverseResult & { error?: string };
+    const payload = result.error ? null : buildPayload(result);
+    if (
+      !payload ||
+      !Number.isFinite(payload.coordinates.lat) ||
+      !Number.isFinite(payload.coordinates.lng)
+    ) {
+      // Nominatim answers 200 with {"error":"Unable to geocode"} over oceans and
+      // remote areas. Don't cache that as a place with NaN coordinates.
+      return NextResponse.json(
+        { error: "No named place at this point." },
+        { status: 404, headers: { ...rateLimitHeaders(rateLimit), "Cache-Control": "no-store" } },
+      );
+    }
+    return NextResponse.json(payload, {
       headers: {
         "Cache-Control": "s-maxage=86400, stale-while-revalidate=172800",
         ...rateLimitHeaders(rateLimit),

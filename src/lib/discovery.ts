@@ -13,6 +13,20 @@ import {
   NearbyPlaceCategory,
 } from "@/types";
 
+/**
+ * An error whose message is written for the person using the app and is safe
+ * to show them. Anything else (timeouts, network errors) gets a generic message.
+ */
+export class DiscoveryError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DiscoveryError";
+  }
+}
+
+// Nominatim's usage policy asks for an identifying User-Agent.
+const NOMINATIM_USER_AGENT = "GeoSight/2.0 (+https://geosight-gspat.vercel.app)";
+
 const NOMINATIM_SEARCH_URL = "https://nominatim.openstreetmap.org/search";
 const NOMINATIM_REVERSE_URL = "https://nominatim.openstreetmap.org/reverse";
 
@@ -196,19 +210,26 @@ async function geocodeQuery(query: string) {
   url.searchParams.set("limit", "5");
   url.searchParams.set("addressdetails", "1");
 
-  const response = await fetchWithTimeout(
-    url,
-    {
-      headers: {
-        "User-Agent": "GeoSight discovery",
+  let response: Response;
+  try {
+    response = await fetchWithTimeout(
+      url,
+      {
+        headers: {
+          "User-Agent": NOMINATIM_USER_AGENT,
+        },
+        next: { revalidate: 60 * 60 * 24 },
       },
-      next: { revalidate: 60 * 60 * 24 },
-    },
-    EXTERNAL_TIMEOUTS.standard,
-  );
+      EXTERNAL_TIMEOUTS.standard,
+    );
+  } catch {
+    throw new DiscoveryError(
+      "Place search is slow to respond right now. Try again in a moment.",
+    );
+  }
 
   if (!response.ok) {
-    throw new Error("GeoSight could not geocode the discovery anchor.");
+    throw new DiscoveryError("GeoSight could not geocode the discovery anchor.");
   }
 
   const payload = (await response.json()) as NominatimResult[];
@@ -221,7 +242,7 @@ async function geocodeQuery(query: string) {
     );
 
   if (!firstMatch) {
-    throw new Error("GeoSight could not resolve the place in this discovery prompt yet.");
+    throw new DiscoveryError("GeoSight could not resolve the place in this discovery prompt yet.");
   }
 
   return firstMatch;
@@ -235,23 +256,32 @@ async function reverseGeocodeCoordinates(coords: Coordinates) {
   url.searchParams.set("zoom", "14");
   url.searchParams.set("addressdetails", "1");
 
-  const response = await fetchWithTimeout(
-    url,
-    {
-      headers: {
-        "User-Agent": "GeoSight discovery",
+  // A missing place name is cosmetic, so any failure here returns null
+  // and the candidate keeps its "North area"-style label.
+  try {
+    const response = await fetchWithTimeout(
+      url,
+      {
+        headers: {
+          "User-Agent": NOMINATIM_USER_AGENT,
+        },
+        next: { revalidate: 60 * 60 * 24 },
       },
-      next: { revalidate: 60 * 60 * 24 },
-    },
-    EXTERNAL_TIMEOUTS.standard,
-  );
+      EXTERNAL_TIMEOUTS.standard,
+    );
 
-  if (!response.ok) {
+    if (!response.ok) {
+      return null;
+    }
+
+    const payload = (await response.json()) as NominatimResult & { error?: string };
+    if (payload.error) {
+      return null;
+    }
+    return toLocationSearchResult(payload);
+  } catch {
     return null;
   }
-
-  const payload = (await response.json()) as NominatimResult;
-  return toLocationSearchResult(payload);
 }
 
 async function fetchGeodataForCandidate(origin: string, coords: Coordinates) {
@@ -259,19 +289,24 @@ async function fetchGeodataForCandidate(origin: string, coords: Coordinates) {
   url.searchParams.set("lat", coords.lat.toFixed(6));
   url.searchParams.set("lng", coords.lng.toFixed(6));
 
-  const response = await fetchWithTimeout(
-    url,
-    {
-      cache: "no-store",
-    },
-    25_000,
-  );
+  try {
+    const response = await fetchWithTimeout(
+      url,
+      {
+        cache: "no-store",
+      },
+      25_000,
+    );
 
-  if (!response.ok) {
+    if (!response.ok) {
+      return null;
+    }
+
+    return (await response.json()) as GeodataResult;
+  } catch {
+    // One slow candidate drops out of the shortlist instead of sinking it.
     return null;
   }
-
-  return (await response.json()) as GeodataResult;
 }
 
 function buildRegionHighlights(profile: MissionProfile, geodata: GeodataResult, score: number) {
@@ -416,7 +451,7 @@ async function buildScoredRegionCandidates(
   profile: MissionProfile,
   radiusKm: number | null,
 ) {
-  const candidates = await Promise.all(
+  const settled = await Promise.allSettled(
     buildDirectionalOffsets(anchor.coordinates, radiusKm).map(async (candidate) => {
       const [reverse, geodata] = await Promise.all([
         reverseGeocodeCoordinates(candidate.coordinates),
@@ -455,7 +490,8 @@ async function buildScoredRegionCandidates(
     }),
   );
 
-  return candidates
+  return settled
+    .map((result) => (result.status === "fulfilled" ? result.value : null))
     .filter((candidate): candidate is ScoredRegionCandidate => candidate !== null)
     .sort((left, right) => (right.score ?? 0) - (left.score ?? 0))
     .slice(0, 4);
@@ -478,7 +514,7 @@ export async function runDiscoveryQuery(
       : await buildScoredRegionCandidates(origin, anchor, profile, radiusKm);
 
   if (!candidates.length) {
-    throw new Error(
+    throw new DiscoveryError(
       config.mode === "nearby_places"
         ? `GeoSight could not find mapped ${config.category.replace("_", " ")} candidates near ${anchor.shortName ?? anchor.name} yet.`
         : `GeoSight could not build a scored shortlist near ${anchor.shortName ?? anchor.name} yet.`,

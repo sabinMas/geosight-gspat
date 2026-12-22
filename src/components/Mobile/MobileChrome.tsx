@@ -15,6 +15,7 @@ import {
 import { SearchBar } from "@/components/Shell/SearchBar";
 import { MobileBottomSheet } from "@/components/Mobile/MobileBottomSheet";
 import { FieldBrief } from "@/components/Mobile/FieldBrief";
+import { SavedOnPhone } from "@/components/Mobile/SavedOnPhone";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { requestCompassPermission, useCompassHeading } from "@/hooks/useCompassHeading";
 import { Button } from "@/components/ui/button";
@@ -57,6 +58,8 @@ interface MobileChromeProps {
   landCheck?: LandCheck;
   mapEngine?: "cesium" | "maplibre";
   onMapEngineChange?: (engine: "cesium" | "maplibre") => void;
+  /** Open a brief saved on this phone. */
+  onOpenSavedBrief?: (coords: Coordinates, name: string) => void;
 }
 
 export function MobileChrome({
@@ -78,6 +81,7 @@ export function MobileChrome({
   landCheck = "unknown",
   mapEngine,
   onMapEngineChange,
+  onOpenSavedBrief,
 }: MobileChromeProps) {
   const [snap, setSnap] = useState<SnapPoint>("peek");
   const [tracking, setTracking] = useState(false);
@@ -190,7 +194,7 @@ export function MobileChrome({
           type="button"
           size="icon"
           variant="default"
-          className="h-10 w-10 shrink-0 rounded-full"
+          className="h-11 w-11 shrink-0 rounded-full"
           onClick={(e) => {
             e.stopPropagation();
             onOpenChat();
@@ -218,6 +222,7 @@ export function MobileChrome({
         fieldAccessFailed={fieldAccessFailed}
         landCheck={landCheck}
         lensId={lensId}
+        spotName={locationReady ? locationName : null}
       />
 
       {locationReady ? (
@@ -231,6 +236,20 @@ export function MobileChrome({
           <Sparkles className="mr-2 h-4 w-4" />
           {online ? "Ask GeoSight about this place" : "Ask GeoSight needs signal"}
         </Button>
+      ) : null}
+
+      {onOpenSavedBrief ? (
+        <SavedOnPhone
+          geodata={locationReady && !loading ? geodata : null}
+          locationName={locationName}
+          locationReady={locationReady}
+          online={online}
+          showingSavedCopy={savedBriefAt !== null}
+          onOpen={(coords, name) => {
+            setSnap("half");
+            onOpenSavedBrief(coords, name);
+          }}
+        />
       ) : null}
     </div>
   );
