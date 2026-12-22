@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { OfflineAreaSaver } from "@/components/Globe/OfflineAreaSaver";
 import type { Coordinates, GlobeViewMode, RegionSelection } from "@/types";
 import {
   LIDAR_OVERLAYS,
@@ -672,6 +673,8 @@ export function MapLibreMap({
     if (map?.isStyleLoaded()) applyRegion(map, selectedRegion);
   }, [selectedRegion]);
 
+  const getMap = useCallback(() => mapRef.current, []);
+
   const toggleOverlay = useCallback((id: LidarOverlayId) => {
     setOverlays((current) =>
       current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
@@ -901,6 +904,7 @@ export function MapLibreMap({
                 </div>
               ) : null}
             </div>
+            <OfflineAreaSaver getMap={getMap} center={selectedPoint} />
           </div>
         ) : null}
       </div>

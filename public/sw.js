@@ -9,6 +9,8 @@
  *   under the same name.
  * - Map tiles (Esri, USGS, OpenFreeMap): cache first, capped, so recent
  *   areas still draw offline. Map style files are network first.
+ * - Areas saved on purpose from the map go in their own cache, which is
+ *   never trimmed (src/lib/offline-area.ts writes it).
  * - API calls are never cached here. The brief keeps its own saved copies.
  *
  * To switch it off for everyone, replace this file with one that calls
@@ -19,7 +21,9 @@ const VERSION = "v1";
 const PAGES_CACHE = `geosight-pages-${VERSION}`;
 const STATIC_CACHE = `geosight-static-${VERSION}`;
 const TILES_CACHE = `geosight-tiles-${VERSION}`;
-const KNOWN_CACHES = [PAGES_CACHE, STATIC_CACHE, TILES_CACHE];
+/** Areas saved on purpose from the map ("Save this area"). Never trimmed. */
+const AREAS_CACHE = `geosight-areas-${VERSION}`;
+const KNOWN_CACHES = [PAGES_CACHE, STATIC_CACHE, TILES_CACHE, AREAS_CACHE];
 
 const LIMITS = {
   [PAGES_CACHE]: 20,
@@ -163,7 +167,12 @@ async function handlePage(event) {
 }
 
 async function handleCacheFirst(event, cacheName) {
-  const cached = await caches.match(event.request, { cacheName });
+  // Tiles saved on purpose live in their own cache; look there first.
+  if (cacheName === TILES_CACHE) {
+    const saved = await caches.match(event.request, { cacheName: AREAS_CACHE, ignoreVary: true });
+    if (saved) return saved;
+  }
+  const cached = await caches.match(event.request, { cacheName, ignoreVary: cacheName === TILES_CACHE });
   if (cached) return cached;
   const response = await fetch(event.request);
   if (cacheable(response)) {
