@@ -74,6 +74,7 @@ import { useGlobeDrawing, useGlobeDrawnShapes } from "@/hooks/useGlobeDrawing";
 import { useRouteDisplay } from "@/hooks/useRouteDisplay";
 import { CoordinateDisplay } from "./CoordinateDisplay";
 import { GlobeLidarPanel } from "./GlobeLidarPanel";
+import { OrbitFlyoverButton } from "./OrbitFlyoverButton";
 import { DEFAULT_OVERLAY_LEGEND_ITEMS, LegendPanel } from "./LegendPanel";
 import { LayerState } from "./DataLayers";
 
@@ -1955,6 +1956,16 @@ export function CesiumGlobe({
           >
             <Minus className="h-3.5 w-3.5" />
           </button>
+        </div>
+      ) : null}
+
+      {!driveMode && !captureMode ? (
+        <div className="pointer-events-none absolute bottom-44 right-4 z-10">
+          <OrbitFlyoverButton
+            viewerRef={viewerRef}
+            viewerReady={viewerReady}
+            center={selectedPoint}
+          />
         </div>
       ) : null}
 
