@@ -43,9 +43,14 @@ export async function fetchNwsAlerts(lat: number, lng: number): Promise<NwsAlert
     cache: "no-store", // alerts change fast; the 1-hour geodata cache already limits calls
   }, EXTERNAL_TIMEOUTS.standard);
 
-  if (!response.ok) {
-    // NWS returns 404 for non-US coordinates; treat as no alerts
+  if (response.status === 404) {
+    // NWS returns 404 for points outside its forecast zones: there are no alerts to show.
     return { totalAlerts: 0, extremeOrSevere: 0, alerts: [] };
+  }
+  if (!response.ok) {
+    // Anything else (429, 500, 503) means we don't know. Never report that as
+    // "no alerts in effect": someone could head out into a winter storm warning.
+    throw new Error(`NWS alerts request failed (${response.status}).`);
   }
 
   const data = (await response.json()) as NwsFeatureCollection;

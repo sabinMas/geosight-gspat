@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { OfflineAreaSaver } from "@/components/Globe/OfflineAreaSaver";
 import type { Coordinates, GlobeViewMode, RegionSelection } from "@/types";
 import {
   LIDAR_OVERLAYS,
@@ -22,6 +23,7 @@ import {
   swipeFromKey,
   swipePercentFromPointer,
 } from "@/lib/swipe";
+import { useMapTerrain } from "@/hooks/useMapTerrain";
 import {
   PUBLIC_LAND_COLOR,
   PUBLIC_LAND_FILL_OPACITY,
@@ -41,6 +43,7 @@ import {
   describeWalkingPace,
   walkingRingLabels,
 } from "@/lib/walking-rings";
+import { USER_ACCURACY_SOURCE_ID, accuracyCircle, type UserFix } from "@/lib/way-back";
 
 interface MapLibreMapProps {
   selectedPoint: Coordinates;
@@ -50,6 +53,8 @@ interface MapLibreMapProps {
   spotSurvey?: string | null;
   /** Ground slope at the selected spot, for walking-time rings. */
   spotSlopeDegrees?: number | null;
+  /** Live GPS fix while the phone is following the user, drawn as a blue dot. */
+  userFix?: UserFix | null;
   onPointSelect: (coords: Coordinates) => void;
 }
 
@@ -142,6 +147,42 @@ function applyWalkingRings(map: maplibregl.Map, on: boolean, data: GeoJSON.Featu
     });
   }
 }
+const USER_ACCURACY_FILL_ID = `${USER_ACCURACY_SOURCE_ID}-fill`;
+const USER_ACCURACY_LINE_ID = `${USER_ACCURACY_SOURCE_ID}-line`;
+
+/** The GPS accuracy circle around the user, kept on top of every other layer. */
+function applyUserAccuracy(map: maplibregl.Map, fix: UserFix | null) {
+  if (!fix) {
+    if (map.getLayer(USER_ACCURACY_LINE_ID)) map.removeLayer(USER_ACCURACY_LINE_ID);
+    if (map.getLayer(USER_ACCURACY_FILL_ID)) map.removeLayer(USER_ACCURACY_FILL_ID);
+    if (map.getSource(USER_ACCURACY_SOURCE_ID)) map.removeSource(USER_ACCURACY_SOURCE_ID);
+    return;
+  }
+  const data = accuracyCircle(fix);
+  const source = map.getSource(USER_ACCURACY_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
+  if (source) {
+    source.setData(data);
+  } else {
+    map.addSource(USER_ACCURACY_SOURCE_ID, { type: "geojson", data });
+  }
+  if (!map.getLayer(USER_ACCURACY_FILL_ID)) {
+    map.addLayer({
+      id: USER_ACCURACY_FILL_ID,
+      type: "fill",
+      source: USER_ACCURACY_SOURCE_ID,
+      paint: { "fill-color": "#3b82f6", "fill-opacity": 0.15 },
+    });
+  }
+  if (!map.getLayer(USER_ACCURACY_LINE_ID)) {
+    map.addLayer({
+      id: USER_ACCURACY_LINE_ID,
+      type: "line",
+      source: USER_ACCURACY_SOURCE_ID,
+      paint: { "line-color": "#3b82f6", "line-width": 1, "line-opacity": 0.6 },
+    });
+  }
+}
+
 const PUBLIC_LAND_FILL_ID = `${PUBLIC_LAND_SOURCE_ID}-fill`;
 const PUBLIC_LAND_LINE_ID = `${PUBLIC_LAND_SOURCE_ID}-line`;
 const EMPTY_COLLECTION: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
@@ -286,11 +327,14 @@ export function MapLibreMap({
   globeViewMode,
   spotSurvey = null,
   spotSlopeDegrees = null,
+  userFix = null,
   onPointSelect,
 }: MapLibreMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
+  const userMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const userFixRef = useRef<UserFix | null>(null);
   const onPointSelectRef = useRef(onPointSelect);
   const overlaysRef = useRef<LidarOverlayId[]>(DEFAULT_OVERLAYS);
   const regionRef = useRef(selectedRegion);
@@ -317,6 +361,7 @@ export function MapLibreMap({
   const [publicLandOn, setPublicLandOn] = useState(false);
   const [publicLandState, setPublicLandState] = useState<PublicLandState>("idle");
   const [walkingOn, setWalkingOn] = useState(false);
+  const [terrainOn, setTerrainOn] = useState(false);
 
   onPointSelectRef.current = onPointSelect;
   regionRef.current = selectedRegion;
@@ -430,6 +475,7 @@ export function MapLibreMap({
       applySwipeLayer(map, swipeOnRef.current);
       applyPublicLand(map, publicLandOnRef.current, publicLandDataRef.current);
       applyWalkingRings(map, walkingOnRef.current, walkingDataRef.current);
+      applyUserAccuracy(map, userFixRef.current);
     });
 
     map.on("zoomend", () => setZoom(map.getZoom()));
@@ -448,6 +494,8 @@ export function MapLibreMap({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useMapTerrain(mapRef, terrainOn);
 
   // Sync basemap when the view mode changes.
   useEffect(() => {
@@ -591,11 +639,45 @@ export function MapLibreMap({
     map.easeTo({ center: [selectedPoint.lng, selectedPoint.lat], duration: 400 });
   }, [selectedPoint.lat, selectedPoint.lng]);
 
+  // Live position dot and accuracy circle while the phone follows the user.
+  useEffect(() => {
+    userFixRef.current = userFix;
+    const map = mapRef.current;
+    if (!map) return;
+    if (map.isStyleLoaded()) applyUserAccuracy(map, userFix);
+    if (!userFix) {
+      userMarkerRef.current?.remove();
+      userMarkerRef.current = null;
+      return;
+    }
+    if (!userMarkerRef.current) {
+      const el = document.createElement("div");
+      el.className = "geosight-user-dot";
+      el.setAttribute("role", "img");
+      el.setAttribute("aria-label", "Your position");
+      userMarkerRef.current = new maplibregl.Marker({ element: el })
+        .setLngLat([userFix.lng, userFix.lat])
+        .addTo(map);
+    } else {
+      userMarkerRef.current.setLngLat([userFix.lng, userFix.lat]);
+    }
+  }, [userFix]);
+
+  useEffect(
+    () => () => {
+      userMarkerRef.current?.remove();
+      userMarkerRef.current = null;
+    },
+    [],
+  );
+
   // Sync region polygon.
   useEffect(() => {
     const map = mapRef.current;
     if (map?.isStyleLoaded()) applyRegion(map, selectedRegion);
   }, [selectedRegion]);
+
+  const getMap = useCallback(() => mapRef.current, []);
 
   const toggleOverlay = useCallback((id: LidarOverlayId) => {
     setOverlays((current) =>
@@ -606,7 +688,8 @@ export function MapLibreMap({
   const insideUs = isInsideUs3depBounds(selectedPoint.lat, selectedPoint.lng);
   const swipeNeedsZoom = swipeOn && zoom < 6;
   const anyOverlay = overlays.length > 0;
-  const layerCount = overlays.length + (publicLandOn ? 1 : 0) + (walkingOn ? 1 : 0);
+  const layerCount =
+    overlays.length + (publicLandOn ? 1 : 0) + (walkingOn ? 1 : 0) + (terrainOn ? 1 : 0);
   const publicLandStatus: Record<PublicLandState, string | null> = {
     idle: null,
     loading: "Loading boundaries…",
@@ -685,7 +768,7 @@ export function MapLibreMap({
               <button
                 type="button"
                 onClick={() => setSwipeOn(false)}
-                className="min-h-9 rounded-full bg-white/15 px-3 font-semibold"
+                className="min-h-11 rounded-full bg-white/15 px-4 font-semibold"
               >
                 Exit swipe
               </button>
@@ -739,6 +822,8 @@ export function MapLibreMap({
               type="button"
               onClick={() => {
                 setSwipeOn((on) => !on);
+                // The swipe's second map stays flat, so it can't line up with tilted terrain.
+                setTerrainOn(false);
                 setPanelOpen(false);
               }}
               aria-pressed={swipeOn}
@@ -752,6 +837,26 @@ export function MapLibreMap({
               </span>
               <span className="shrink-0 text-xs font-semibold text-[var(--accent)]">
                 {swipeOn ? "On" : "Off"}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTerrainOn((on) => !on);
+                setSwipeOn(false);
+                setPanelOpen(false);
+              }}
+              aria-pressed={terrainOn}
+              className="mt-2 flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border border-[color:var(--border-soft)] px-3 py-2 text-left hover:bg-[var(--surface-soft)]"
+            >
+              <span>
+                <span className="block font-medium">3D terrain</span>
+                <span className="block text-xs text-[var(--muted-foreground)]">
+                  Tilt the map to see ridges and valleys in 3D. Drag with two fingers, or right-drag, to look around.
+                </span>
+              </span>
+              <span className="shrink-0 text-xs font-semibold text-[var(--accent)]">
+                {terrainOn ? "On" : "Off"}
               </span>
             </button>
             <p className="mt-2 border-t border-[color:var(--border-soft)] pt-2 text-xs text-[var(--muted-foreground)]">
@@ -826,6 +931,7 @@ export function MapLibreMap({
                 </div>
               ) : null}
             </div>
+            <OfflineAreaSaver getMap={getMap} center={selectedPoint} />
           </div>
         ) : null}
       </div>

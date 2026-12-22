@@ -27,6 +27,32 @@ jobs:
       - name: Unit tests
         run: npx jest --ci
 
+  build:
+    name: Production build
+    # Vercel only builds main and release/* branches, so without this a PR
+    # that breaks `next build` (a bad route export, a server-only import in a
+    # client component) is only caught when the release is cut.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Cache the Next.js build cache
+        uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: |
+            nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+      - name: next build
+        run: npx next build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+
   demo-path:
     name: Demo path (Playwright)
     # Playwright 1.58 has no Chromium build for ubuntu-latest (26.04) yet.

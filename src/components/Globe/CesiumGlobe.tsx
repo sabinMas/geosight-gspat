@@ -73,11 +73,17 @@ import {
 import { useGlobeDrawing, useGlobeDrawnShapes } from "@/hooks/useGlobeDrawing";
 import { useRouteDisplay } from "@/hooks/useRouteDisplay";
 import { CoordinateDisplay } from "./CoordinateDisplay";
+import { GlobeLidarPanel } from "./GlobeLidarPanel";
 import { DEFAULT_OVERLAY_LEGEND_ITEMS, LegendPanel } from "./LegendPanel";
 import { LayerState } from "./DataLayers";
 
 if (typeof window !== "undefined") {
   window.CESIUM_BASE_URL = "/cesium";
+}
+
+/** Touch-first devices (phones, tablets), where GPU time is scarce. */
+function isCoarsePointer() {
+  return typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
 }
 
 const CESIUM_ION_TOKEN = process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN?.trim() ?? "";
@@ -482,6 +488,12 @@ export function CesiumGlobe({
         // modal error panel must not cover the page.
         showRenderLoopErrors: false,
         terrainProvider: new EllipsoidTerrainProvider(),
+        // No default Ion imagery: applyBasemap adds the chosen basemap right away,
+        // so the default layer was downloaded only to be thrown out.
+        baseLayer: false,
+        // 4x MSAA is Cesium's default; on phones and tablets it costs a lot of
+        // GPU time for little visible gain.
+        msaaSamples: isCoarsePointer() ? 1 : 4,
         animation: false,
         baseLayerPicker: false,
         contextOptions: {
@@ -706,6 +718,22 @@ export function CesiumGlobe({
         viewer.scene.requestRender();
       } catch (error) {
         console.warn("[cesium-globe] basemap swap failed", error);
+        // With no default layer, a failed first basemap would leave a bare blue
+        // globe. Fall back to Esri World Imagery so there is always a map.
+        if (!cancelled && isViewerUsable(viewer) && viewer.imageryLayers.length === 0) {
+          try {
+            const fallback = await ImageryLayer.fromProviderAsync(
+              ArcGisMapServerImageryProvider.fromBasemapType(ArcGisBaseMapType.SATELLITE),
+            );
+            if (!cancelled && isViewerUsable(viewer) && viewer.imageryLayers.length === 0) {
+              viewer.imageryLayers.add(fallback, 0);
+              baseImageryLayerRef.current = fallback;
+              viewer.scene.requestRender();
+            }
+          } catch (fallbackError) {
+            console.warn("[cesium-globe] fallback basemap failed", fallbackError);
+          }
+        }
       }
     };
 
@@ -2028,6 +2056,12 @@ export function CesiumGlobe({
           </div>
         </div>
       ) : null}
+
+      <GlobeLidarPanel
+        viewerRef={viewerRef}
+        viewerReady={viewerReady}
+        hidden={driveMode || captureMode}
+      />
 
       <CoordinateDisplay viewerRef={viewerRef} viewerReady={viewerReady} />
     </div>

@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Bookmark, ExternalLink, MapPin, Trash2 } from "lucide-react";
+import { ArrowLeft, Bookmark, Download, ExternalLink, MapPin, Trash2 } from "lucide-react";
+import { downloadTextFile } from "@/lib/export";
+import { buildGpx } from "@/lib/gpx";
 import { getLensLabel, normalizeProfileId } from "@/lib/lenses";
 import { SavedSite } from "@/types";
 
@@ -49,6 +51,19 @@ function exploreHref(site: SavedSite): string {
   return `/explore?${params.toString()}`;
 }
 
+function downloadSitesGpx(sites: SavedSite[]) {
+  const gpx = buildGpx(
+    sites.map((site) => ({
+      ...site.coordinates,
+      name: site.regionName || site.name,
+      elevationM: site.geodata?.elevationMeters ?? null,
+      description: site.name,
+    })),
+    "GeoSight saved sites",
+  );
+  downloadTextFile(gpx, "geosight-saved-sites.gpx", "application/gpx+xml");
+}
+
 function ScorePill({ score }: { score: number }) {
   return (
     <span className="shrink-0 rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[var(--foreground)] cursor-default pointer-events-none select-none">
@@ -76,13 +91,25 @@ export default function SavedSitesPage() {
             <div className="eyebrow mt-2">Workspace</div>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight">Saved Sites</h1>
           </div>
-          <Link
-            href="/explore"
-            className="shrink-0 inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-foreground)] transition-opacity hover:opacity-90"
-          >
-            <MapPin className="h-3.5 w-3.5" />
-            Explore
-          </Link>
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+            {ready && sites.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => downloadSitesGpx(sites)}
+                className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[color:var(--border-soft)] px-4 py-2 text-sm font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--surface-soft)]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                GPX
+              </button>
+            ) : null}
+            <Link
+              href="/explore"
+              className="inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-foreground)] transition-opacity hover:opacity-90"
+            >
+              <MapPin className="h-3.5 w-3.5" />
+              Explore
+            </Link>
+          </div>
         </div>
 
         {/* Content */}

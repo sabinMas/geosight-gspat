@@ -941,6 +941,13 @@ export interface FireHistorySummary {
   hotYears: number[];
   totalDetections: number;
   yearsSearched: number;
+  /**
+   * "ok" when every year came back, "partial" when some years failed,
+   * "unavailable" when none did (no key, or NASA FIRMS refused every call).
+   * A failed year is listed in unavailableYears, never counted as zero fires.
+   */
+  status?: "ok" | "partial" | "unavailable";
+  unavailableYears?: number[];
 }
 
 // ---------------------------------------------------------------------------
