@@ -2687,6 +2687,12 @@ export function ExploreWorkspace() {
         landCheck={data.landCheck}
         mapEngine={state.mapEngine}
         onMapEngineChange={state.setMapEngine}
+        onOpenSavedBrief={(coords, name) => {
+          state.setInitError(null);
+          setCalloutDismissed(false);
+          state.selectPoint(coords, name);
+          data.handleLocationSelection();
+        }}
       />
 
       {activeDemoScenario && (
