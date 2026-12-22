@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { GeodataResult } from "@/types";
+import { OldFeaturesBox } from "@/components/Mobile/OldFeaturesBox";
 import { describeSavedAge } from "@/lib/offline-briefs";
 import { formatResolution } from "@/lib/lidar-terrain";
 import { cn } from "@/lib/utils";
@@ -13,6 +14,8 @@ import type { Saddle } from "@/lib/saddles";
 import { useViewshed, type ViewCheck } from "@/hooks/useViewshed";
 import type { Viewshed } from "@/lib/viewshed";
 import { spotFormats } from "@/lib/spot-formats";
+import { buildGpx, gpxFilename, spotLink, spotShareText } from "@/lib/gpx";
+import { downloadTextFile } from "@/lib/export";
 
 interface FieldBriefProps {
   geodata: GeodataResult | null;
@@ -21,6 +24,8 @@ interface FieldBriefProps {
   fieldAccessFailed?: boolean;
   landCheck?: LandCheck;
   lensId?: string | null;
+  /** The place name, for sharing the spot and naming its GPX waypoint. */
+  spotName?: string | null;
 }
 
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
@@ -413,9 +418,66 @@ function ViewBox({ check, view, onRun }: { check: ViewCheck; view: Viewshed | nu
 }
 
 /** The spot's coordinates in the formats a GPS unit or paper map takes, each easy to copy. */
-function SpotBox({ geodata }: { geodata: GeodataResult }) {
+function SpotBox({ geodata, spotName = null }: { geodata: GeodataResult; spotName?: string | null }) {
   const [copied, setCopied] = useState<string | null>(null);
+  const [shareNote, setShareNote] = useState<string | null>(null);
   const formats = spotFormats(geodata.coordinates);
+  // "My location" means nothing to the person receiving the spot.
+  const trimmedName = spotName?.trim() || null;
+  const name = trimmedName && trimmedName !== "My location" ? trimmedName : null;
+
+  const note = (message: string) => {
+    setShareNote(message);
+    window.setTimeout(() => setShareNote((current) => (current === message ? null : current)), 2500);
+  };
+
+  const shareSpot = async () => {
+    const url = spotLink(window.location.origin, geodata.coordinates, name);
+    const text = spotShareText(geodata.coordinates, name);
+    try {
+      if (typeof navigator.share === "function") {
+        await navigator.share({ title: name ?? "GeoSight spot", text, url });
+        return;
+      }
+      await navigator.clipboard.writeText(`${text}\n${url}`);
+      note("Link copied");
+    } catch (error) {
+      // Closing the share sheet is not an error worth showing.
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      note("Couldn't share from this browser");
+    }
+  };
+
+  const saveWaypoint = async () => {
+    const waypointName = name ?? spotShareText(geodata.coordinates);
+    const gpx = buildGpx(
+      [
+        {
+          ...geodata.coordinates,
+          name: waypointName,
+          elevationM: geodata.elevationMeters,
+          description: "Saved from GeoSight",
+        },
+      ],
+      waypointName,
+    );
+    const filename = gpxFilename(waypointName);
+    try {
+      // On phones, hand the file to the share sheet so it can go straight into a map app.
+      if (typeof File === "function" && typeof navigator.canShare === "function") {
+        const file = new File([gpx], filename, { type: "application/gpx+xml" });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: waypointName });
+          return;
+        }
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+    }
+    downloadTextFile(gpx, filename, "application/gpx+xml");
+    note("Waypoint saved as GPX");
+  };
+
   const copy = (label: string, value: string) => {
     if (typeof navigator === "undefined" || !navigator.clipboard) return;
     navigator.clipboard.writeText(value).then(
@@ -449,7 +511,30 @@ function SpotBox({ geodata }: { geodata: GeodataResult }) {
           </li>
         ))}
       </ul>
-      <p className="text-[11px] leading-4 text-[var(--muted-foreground)]">WGS 84. UTM and MGRS to the nearest meter.</p>
+      <div className="flex gap-2 pb-1 pt-1">
+        <button
+          type="button"
+          onClick={() => void shareSpot()}
+          className="min-h-11 flex-1 rounded-full border border-[color:var(--border-soft)] px-3 text-sm font-medium text-[var(--foreground)]"
+        >
+          Share spot
+        </button>
+        <button
+          type="button"
+          onClick={() => void saveWaypoint()}
+          className="min-h-11 flex-1 rounded-full border border-[color:var(--border-soft)] px-3 text-sm font-medium text-[var(--foreground)]"
+        >
+          GPX waypoint
+        </button>
+      </div>
+      {shareNote ? (
+        <p role="status" className="pb-1 text-xs text-[var(--accent)]">
+          {shareNote}
+        </p>
+      ) : null}
+      <p className="text-[11px] leading-4 text-[var(--muted-foreground)]">
+        WGS 84. UTM and MGRS to the nearest meter. GPX opens in Gaia, onX, CalTopo and Garmin apps.
+      </p>
     </details>
   );
 }
@@ -462,6 +547,7 @@ export function FieldBrief({
   fieldAccessFailed = false,
   landCheck = "unknown",
   lensId = null,
+  spotName = null,
 }: FieldBriefProps) {
   const [tab, setTab] = useState<BriefTab>(() => defaultBriefTab(lensId));
   useEffect(() => {
@@ -481,6 +567,9 @@ export function FieldBrief({
   const today = geodata.weatherForecast?.[0];
   const terrain = geodata.terrainDerivatives;
   const alerts = geodata.weatherAlerts?.alerts ?? [];
+  // A US spot where the alert check failed (as opposed to "no alerts").
+  const alertsUnchecked =
+    !geodata.weatherAlerts && geodata.sources?.weatherAlerts?.status === "limited";
   const fires = geodata.hazards?.activeFireCount7d ?? null;
   const gauge = geodata.streamGauges?.[0];
   const alertEnd = alerts[0] ? (alerts[0].ends ?? alerts[0].expires) : null;
@@ -540,6 +629,10 @@ export function FieldBrief({
           {alerts.length > 1 ? ` and ${alerts.length - 1} more weather alerts` : ""} in effect here
           {alertEndLabel ? ` until ${alertEndLabel}` : ""}.
         </div>
+      ) : alertsUnchecked ? (
+        <p role="status" className="rounded-2xl border border-[color:var(--border-soft)] px-3 py-2 text-sm text-[var(--muted-foreground)]">
+          Couldn&apos;t check National Weather Service alerts just now. Check weather.gov before you head out.
+        </p>
       ) : null}
 
       <div role="tablist" aria-label="Brief view" className="grid grid-cols-3 gap-1 rounded-full bg-[var(--surface-soft)] p-1">
@@ -574,6 +667,7 @@ export function FieldBrief({
               {firesStat}
             </div>
             <ViewBox check={viewState.check} view={viewState.view} onRun={viewState.run} />
+            <OldFeaturesBox coords={geodata.coordinates} />
             {gaugeLine}
             <p className="text-sm text-[var(--muted-foreground)]">
               Shapes on the LiDAR layers are terrain features, not confirmed sites. Look, don&apos;t dig.
@@ -608,7 +702,7 @@ export function FieldBrief({
         ) : null}
       </div>
 
-      <SpotBox geodata={geodata} />
+      <SpotBox geodata={geodata} spotName={spotName} />
 
       <p className="text-[11px] leading-4 text-[var(--muted-foreground)]">
         {savedBriefAt

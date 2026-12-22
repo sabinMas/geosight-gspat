@@ -5,6 +5,7 @@ import type { SavedSite } from "@/types";
 export type StoredSite = Omit<SavedSite, "geodata">;
 
 const TTL_SECONDS = 60 * 60 * 24 * 365; // 1 year
+const UPSTASH_TIMEOUT_MS = 2_500;
 
 function getUpstashConfig() {
   const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
@@ -26,6 +27,8 @@ async function runUpstashCommand<T>(command: (string | number)[]): Promise<T | n
       },
       body: JSON.stringify(command),
       cache: "no-store",
+      // A hung Redis must not hold up the request; treat it as a cache miss.
+      signal: AbortSignal.timeout(UPSTASH_TIMEOUT_MS),
     });
 
     if (!response.ok) return null;
@@ -77,10 +80,15 @@ export async function getGeodataCache(lat: number, lng: number): Promise<import(
   }
 }
 
-export async function setGeodataCache(lat: number, lng: number, data: import("@/types").GeodataResult): Promise<void> {
+export async function setGeodataCache(
+  lat: number,
+  lng: number,
+  data: import("@/types").GeodataResult,
+  ttlSeconds: number = GEODATA_TTL_SECONDS,
+): Promise<void> {
   try {
     const json = JSON.stringify(data);
-    await runUpstashCommand(["SET", geodataCacheKey(lat, lng), json, "EX", GEODATA_TTL_SECONDS]);
+    await runUpstashCommand(["SET", geodataCacheKey(lat, lng), json, "EX", ttlSeconds]);
   } catch {
     // Graceful degradation
   }

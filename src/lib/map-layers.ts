@@ -15,14 +15,23 @@ export const US_3DEP_BOUNDS: [number, number, number, number] = [-180, 17.5, -64
 const USGS_ATTRIBUTION =
   '<a href="https://www.usgs.gov/3d-elevation-program" target="_blank" rel="noopener">USGS 3DEP</a>';
 
-export type LidarOverlayId = "hillshade" | "slope" | "contours";
+const THREE_DEP_INDEX_EXPORT =
+  "https://index.nationalmap.gov/arcgis/rest/services/3DEPElevationIndex/MapServer/export";
+/** "1 meter" in the 3DEP Elevation Index: footprints of the 1 m bare-earth DEMs made from LiDAR. */
+const ONE_METER_INDEX_LAYER = 1;
+
+export type LidarOverlayId = "hillshade" | "slope" | "contours" | "coverage";
 
 export interface LidarOverlay {
   id: LidarOverlayId;
   label: string;
   shortLabel: string;
+  /** "render" draws the elevation with a 3DEP raster function; "coverage" shows where 1 m LiDAR exists. */
+  kind: "render" | "coverage";
   rasterFunction: string;
   opacity: number;
+  /** Lowest 2D zoom the overlay draws at. Defaults to 6 (about county level). */
+  minZoom?: number;
   description: string;
 }
 
@@ -31,6 +40,7 @@ export const LIDAR_OVERLAYS: LidarOverlay[] = [
     id: "hillshade",
     label: "Bare-earth hillshade",
     shortLabel: "Hillshade",
+    kind: "render",
     rasterFunction: "Hillshade Multidirectional",
     opacity: 0.6,
     description: "Ground surface with trees removed. Old roads, berms and cuts show up here.",
@@ -39,6 +49,7 @@ export const LIDAR_OVERLAYS: LidarOverlay[] = [
     id: "slope",
     label: "Slope",
     shortLabel: "Slope",
+    kind: "render",
     rasterFunction: "Slope Map",
     opacity: 0.5,
     description: "Steepness from the bare-earth model. Warmer colors are steeper.",
@@ -47,9 +58,20 @@ export const LIDAR_OVERLAYS: LidarOverlay[] = [
     id: "contours",
     label: "Contours",
     shortLabel: "Contours",
+    kind: "render",
     rasterFunction: "Contour 25",
     opacity: 0.85,
     description: "Contour lines drawn from the bare-earth model.",
+  },
+  {
+    id: "coverage",
+    label: "Where 1 m LiDAR exists",
+    shortLabel: "Coverage",
+    kind: "coverage",
+    rasterFunction: "",
+    opacity: 0.35,
+    minZoom: 3,
+    description: "Shaded areas have 1 m bare-earth elevation from LiDAR. Elsewhere the layers fall back to about 10 m.",
   },
 ];
 
@@ -64,6 +86,48 @@ export function lidarTileUrl(rasterFunction: string): string {
     `${THREE_DEP_IMAGE_SERVER}?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857` +
     `&size=256,256&format=png&transparent=true&renderingRule=${rule}&f=image`
   );
+}
+
+/**
+ * The same 3DEP rendering for Cesium's UrlTemplateImageryProvider, which fills
+ * in each Web Mercator tile's bounds with its own template tags.
+ */
+export function lidarCesiumTileUrl(rasterFunction: string): string {
+  const rule = encodeURIComponent(JSON.stringify({ rasterFunction }));
+  return (
+    `${THREE_DEP_IMAGE_SERVER}?bbox={westProjected},{southProjected},{eastProjected},{northProjected}` +
+    `&bboxSR=3857&imageSR=3857&size={width},{height}&format=png&transparent=true` +
+    `&renderingRule=${rule}&f=image`
+  );
+}
+
+/** 1 m LiDAR footprints from the 3DEP Elevation Index, as 2D map tiles. */
+export function lidarCoverageTileUrl(): string {
+  return (
+    `${THREE_DEP_INDEX_EXPORT}?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857` +
+    `&size=256,256&format=png32&transparent=true&layers=show:${ONE_METER_INDEX_LAYER}&f=image`
+  );
+}
+
+/** The same footprints for Cesium's UrlTemplateImageryProvider. */
+export function lidarCoverageCesiumTileUrl(): string {
+  return (
+    `${THREE_DEP_INDEX_EXPORT}?bbox={westProjected},{southProjected},{eastProjected},{northProjected}` +
+    `&bboxSR=3857&imageSR=3857&size={width},{height}&format=png32&transparent=true` +
+    `&layers=show:${ONE_METER_INDEX_LAYER}&f=image`
+  );
+}
+
+/** 2D tile URL for any overlay. */
+export function overlayTileUrl(overlay: LidarOverlay): string {
+  return overlay.kind === "coverage" ? lidarCoverageTileUrl() : lidarTileUrl(overlay.rasterFunction);
+}
+
+/** 3D (Cesium) tile URL for any overlay. */
+export function overlayCesiumTileUrl(overlay: LidarOverlay): string {
+  return overlay.kind === "coverage"
+    ? lidarCoverageCesiumTileUrl()
+    : lidarCesiumTileUrl(overlay.rasterFunction);
 }
 
 export function lidarSourceId(id: LidarOverlayId): string {

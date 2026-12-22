@@ -29,9 +29,20 @@ export async function GET(request: NextRequest) {
 
   try {
     const summary = await fetchFireHistory(coordinates, years);
+    if (summary.status === "unavailable") {
+      // Say so instead of showing an all-zero chart as "no fire activity".
+      return NextResponse.json(
+        { error: "Fire history unavailable.", unavailableYears: summary.unavailableYears },
+        { status: 502, headers: { ...rateLimitHeaders(rateLimit), "Cache-Control": "no-store" } },
+      );
+    }
     return NextResponse.json(summary, {
       headers: {
-        "Cache-Control": "s-maxage=86400, stale-while-revalidate=86400",
+        // Only a complete answer is kept for a day; a partial one gets a short cache.
+        "Cache-Control":
+          summary.status === "ok"
+            ? "s-maxage=86400, stale-while-revalidate=86400"
+            : "s-maxage=1800",
         ...rateLimitHeaders(rateLimit),
       },
     });

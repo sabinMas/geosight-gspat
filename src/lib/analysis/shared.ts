@@ -11,7 +11,7 @@ import {
 import { formatAreaAcres, formatDistanceMiles } from "@/lib/analysis-geometry";
 import { toBoundingBox } from "@/lib/geospatial";
 import { OverpassElement, getElementCoordinates } from "@/lib/overpass";
-import { fetchElevation } from "@/lib/usgs";
+import { fetchElevations } from "@/lib/usgs";
 import {
   AnalysisMetricRow,
   AnalysisRiskLevel,
@@ -169,7 +169,7 @@ export async function sampleTerrainSnapshot(
 ): Promise<TerrainSnapshot> {
   const sampleDirections = [0, 90, 180, 270];
   const basePoint = turfPoint([center.lng, center.lat]);
-  const samples = await Promise.all(
+  const samples = await fetchElevations(
     [
       center,
       ...sampleDirections.map((bearing) => {
@@ -179,8 +179,8 @@ export async function sampleTerrainSnapshot(
         const [lng, lat] = sample.geometry.coordinates;
         return { lat, lng };
       }),
-    ].map((coords) => fetchElevation(coords).catch(() => null)),
-  );
+    ],
+  ).catch(() => [] as Array<number | null>);
 
   const validElevations = samples.filter((value): value is number => typeof value === "number");
   if (!validElevations.length) {
@@ -238,8 +238,8 @@ export async function buildElevationProfileFromCoordinates(
     } satisfies ElevationProfilePoint;
   });
 
-  const elevations = await Promise.all(
-    profileSeed.map((point) => fetchElevation(point.coordinates).catch(() => null)),
+  const elevations = await fetchElevations(profileSeed.map((point) => point.coordinates)).catch(
+    () => profileSeed.map(() => null),
   );
 
   return {

@@ -285,7 +285,7 @@ export function SearchBar({
                 aria-expanded={dropdownOpen}
                 aria-controls="location-search-suggestions"
                 aria-activedescendant={activeIndex >= 0 ? `lsug-${activeIndex}` : undefined}
-                className="h-9 rounded-full border-[color:var(--border-soft)] bg-[var(--background-elevated)] text-sm"
+                className="h-9 pointer-coarse:h-11 rounded-full border-[color:var(--border-soft)] bg-[var(--background-elevated)] text-sm"
               />
               {dropdownOpen && (
                 <div
@@ -301,7 +301,7 @@ export function SearchBar({
             <Button
               type="button"
               size="sm"
-              className="h-9 shrink-0 rounded-full px-4"
+              className="h-9 pointer-coarse:h-11 shrink-0 rounded-full px-4"
               disabled={loading}
               aria-label="Search selected location"
               onClick={() => { void executeSearch(); }}
@@ -313,7 +313,7 @@ export function SearchBar({
               type="button"
               variant="secondary"
               size="sm"
-              className="h-9 shrink-0 rounded-full px-2.5 text-xs"
+              className="h-9 pointer-coarse:h-11 shrink-0 rounded-full px-2.5 text-xs"
               onClick={handleUseCurrentLocation}
               disabled={locating}
               title={locationButtonLabel}
