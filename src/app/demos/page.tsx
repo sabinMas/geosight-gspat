@@ -27,6 +27,13 @@ export default function DemosPage() {
           <p className="mt-3 max-w-2xl text-base" style={{ color: "var(--muted-foreground)" }}>
             Short guided tours of GeoSight: bare-earth LiDAR, trails and public land, from free public data.
           </p>
+          <p className="mt-2 text-sm" style={{ color: "var(--muted-foreground)" }}>
+            Want to wander instead?{" "}
+            <Link href="/discoveries" className="font-semibold underline" style={{ color: "var(--accent)" }}>
+              Browse LiDAR discoveries
+            </Link>
+            .
+          </p>
         </div>
       </div>
 
