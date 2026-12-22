@@ -1,4 +1,3 @@
-import JSZip from "jszip";
 import {
   CaptureFigureOptions,
   Coordinates,
@@ -442,6 +441,8 @@ export async function buildAnalysisTablesBundle({
   quickRegionsCsv: string;
   drawnShapesCsv: string;
 }) {
+  // Loaded on demand so the zip library stays out of the first page load.
+  const { default: JSZip } = await import("jszip");
   const zip = new JSZip();
   zip.file("site-summary.csv", siteSummaryCsv);
   zip.file("quick-regions.csv", quickRegionsCsv);
@@ -464,6 +465,8 @@ export async function buildAnalystExportBundle({
   drawnShapesCsv: string;
   screenshotDataUrl?: string | null;
 }) {
+  // Loaded on demand so the zip library stays out of the first page load.
+  const { default: JSZip } = await import("jszip");
   const zip = new JSZip();
   zip.file("manifest.json", JSON.stringify(manifest, null, 2));
   zip.file("drawn-shapes.geojson", JSON.stringify(geoJson, null, 2));
