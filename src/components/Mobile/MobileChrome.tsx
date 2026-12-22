@@ -6,6 +6,7 @@ import { ChevronLeft, Crosshair, Globe, Map as MapIcon, MapPin, Sparkles, WifiOf
 import { SearchBar } from "@/components/Shell/SearchBar";
 import { MobileBottomSheet } from "@/components/Mobile/MobileBottomSheet";
 import { FieldBrief } from "@/components/Mobile/FieldBrief";
+import { SavedOnPhone } from "@/components/Mobile/SavedOnPhone";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -40,6 +41,8 @@ interface MobileChromeProps {
   landCheck?: LandCheck;
   mapEngine?: "cesium" | "maplibre";
   onMapEngineChange?: (engine: "cesium" | "maplibre") => void;
+  /** Open a brief saved on this phone. */
+  onOpenSavedBrief?: (coords: Coordinates, name: string) => void;
 }
 
 export function MobileChrome({
@@ -61,6 +64,7 @@ export function MobileChrome({
   landCheck = "unknown",
   mapEngine,
   onMapEngineChange,
+  onOpenSavedBrief,
 }: MobileChromeProps) {
   const [snap, setSnap] = useState<SnapPoint>("peek");
   const [tracking, setTracking] = useState(false);
@@ -199,6 +203,20 @@ export function MobileChrome({
           <Sparkles className="mr-2 h-4 w-4" />
           {online ? "Ask GeoSight about this place" : "Ask GeoSight needs signal"}
         </Button>
+      ) : null}
+
+      {onOpenSavedBrief ? (
+        <SavedOnPhone
+          geodata={locationReady && !loading ? geodata : null}
+          locationName={locationName}
+          locationReady={locationReady}
+          online={online}
+          showingSavedCopy={savedBriefAt !== null}
+          onOpen={(coords, name) => {
+            setSnap("half");
+            onOpenSavedBrief(coords, name);
+          }}
+        />
       ) : null}
     </div>
   );
