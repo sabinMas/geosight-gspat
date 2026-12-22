@@ -1,0 +1,78 @@
+name: Auto-merge
+
+# Merges a pull request into dev after CI passes, when it carries the
+# "automerge" label. It does nothing until the repository variable
+# AUTOMERGE_ENABLED is set to "true" (Settings > Secrets and variables >
+# Actions > Variables), so adding this file does not turn anything on.
+# See docs/AUTO_MERGE.md for the rules and how to switch it on or off.
+#
+# workflow_run only fires for workflow files on the default branch (main),
+# so this starts working after it ships in a release.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+# Only ever one merge decision at a time.
+concurrency:
+  group: auto-merge
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  merge:
+    if: >-
+      vars.AUTOMERGE_ENABLED == 'true' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Merge if every rule passes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+
+          # Find the open PR for this exact commit. Values come from the API as
+          # data; nothing from PR titles or bodies is ever run as shell.
+          pr=$(gh api "repos/$REPO/commits/$HEAD_SHA/pulls" \
+            --jq "[.[] | select(.state == \"open\" and .head.sha == \"$HEAD_SHA\")][0] // empty")
+          if [ -z "$pr" ]; then
+            echo "No open PR for $HEAD_SHA; nothing to do."
+            exit 0
+          fi
+
+          number=$(jq -r '.number' <<<"$pr")
+          base=$(jq -r '.base.ref' <<<"$pr")
+          draft=$(jq -r '.draft' <<<"$pr")
+          head_repo=$(jq -r '.head.repo.full_name' <<<"$pr")
+          labels=$(jq -r '[.labels[].name] | join(",")' <<<"$pr")
+
+          skip() { echo "PR #$number not merged: $1"; exit 0; }
+
+          [ "$base" = "dev" ] || skip "base is $base; only dev is merged automatically (main is a release)."
+          [ "$head_repo" = "$REPO" ] || skip "comes from a fork."
+          [ "$draft" = "false" ] || skip "is a draft."
+          [[ ",$labels," == *",automerge,"* ]] || skip "has no automerge label."
+          [[ ",$labels," != *",do-not-merge,"* ]] || skip "has the do-not-merge label."
+
+          # Every check on this commit must have passed, not just this CI run.
+          bad=$(gh api "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100" \
+            --jq '[.check_runs[] | select(.name != "merge") | select(.status != "completed" or (.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral"))] | length')
+          [ "$bad" = "0" ] || skip "$bad check(s) on $HEAD_SHA are not green yet."
+
+          # sha pins the merge to the commit CI tested; GitHub refuses if the
+          # branch moved since.
+          gh api -X PUT "repos/$REPO/pulls/$number/merge" \
+            -f merge_method=squash \
+            -f sha="$HEAD_SHA" \
+            --jq '"Merged PR #'"$number"': " + .message'
