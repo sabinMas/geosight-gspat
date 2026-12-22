@@ -190,6 +190,7 @@ export function MobileChrome({
         fieldAccessFailed={fieldAccessFailed}
         landCheck={landCheck}
         lensId={lensId}
+        spotName={locationReady ? locationName : null}
       />
 
       {locationReady ? (
