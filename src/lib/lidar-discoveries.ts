@@ -257,7 +257,23 @@ export function discoveryHref(discovery: LidarDiscovery, view: "2d" | "3d"): str
     entrySource: "landing",
     demoScenarioId: discovery.demoScenarioId,
   });
-  return `${href}&view=${view}`;
+  return `${href}&view=${view}&${DISCOVERY_PARAM}=${encodeURIComponent(discovery.id)}`;
+}
+
+/** The URL parameter that keeps the discovery tour card open in the explorer. */
+export const DISCOVERY_PARAM = "discovery";
+
+export function discoveryById(id: string | null | undefined): LidarDiscovery | null {
+  if (!id) return null;
+  return LIDAR_DISCOVERIES.find((discovery) => discovery.id === id) ?? null;
+}
+
+/** The next (step 1) or previous (step -1) place in the gallery, wrapping around. */
+export function stepDiscovery(id: string, step: 1 | -1): LidarDiscovery {
+  const index = LIDAR_DISCOVERIES.findIndex((discovery) => discovery.id === id);
+  const from = index === -1 ? 0 : index;
+  const count = LIDAR_DISCOVERIES.length;
+  return LIDAR_DISCOVERIES[(((from + step) % count) + count) % count];
 }
 
 export function discoveriesIn(category: DiscoveryCategory | "all"): LidarDiscovery[] {

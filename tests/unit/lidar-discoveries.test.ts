@@ -2,8 +2,10 @@ import {
   DISCOVERY_CATEGORIES,
   LIDAR_DISCOVERIES,
   discoveriesIn,
+  discoveryById,
   discoveryHref,
   pickDiscovery,
+  stepDiscovery,
 } from "@/lib/lidar-discoveries";
 import { isInsideUs3depBounds } from "@/lib/map-layers";
 import { DEMO_SCENARIOS } from "@/lib/demo-scenarios";
@@ -45,6 +47,7 @@ describe("LiDAR discoveries", () => {
     expect(url.searchParams.get("lens")).toBe("general-explore");
     expect(url.searchParams.get("location")).toBe("Mount St. Helens crater");
     expect(url.searchParams.get("view")).toBe("3d");
+    expect(url.searchParams.get("discovery")).toBe("mount-st-helens");
     expect(new URL(discoveryHref(helens, "2d"), "https://example.test").searchParams.get("view")).toBe("2d");
   });
 
@@ -54,5 +57,24 @@ describe("LiDAR discoveries", () => {
       expect(pickDiscovery(r, first.id).id).not.toBe(first.id);
     }
     expect(pickDiscovery(1).id).toBe(LIDAR_DISCOVERIES[LIDAR_DISCOVERIES.length - 1].id);
+  });
+});
+
+describe("discovery tour", () => {
+  it("finds a place by id and ignores unknown ids", () => {
+    expect(discoveryById("dry-falls")?.name).toBe("Dry Falls");
+    expect(discoveryById("nope")).toBeNull();
+    expect(discoveryById(null)).toBeNull();
+  });
+
+  it("steps forward and back through the gallery, wrapping at both ends", () => {
+    const first = LIDAR_DISCOVERIES[0];
+    const second = LIDAR_DISCOVERIES[1];
+    const last = LIDAR_DISCOVERIES[LIDAR_DISCOVERIES.length - 1];
+    expect(stepDiscovery(first.id, 1).id).toBe(second.id);
+    expect(stepDiscovery(second.id, -1).id).toBe(first.id);
+    expect(stepDiscovery(first.id, -1).id).toBe(last.id);
+    expect(stepDiscovery(last.id, 1).id).toBe(first.id);
+    expect(stepDiscovery("unknown", 1).id).toBe(second.id);
   });
 });
