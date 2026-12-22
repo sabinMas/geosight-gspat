@@ -106,6 +106,19 @@ async function putAndTrim(cacheName, key, response) {
   }
 }
 
+/**
+ * Keep the worker alive for a cache write. Once the response has gone back to
+ * the page, waitUntil can no longer be called, so just let the write finish.
+ */
+function keepAlive(event, promise) {
+  const settled = promise.catch(() => undefined);
+  try {
+    event.waitUntil(settled);
+  } catch (error) {
+    // The event is already done; the write still runs.
+  }
+}
+
 function cacheable(response) {
   return !!response && response.ok && (response.type === "basic" || response.type === "cors");
 }
@@ -124,7 +137,7 @@ async function handlePage(event) {
   const key = pageKey(event.request);
   const network = fetch(event.request).then((response) => {
     if (cacheable(response) && response.type === "basic") {
-      event.waitUntil(putAndTrim(PAGES_CACHE, key, response.clone()));
+      keepAlive(event, putAndTrim(PAGES_CACHE, key, response.clone()));
     }
     return response;
   });
@@ -163,7 +176,7 @@ async function handleCacheFirst(event, cacheName) {
   if (cached) return cached;
   const response = await fetch(event.request);
   if (cacheable(response)) {
-    event.waitUntil(putAndTrim(cacheName, event.request, response.clone()));
+    keepAlive(event, putAndTrim(cacheName, event.request, response.clone()));
   }
   return response;
 }
@@ -172,7 +185,7 @@ async function handleNetworkFirst(event, cacheName) {
   try {
     const response = await fetch(event.request);
     if (cacheable(response)) {
-      event.waitUntil(putAndTrim(cacheName, event.request, response.clone()));
+      keepAlive(event, putAndTrim(cacheName, event.request, response.clone()));
     }
     return response;
   } catch (error) {
