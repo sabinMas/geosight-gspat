@@ -39,7 +39,7 @@ import {
 import { buildRegistryAwareSourceMeta, downgradeEmptyLiveSources } from "@/lib/source-metadata";
 import { sanitizeStreamGauges } from "@/lib/stream-gauges";
 import { fetchEarthquakeSummary } from "@/lib/usgs-earthquakes";
-import { fetchElevation } from "@/lib/usgs";
+import { ELEVATION_SOURCE_LABELS, fetchElevationWithSource } from "@/lib/usgs";
 import { getNearbyStreamGauges } from "@/lib/water";
 import { getSolarResource } from "@/lib/solar-resource";
 import { getTerrainDerivatives } from "@/lib/terrain-derivatives";
@@ -377,7 +377,7 @@ export async function GET(request: NextRequest) {
     terrainDerivativesResult,
   ] =
     await Promise.allSettled([
-      timed(fetchElevation({ lat, lng }), GEODATA_BUDGET_MS, "elevation"),
+      timed(fetchElevationWithSource({ lat, lng }), GEODATA_BUDGET_MS, "elevation"),
       timed(
         fetchNearbyInfrastructure(bbox),
         PROVIDER_TIMEOUTS.infrastructure,
@@ -504,7 +504,7 @@ export async function GET(request: NextRequest) {
 
     const assembledData = {
       coordinates: { lat, lng },
-      elevationMeters: elevationResult.status === "fulfilled" ? elevationResult.value : null,
+      elevationMeters: elevationResult.status === "fulfilled" ? elevationResult.value.value : null,
       nearestWaterBody: buildNearestFeature({ lat, lng }, waterways, "Nearby mapped waterway"),
       nearestRoad: buildNearestFeature({ lat, lng }, roads, "Road network"),
       nearestPower: buildNearestFeature({ lat, lng }, power, "Transmission infrastructure"),
@@ -587,28 +587,35 @@ export async function GET(request: NextRequest) {
 
     Object.assign(partial, assembledData);
 
+    const elevationSource =
+      elevationResult.status === "fulfilled" && elevationResult.value.value !== null
+        ? elevationResult.value.source
+        : null;
     const geodata: GeodataResult = {
       ...assembledData,
       sources: {
       elevation: buildRegistryAwareSourceMeta({
         id: "elevation",
         label: "Elevation",
-        provider: isLikelyUsCoordinate(lat, lng) ? "USGS National Map EPQS" : "OpenTopoData SRTM",
+        // Name the model that actually answered, not the one we tried first.
+        provider: elevationSource
+          ? ELEVATION_SOURCE_LABELS[elevationSource]
+          : isLikelyUsCoordinate(lat, lng)
+            ? ELEVATION_SOURCE_LABELS["usgs-epqs"]
+            : ELEVATION_SOURCE_LABELS["open-meteo-copernicus"],
         domain: "terrain",
         context: registryContext,
-        status:
-          elevationResult.status === "fulfilled" && elevationResult.value !== null
-            ? "live"
-            : "unavailable",
+        status: elevationSource ? "live" : "unavailable",
         lastUpdated: now,
         freshness: "On-demand request",
-        coverage: "US high-res via USGS EPQS; global fallback via OpenTopoData SRTM",
+        coverage:
+          "US high-res via USGS EPQS (about 10 m); global via Copernicus DEM GLO-90 (Open-Meteo), with OpenTopoData SRTM as a backup",
         confidence:
-          elevationResult.status === "fulfilled" && elevationResult.value !== null
-            ? isLikelyUsCoordinate(lat, lng)
-              ? "Direct point elevation lookup with region-aware fallback."
-              : "Direct point elevation lookup from the global SRTM fallback."
-            : "No elevation response was returned for this point.",
+          elevationSource === "usgs-epqs"
+            ? "Direct point elevation lookup from USGS 3DEP."
+            : elevationSource
+              ? "Direct point elevation lookup from a global 90 m elevation model."
+              : "No elevation response was returned for this point.",
       }),
       infrastructure: buildRegistryAwareSourceMeta({
         id: "infrastructure",
@@ -1103,7 +1110,7 @@ export async function GET(request: NextRequest) {
       }),
     },
       sourceNotes: [
-      "Elevation via USGS EPQS in the US, with OpenTopoData SRTM fallback for global coverage.",
+      "Elevation via USGS EPQS in the US, and the Copernicus 90 m DEM (Open-Meteo) everywhere else, with OpenTopoData SRTM as a backup.",
       "Overpass OSM features for roads, power lines, waterways, amenities, and land-use context.",
       "Open-Meteo current weather, forecast, and air-quality snapshots.",
       "USGS earthquake event feed summarized within 250 km over the last 30 days.",

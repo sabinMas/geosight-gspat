@@ -35,11 +35,17 @@ export async function GET(request: NextRequest) {
         samples: Math.round(clampNumber(samples, 5, 15, 9)),
       },
     );
+    // Only cache a profile that has data. An all-empty answer usually means the
+    // elevation services were down, and caching it would hide them for 6 hours.
+    const hasData =
+      elevation !== null || profileData.profile.some((point) => point.elevation !== null);
     return NextResponse.json(
       { elevation, ...profileData },
       {
         headers: {
-          "Cache-Control": "s-maxage=21600, stale-while-revalidate=43200",
+          "Cache-Control": hasData
+            ? "s-maxage=21600, stale-while-revalidate=43200"
+            : "no-store",
           ...rateLimitHeaders(rateLimit),
         },
       },
@@ -56,6 +62,6 @@ export async function GET(request: NextRequest) {
         elevationLoss: null,
       },
       note: "Elevation service unavailable.",
-    });
+    }, { headers: { "Cache-Control": "no-store" } });
   }
 }
