@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { GeodataResult } from "@/types";
+import { OldFeaturesBox } from "@/components/Mobile/OldFeaturesBox";
 import { describeSavedAge } from "@/lib/offline-briefs";
 import { formatResolution } from "@/lib/lidar-terrain";
 import { cn } from "@/lib/utils";
@@ -574,6 +575,7 @@ export function FieldBrief({
               {firesStat}
             </div>
             <ViewBox check={viewState.check} view={viewState.view} onRun={viewState.run} />
+            <OldFeaturesBox coords={geodata.coordinates} />
             {gaugeLine}
             <p className="text-sm text-[var(--muted-foreground)]">
               Shapes on the LiDAR layers are terrain features, not confirmed sites. Look, don&apos;t dig.
