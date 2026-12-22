@@ -1,5 +1,7 @@
 import {
   accuracyCircle,
+  arrowRotation,
+  headingFromOrientation,
   bearingDeg,
   compassPoint,
   describeAccuracy,
@@ -69,5 +71,20 @@ describe("way back to the spot", () => {
     expect(accuracyCircle(fix(47, -121, null)).features).toHaveLength(0);
     const ring = accuracyCircle(fix(47, -121, 50)).features[0];
     expect(ring.geometry.type).toBe("Polygon");
+  });
+
+  it("reads the compass from iPhone and Android orientation events", () => {
+    expect(headingFromOrientation({ webkitCompassHeading: 90, alpha: 10, absolute: false })).toBe(90);
+    expect(headingFromOrientation({ alpha: 90, absolute: true })).toBe(270);
+    expect(headingFromOrientation({ alpha: 90, absolute: false })).toBeNull();
+    expect(headingFromOrientation({ alpha: null, absolute: true })).toBeNull();
+    // Held sideways (screen turned 90 degrees), the top of the screen points east of the phone's top.
+    expect(headingFromOrientation({ webkitCompassHeading: 300 }, 90)).toBe(30);
+  });
+
+  it("turns the arrow toward the spot", () => {
+    expect(arrowRotation(90, 0)).toBe(90);
+    expect(arrowRotation(10, 350)).toBe(20);
+    expect(arrowRotation(350, 10)).toBe(340);
   });
 });
