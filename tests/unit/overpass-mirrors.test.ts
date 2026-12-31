@@ -34,7 +34,7 @@ describe("fetchOverpass", () => {
       calls.push(String(url));
       return delayed(5, () => okResponse(String(url)), init?.signal);
     });
-    const json = await fetchOverpass("[out:json];node(1);out;", 60, SEATTLE, fetchImpl as typeof fetch, 50);
+    const json = await fetchOverpass("[out:json];node(1);out;", 60, { near: SEATTLE, fetchImpl: fetchImpl as typeof fetch, hedgeMs: 50 });
     expect(json.elements?.[0].tags?.from).toBe(OVERPASS_ENDPOINTS[0]);
     expect(calls).toEqual([OVERPASS_ENDPOINTS[0]]);
   });
@@ -46,7 +46,7 @@ describe("fetchOverpass", () => {
       const wait = String(url) === OVERPASS_ENDPOINTS[0] ? 500 : 5;
       return delayed(wait, () => okResponse(String(url)), init?.signal);
     });
-    const json = await fetchOverpass("q", 60, SEATTLE, fetchImpl as typeof fetch, 20);
+    const json = await fetchOverpass("q", 60, { near: SEATTLE, fetchImpl: fetchImpl as typeof fetch, hedgeMs: 20 });
     expect(json.elements?.[0].tags?.from).toBe(OVERPASS_ENDPOINTS[1]);
     expect(aborted).toContain(OVERPASS_ENDPOINTS[0]);
   });
@@ -58,7 +58,7 @@ describe("fetchOverpass", () => {
         : okResponse(String(url)),
     );
     const started = Date.now();
-    const json = await fetchOverpass("q", 60, SEATTLE, fetchImpl as typeof fetch, 5_000);
+    const json = await fetchOverpass("q", 60, { near: SEATTLE, fetchImpl: fetchImpl as typeof fetch, hedgeMs: 5_000 });
     expect(json.elements?.[0].tags?.from).toBe(OVERPASS_ENDPOINTS[1]);
     expect(Date.now() - started).toBeLessThan(1_000);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
@@ -71,7 +71,13 @@ describe("fetchOverpass", () => {
       calls += 1;
       return calls < 4 ? new Response("busy", { status: 504 }) : okResponse(String(url));
     });
-    const json = await fetchOverpass("q", 60, SEATTLE, fetchImpl as typeof fetch, 5_000, 80);
+    const json = await fetchOverpass("q", 60, {
+      near: SEATTLE,
+      patient: true,
+      fetchImpl: fetchImpl as typeof fetch,
+      hedgeMs: 5_000,
+      sameServerWaitMs: 80,
+    });
     expect(json.elements?.[0].tags?.from).toBe(OVERPASS_ENDPOINTS[0]);
     expect(fetchImpl).toHaveBeenCalledTimes(4);
     expect(Date.now() - started).toBeGreaterThan(75);
@@ -83,14 +89,14 @@ describe("fetchOverpass", () => {
       seen = init;
       return okResponse("x");
     });
-    await fetchOverpass("[out:json];", 60, SEATTLE, fetchImpl as typeof fetch, 50);
+    await fetchOverpass("[out:json];", 60, { near: SEATTLE, fetchImpl: fetchImpl as typeof fetch, hedgeMs: 50 });
     expect(seen?.body).toBe(`data=${encodeURIComponent("[out:json];")}`);
     expect((seen?.headers as Record<string, string>)["User-Agent"]).toMatch(/GeoSight/);
   });
 
   it("names every mirror's failure when all fail", async () => {
     const fetchImpl = jest.fn(async () => new Response("busy", { status: 429 }));
-    await expect(fetchOverpass("q", 60, SEATTLE, fetchImpl as typeof fetch, 1, 1)).rejects.toThrow(
+    await expect(fetchOverpass("q", 60, { near: SEATTLE, fetchImpl: fetchImpl as typeof fetch, hedgeMs: 1 })).rejects.toThrow(
       /private\.coffee: HTTP 429.*dresel\.systems: HTTP 429/,
     );
     expect(console.warn).toHaveBeenCalled();
@@ -104,7 +110,7 @@ describe("fetchOverpass", () => {
         ? new Response(errorPage, { status: 200 })
         : okResponse(String(url)),
     );
-    const json = await fetchOverpass("q", 60, SEATTLE, fetchImpl as typeof fetch, 5);
+    const json = await fetchOverpass("q", 60, { near: SEATTLE, fetchImpl: fetchImpl as typeof fetch, hedgeMs: 5 });
     expect(json.elements?.[0].tags?.from).toBe(OVERPASS_ENDPOINTS[1]);
   });
 });

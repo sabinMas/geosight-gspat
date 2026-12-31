@@ -154,6 +154,9 @@ export function mergeFieldAccess(geodata: GeodataResult, access: FieldAccess): G
 }
 
 export async function fetchFieldAccess(center: Coordinates): Promise<FieldAccess> {
-  const json = await fetchOverpass(buildFieldAccessQuery(center), 60 * 60, center);
+  const json = await fetchOverpass(buildFieldAccessQuery(center), 60 * 60, {
+    near: center,
+    patient: true,
+  });
   return summarizeFieldAccess(center, json.elements ?? []);
 }

@@ -39,7 +39,7 @@ export function useOldFeatures(coords: Coordinates | null): {
       return;
     }
     setState({ key, check: "checking", features: [] });
-    fetchOverpass(buildOldFeaturesQuery(coords), 3600, coords)
+    fetchOverpass(buildOldFeaturesQuery(coords), 3600, { near: coords, patient: true })
       .then((json) => {
         const features = parseOldFeatures(json, coords);
         cache.set(key, features);

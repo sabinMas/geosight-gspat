@@ -171,7 +171,7 @@ const checkOpenStreetMap = () =>
 const checkOverpass = async () => {
   const start = Date.now();
   const seattle = { lat: 47.6, lng: -122.3 };
-  await fetchOverpass("[out:json][timeout:3];node(1);out ids;", 0, seattle, fetch, 700);
+  await fetchOverpass("[out:json][timeout:3];node(1);out ids;", 0, { near: seattle, hedgeMs: 700 });
   return Date.now() - start;
 };
 

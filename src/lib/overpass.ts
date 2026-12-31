@@ -42,19 +42,12 @@ export function regionalOverpassEndpoint(near: Coordinates | null | undefined): 
   return null;
 }
 
-/**
- * Servers to try, in order. The first one gets a second try at the end: it sends
- * each query to one of several machines, and on Dec 31, 2026 about half of them
- * answered "too busy" while the rest worked.
- */
+/** Servers to try, in order. */
 export function overpassEndpoints(near?: Coordinates | null): string[] {
   const regional = regionalOverpassEndpoint(near);
-  return [
-    OVERPASS_WORLDWIDE,
-    ...(regional ? [regional] : []),
-    OVERPASS_LAST_RESORT,
-    OVERPASS_WORLDWIDE,
-  ];
+  return regional
+    ? [OVERPASS_WORLDWIDE, regional, OVERPASS_LAST_RESORT]
+    : [OVERPASS_WORLDWIDE, OVERPASS_LAST_RESORT];
 }
 
 // The next server starts when the one before it fails, or hasn't answered within
@@ -63,6 +56,21 @@ const OVERPASS_PER_MIRROR_TIMEOUT_MS = 12_000;
 const OVERPASS_HEDGE_MS = 3_000;
 /** "Please wait 10 seconds before you send another request", says a busy server. */
 const OVERPASS_SAME_SERVER_WAIT_MS = 10_000;
+
+export interface OverpassOptions {
+  /** Where the query looks, so the server for that continent can help. */
+  near?: Coordinates | null;
+  /**
+   * Ask the first server once more when all have failed. It sends each query to
+   * one of several machines, and on Dec 31, 2026 about half of them were too busy
+   * while the rest answered. This adds up to 10 seconds, so it is for lookups a
+   * person asked for and is waiting on, not for the full brief.
+   */
+  patient?: boolean;
+  fetchImpl?: FetchLike;
+  hedgeMs?: number;
+  sameServerWaitMs?: number;
+}
 const FORM_CONTENT_TYPE = "application/x-www-form-urlencoded; charset=UTF-8";
 
 function overpassHeaders(): Record<string, string> {
@@ -110,13 +118,17 @@ export function parseOverpassJson(text: string): OverpassJson {
 export async function fetchOverpass(
   query: string,
   cacheSeconds: number,
-  near: Coordinates | null = null,
-  fetchImpl: FetchLike = fetch,
-  hedgeMs = OVERPASS_HEDGE_MS,
-  sameServerWaitMs = OVERPASS_SAME_SERVER_WAIT_MS,
+  {
+    near = null,
+    patient = false,
+    fetchImpl = fetch,
+    hedgeMs = OVERPASS_HEDGE_MS,
+    sameServerWaitMs = OVERPASS_SAME_SERVER_WAIT_MS,
+  }: OverpassOptions = {},
 ): Promise<OverpassJson> {
   const body = `data=${encodeURIComponent(query)}`;
   const endpoints = overpassEndpoints(near);
+  if (patient) endpoints.push(endpoints[0]);
   const controllers = endpoints.map(() => new AbortController());
   const errors: string[] = [];
   let settled = false;
@@ -426,8 +438,10 @@ export async function fetchNearbyInfrastructure(bbox: BoundingBox) {
   `;
 
   return fetchOverpass(query, 60 * 60 * 6, {
-    lat: (safeBox.south + safeBox.north) / 2,
-    lng: (safeBox.west + safeBox.east) / 2,
+    near: {
+      lat: (safeBox.south + safeBox.north) / 2,
+      lng: (safeBox.west + safeBox.east) / 2,
+    },
   });
 }
 
@@ -437,7 +451,7 @@ export async function fetchNearbyPlaces(
   category: NearbyPlaceCategory,
 ) {
   const query = buildNearbyQuery(category, coords);
-  const json = await fetchOverpass(query, 60 * 30, coords);
+  const json = await fetchOverpass(query, 60 * 30, { near: coords });
   const elements = json.elements ?? [];
 
   const mappedPlaces: Array<NearbyPlace | null> = elements
