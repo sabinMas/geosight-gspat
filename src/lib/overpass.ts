@@ -42,12 +42,19 @@ export function regionalOverpassEndpoint(near: Coordinates | null | undefined): 
   return null;
 }
 
-/** Servers to try, in order. */
+/**
+ * Servers to try, in order. The first one gets a second try at the end: it sends
+ * each query to one of several machines, and a busy one answers HTTP 504 within a
+ * second while the next would have answered.
+ */
 export function overpassEndpoints(near?: Coordinates | null): string[] {
   const regional = regionalOverpassEndpoint(near);
-  return regional
-    ? [OVERPASS_WORLDWIDE, regional, OVERPASS_LAST_RESORT]
-    : [OVERPASS_WORLDWIDE, OVERPASS_LAST_RESORT];
+  return [
+    OVERPASS_WORLDWIDE,
+    ...(regional ? [regional] : []),
+    OVERPASS_LAST_RESORT,
+    OVERPASS_WORLDWIDE,
+  ];
 }
 
 // The next server starts when the one before it fails, or hasn't answered within

@@ -64,6 +64,17 @@ describe("fetchOverpass", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
+  it("tries the first server once more when the others are busy too", async () => {
+    let calls = 0;
+    const fetchImpl = jest.fn(async (url: RequestInfo | URL) => {
+      calls += 1;
+      return calls < 4 ? new Response("busy", { status: 504 }) : okResponse(String(url));
+    });
+    const json = await fetchOverpass("q", 60, SEATTLE, fetchImpl as typeof fetch, 5_000);
+    expect(json.elements?.[0].tags?.from).toBe(OVERPASS_ENDPOINTS[0]);
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+  });
+
   it("sends the query form-encoded with an identifying User-Agent", async () => {
     let seen: RequestInit | undefined;
     const fetchImpl = jest.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
