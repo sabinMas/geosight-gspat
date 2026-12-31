@@ -1,6 +1,6 @@
+import { fetchOverpass } from "@/lib/overpass";
 import { NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
-import { fetchOverpass } from "@/lib/overpass";
 
 interface ProviderStatus {
   status: "ok" | "slow" | "down";
