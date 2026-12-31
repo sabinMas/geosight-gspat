@@ -1,8 +1,8 @@
 import { fetchOverpass, getElementCoordinates, type OverpassElement } from "@/lib/overpass";
 import type { Coordinates, FieldAccess, FieldAccessFeature, GeodataResult } from "@/types";
 
-// Overpass turns away many cloud servers, so this runs in the user's browser, from
-// their own connection. The search stays small so it is quick on a phone signal.
+// This runs in the user's browser, so it works before the full brief has loaded and
+// each person uses their own share of the public servers. The search stays small so it is quick on a phone signal.
 export const FIELD_ACCESS_RADIUS_M = 2_000;
 export const TRAILHEAD_RADIUS_M = 8_000;
 
@@ -154,6 +154,6 @@ export function mergeFieldAccess(geodata: GeodataResult, access: FieldAccess): G
 }
 
 export async function fetchFieldAccess(center: Coordinates): Promise<FieldAccess> {
-  const json = await fetchOverpass(buildFieldAccessQuery(center), 60 * 60);
+  const json = await fetchOverpass(buildFieldAccessQuery(center), 60 * 60, center);
   return summarizeFieldAccess(center, json.elements ?? []);
 }

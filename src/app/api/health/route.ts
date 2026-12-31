@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
+import { fetchOverpass } from "@/lib/overpass";
 
 interface ProviderStatus {
   status: "ok" | "slow" | "down";
@@ -162,7 +163,17 @@ const checkGDACSAlerts = () => probe("GDACS", "https://www.gdacs.org/gdacsapi/ap
 const checkOpenStreetMap = () =>
   probe("OpenStreetMap", "https://api.openstreetmap.org/api/0.6/capabilities");
 
-const checkOverpass = () => probe("Overpass", "https://overpass-api.de/api/status");
+/**
+ * Asks the servers the app uses for one map node, the way the app asks. The
+ * status pages can say "ok" while queries fail, so this runs a real query. One
+ * working server is enough, because lookups move on to the next one.
+ */
+const checkOverpass = async () => {
+  const start = Date.now();
+  const seattle = { lat: 47.6, lng: -122.3 };
+  await fetchOverpass("[out:json][timeout:3];node(1);out ids;", 0, seattle, fetch, 700);
+  return Date.now() - start;
+};
 
 const checkUSGSSeismic = () =>
   probe(

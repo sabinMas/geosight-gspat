@@ -5,21 +5,60 @@ import {
   shortLocationLabel,
 } from "@/lib/nearby-places";
 
-// Public Overpass mirrors. The main instance is often busy, so a second mirror is
-// started if the first hasn't answered within OVERPASS_HEDGE_MS, and the third after
-// that. Whichever answers first wins and the others are cancelled.
-export const OVERPASS_ENDPOINTS = [
-  "https://overpass-api.de/api/interpreter",
-  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
-  "https://overpass.private.coffee/api/interpreter",
-];
+/**
+ * Public Overpass servers whose operators let websites and apps use them.
+ *
+ * overpass-api.de is left out on purpose. It is reserved for OpenStreetMap
+ * mapping work, asks websites and apps not to use it, and answers GeoSight with
+ * HTTP 406. Please don't add it back or work around that block.
+ * Terms: https://wiki.openstreetmap.org/wiki/Overpass_API#Public_Overpass_API_instances
+ */
+export const OVERPASS_WORLDWIDE = "https://overpass.private.coffee/api/interpreter";
+export const OVERPASS_LAST_RESORT = "https://maps.mail.ru/osm/tools/overpass/api/interpreter";
+/** One small server per continent, free without a key, at most 4 queries at a time per address. */
+const OVERPASS_REGIONAL = "https://ovp.dresel.systems";
+
+/**
+ * The regional server that surely holds this spot, or null. Each one only has its
+ * own continent and answers "nothing here" outside it, which would read as "no
+ * trails" or "no mines", so these boxes stay well inside each continent.
+ */
+export function regionalOverpassEndpoint(near: Coordinates | null | undefined): string | null {
+  if (!near) return null;
+  const { lat, lng } = near;
+  const within = (south: number, north: number, west: number, east: number) =>
+    lat >= south && lat <= north && lng >= west && lng <= east;
+
+  const northAmerica =
+    within(28, 72, -168, -65) ||
+    within(43, 72, -65, -52) ||
+    within(17, 28, -114, -95) ||
+    within(24.6, 28, -83, -80);
+  if (northAmerica) return `${OVERPASS_REGIONAL}/api-na/interpreter`;
+  if (within(-55, 6, -82, -62) || within(-50, 6, -62, -34)) {
+    return `${OVERPASS_REGIONAL}/api-sa/interpreter`;
+  }
+  if (within(38, 71, -9.5, 24)) return `${OVERPASS_REGIONAL}/api/interpreter`;
+  return null;
+}
+
+/** Servers to try, in order. */
+export function overpassEndpoints(near?: Coordinates | null): string[] {
+  const regional = regionalOverpassEndpoint(near);
+  return regional
+    ? [OVERPASS_WORLDWIDE, regional, OVERPASS_LAST_RESORT]
+    : [OVERPASS_WORLDWIDE, OVERPASS_LAST_RESORT];
+}
+
+// The next server starts when the one before it fails, or hasn't answered within
+// OVERPASS_HEDGE_MS. Whichever answers first wins and the others are cancelled.
 const OVERPASS_PER_MIRROR_TIMEOUT_MS = 12_000;
 const OVERPASS_HEDGE_MS = 3_000;
 const FORM_CONTENT_TYPE = "application/x-www-form-urlencoded; charset=UTF-8";
 
 function overpassHeaders(): Record<string, string> {
   // In the browser only a form content type is sent, so the request needs no CORS
-  // preflight. On the server, overpass-api.de wants an identifying User-Agent.
+  // preflight. On the server, these services ask for a User-Agent that names the app.
   if (typeof window !== "undefined") {
     return { "Content-Type": FORM_CONTENT_TYPE };
   }
@@ -62,17 +101,18 @@ export function parseOverpassJson(text: string): OverpassJson {
 export async function fetchOverpass(
   query: string,
   cacheSeconds: number,
+  near: Coordinates | null = null,
   fetchImpl: FetchLike = fetch,
   hedgeMs = OVERPASS_HEDGE_MS,
 ): Promise<OverpassJson> {
   const body = `data=${encodeURIComponent(query)}`;
-  const controllers = OVERPASS_ENDPOINTS.map(() => new AbortController());
-  const timers: Array<ReturnType<typeof setTimeout>> = [];
+  const endpoints = overpassEndpoints(near);
+  const controllers = endpoints.map(() => new AbortController());
   const errors: string[] = [];
   let settled = false;
 
   const attempt = async (index: number): Promise<OverpassJson> => {
-    const endpoint = OVERPASS_ENDPOINTS[index];
+    const endpoint = endpoints[index];
     const controller = controllers[index];
     const timeout = setTimeout(() => controller.abort("timeout"), OVERPASS_PER_MIRROR_TIMEOUT_MS);
     try {
@@ -106,38 +146,46 @@ export async function fetchOverpass(
     }
   };
 
-  const attempts = OVERPASS_ENDPOINTS.map(
-    (_, index) =>
-      new Promise<{ index: number; json: OverpassJson }>((resolve, reject) => {
-        const run = () => {
-          if (settled) {
-            reject(new Error("cancelled"));
+  return new Promise<OverpassJson>((resolve, reject) => {
+    let started = 0;
+    let failed = 0;
+    let hedge: ReturnType<typeof setTimeout> | undefined;
+
+    const startNext = () => {
+      clearTimeout(hedge);
+      if (settled || started >= endpoints.length) return;
+      const index = started;
+      started += 1;
+      if (started < endpoints.length) {
+        hedge = setTimeout(startNext, hedgeMs);
+      }
+      attempt(index).then(
+        (json) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(hedge);
+          controllers.forEach((controller, other) => {
+            if (other !== index) controller.abort("lost");
+          });
+          resolve(json);
+        },
+        () => {
+          if (settled) return;
+          failed += 1;
+          if (failed === endpoints.length) {
+            settled = true;
+            clearTimeout(hedge);
+            console.warn(`[overpass] all mirrors failed: ${errors.join("; ")}`);
+            reject(new Error(`All Overpass mirrors failed (${errors.join("; ")})`));
             return;
           }
-          attempt(index).then((json) => resolve({ index, json }), reject);
-        };
-        if (index === 0) {
-          run();
-        } else {
-          timers.push(setTimeout(run, hedgeMs * index));
-        }
-      }),
-  );
+          startNext();
+        },
+      );
+    };
 
-  try {
-    const { index: winner, json } = await Promise.any(attempts);
-    settled = true;
-    controllers.forEach((controller, index) => {
-      if (index !== winner) controller.abort("lost");
-    });
-    return json;
-  } catch {
-    settled = true;
-    console.warn(`[overpass] all mirrors failed: ${errors.join("; ")}`);
-    throw new Error(`All Overpass mirrors failed (${errors.join("; ")})`);
-  } finally {
-    timers.forEach(clearTimeout);
-  }
+    startNext();
+  });
 }
 
 export type OverpassElement = {
@@ -360,7 +408,10 @@ export async function fetchNearbyInfrastructure(bbox: BoundingBox) {
     out tags center;
   `;
 
-  return fetchOverpass(query, 60 * 60 * 6);
+  return fetchOverpass(query, 60 * 60 * 6, {
+    lat: (safeBox.south + safeBox.north) / 2,
+    lng: (safeBox.west + safeBox.east) / 2,
+  });
 }
 
 export async function fetchNearbyPlaces(
@@ -369,7 +420,7 @@ export async function fetchNearbyPlaces(
   category: NearbyPlaceCategory,
 ) {
   const query = buildNearbyQuery(category, coords);
-  const json = await fetchOverpass(query, 60 * 30);
+  const json = await fetchOverpass(query, 60 * 30, coords);
   const elements = json.elements ?? [];
 
   const mappedPlaces: Array<NearbyPlace | null> = elements
