@@ -599,7 +599,7 @@ function buildSupportedFacts(payload: AnalyzeRequestBody) {
       : "7-day weather forecast is currently unavailable.",
     payload.geodata?.hazards?.activeFireCount7d !== null &&
     payload.geodata?.hazards?.activeFireCount7d !== undefined
-      ? `Wildfire proximity (NASA FIRMS, direct live): ${payload.geodata.hazards.activeFireCount7d} active fire detections within range over the last 7 days; nearest fire ${payload.geodata.hazards.nearestFireKm !== null ? `${payload.geodata.hazards.nearestFireKm.toFixed(0)} km away` : "distance unknown"}.`
+      ? `Wildfire proximity (NASA FIRMS, direct live): ${payload.geodata.hazards.activeFireCount7d} active fire detections within range over the last 5 days; nearest fire ${payload.geodata.hazards.nearestFireKm !== null ? `${payload.geodata.hazards.nearestFireKm.toFixed(0)} km away` : "distance unknown"}.`
       : "NASA FIRMS wildfire proximity data is currently unavailable (fire proximity score defaults to 0).",
     payload.geodata?.nearestWaterBody
       ? `Nearest mapped water feature (OpenStreetMap, derived live): ${payload.geodata.nearestWaterBody.name} (${payload.geodata.nearestWaterBody.distanceKm ?? "unknown"} km).`

@@ -1203,8 +1203,8 @@ export function buildHazardResilienceSummary(geodata: GeodataResult): HazardResi
       detail: geodata.hazards.activeFireCount7d === null
         ? "NASA FIRMS fire detections unavailable"
         : geodata.hazards.activeFireCount7d === 0
-          ? "No active fire detections within the analysis region (7d)"
-          : `${geodata.hazards.activeFireCount7d} VIIRS detections in the last 7 days${geodata.hazards.nearestFireKm !== null ? `; nearest ${geodata.hazards.nearestFireKm.toFixed(1)} km` : ""}`,
+          ? "No active fire detections within the analysis region (5d)"
+          : `${geodata.hazards.activeFireCount7d} VIIRS detections in the last 5 days${geodata.hazards.nearestFireKm !== null ? `; nearest ${geodata.hazards.nearestFireKm.toFixed(1)} km` : ""}`,
       available: geodata.hazards.activeFireCount7d !== null,
       coverage: "global",
     },

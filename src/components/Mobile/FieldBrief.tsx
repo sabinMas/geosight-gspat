@@ -610,7 +610,7 @@ export function FieldBrief({
     <Stat
       label="Fires nearby"
       value={fires === null ? null : String(fires)}
-      detail="Satellite detections, last 7 days"
+      detail="Satellite detections, last 5 days"
       missing={missingReason(geodata, "hazardFire", saved)}
     />
   );
