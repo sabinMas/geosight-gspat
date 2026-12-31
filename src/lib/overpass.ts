@@ -44,8 +44,8 @@ export function regionalOverpassEndpoint(near: Coordinates | null | undefined): 
 
 /**
  * Servers to try, in order. The first one gets a second try at the end: it sends
- * each query to one of several machines, and a busy one answers HTTP 504 within a
- * second while the next would have answered.
+ * each query to one of several machines, and on Dec 31, 2026 about half of them
+ * answered "too busy" while the rest worked.
  */
 export function overpassEndpoints(near?: Coordinates | null): string[] {
   const regional = regionalOverpassEndpoint(near);
@@ -61,6 +61,8 @@ export function overpassEndpoints(near?: Coordinates | null): string[] {
 // OVERPASS_HEDGE_MS. Whichever answers first wins and the others are cancelled.
 const OVERPASS_PER_MIRROR_TIMEOUT_MS = 12_000;
 const OVERPASS_HEDGE_MS = 3_000;
+/** "Please wait 10 seconds before you send another request", says a busy server. */
+const OVERPASS_SAME_SERVER_WAIT_MS = 10_000;
 const FORM_CONTENT_TYPE = "application/x-www-form-urlencoded; charset=UTF-8";
 
 function overpassHeaders(): Record<string, string> {
@@ -111,6 +113,7 @@ export async function fetchOverpass(
   near: Coordinates | null = null,
   fetchImpl: FetchLike = fetch,
   hedgeMs = OVERPASS_HEDGE_MS,
+  sameServerWaitMs = OVERPASS_SAME_SERVER_WAIT_MS,
 ): Promise<OverpassJson> {
   const body = `data=${encodeURIComponent(query)}`;
   const endpoints = overpassEndpoints(near);
@@ -157,11 +160,18 @@ export async function fetchOverpass(
     let started = 0;
     let failed = 0;
     let hedge: ReturnType<typeof setTimeout> | undefined;
+    const begin = Date.now();
 
     const startNext = () => {
       clearTimeout(hedge);
       if (settled || started >= endpoints.length) return;
       const index = started;
+      const repeat = endpoints.indexOf(endpoints[index]) < index;
+      const wait = repeat ? begin + sameServerWaitMs - Date.now() : 0;
+      if (wait > 0) {
+        hedge = setTimeout(startNext, wait);
+        return;
+      }
       started += 1;
       if (started < endpoints.length) {
         hedge = setTimeout(startNext, hedgeMs);

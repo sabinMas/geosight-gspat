@@ -64,15 +64,17 @@ describe("fetchOverpass", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
-  it("tries the first server once more when the others are busy too", async () => {
+  it("tries the first server once more when the others are busy too, after a wait", async () => {
     let calls = 0;
+    const started = Date.now();
     const fetchImpl = jest.fn(async (url: RequestInfo | URL) => {
       calls += 1;
       return calls < 4 ? new Response("busy", { status: 504 }) : okResponse(String(url));
     });
-    const json = await fetchOverpass("q", 60, SEATTLE, fetchImpl as typeof fetch, 5_000);
+    const json = await fetchOverpass("q", 60, SEATTLE, fetchImpl as typeof fetch, 5_000, 80);
     expect(json.elements?.[0].tags?.from).toBe(OVERPASS_ENDPOINTS[0]);
     expect(fetchImpl).toHaveBeenCalledTimes(4);
+    expect(Date.now() - started).toBeGreaterThan(75);
   });
 
   it("sends the query form-encoded with an identifying User-Agent", async () => {
@@ -88,7 +90,7 @@ describe("fetchOverpass", () => {
 
   it("names every mirror's failure when all fail", async () => {
     const fetchImpl = jest.fn(async () => new Response("busy", { status: 429 }));
-    await expect(fetchOverpass("q", 60, SEATTLE, fetchImpl as typeof fetch, 1)).rejects.toThrow(
+    await expect(fetchOverpass("q", 60, SEATTLE, fetchImpl as typeof fetch, 1, 1)).rejects.toThrow(
       /private\.coffee: HTTP 429.*dresel\.systems: HTTP 429/,
     );
     expect(console.warn).toHaveBeenCalled();
