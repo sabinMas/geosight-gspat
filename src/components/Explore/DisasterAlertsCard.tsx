@@ -12,6 +12,7 @@ import {
 import { WorkspaceCardShell } from "@/components/Explore/WorkspaceCardShell";
 import { TrustSummaryPanel } from "@/components/Source/TrustSummaryPanel";
 import { summarizeSourceTrust } from "@/lib/source-trust";
+import { describeAlertTiming } from "@/lib/alert-wording";
 import { alertBadge, NEARBY_DISASTER_KM, nearbyDisasters } from "@/lib/disaster-alerts";
 import { ALERTS_OUTSIDE, ALERTS_UNCHECKED, checkWeatherAlerts } from "@/lib/weather-watch";
 import { GeodataResult, GdacsAlertSummaryItem, NwsAlertItem } from "@/types";
@@ -124,17 +125,6 @@ function nwsSeverityClasses(severity: string) {
 
 function NwsAlertRow({ alert }: { alert: NwsAlertItem }) {
   const classes = nwsSeverityClasses(alert.severity);
-  // NWS "expires" is when this message lapses; "ends" is when the hazard is expected to end.
-  const endTime = alert.ends ?? alert.expires;
-  const expires = endTime
-    ? new Date(endTime).toLocaleString(undefined, {
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-      })
-    : null;
-
   return (
     <div className={`rounded-[1.25rem] border p-3 ${classes}`}>
       <div className="flex items-start justify-between gap-2">
@@ -151,8 +141,8 @@ function NwsAlertRow({ alert }: { alert: NwsAlertItem }) {
           </div>
           <div className="mt-1 text-xs text-[var(--muted-foreground)] line-clamp-1">
             {alert.areaDesc}
-            {expires ? ` · until ${expires}` : ""}
           </div>
+          <div className="mt-1 text-xs text-[var(--foreground)] first-letter:uppercase">{describeAlertTiming(alert)}</div>
           {alert.headline ? (
             <p className="mt-1 text-xs leading-5 text-[var(--foreground)] opacity-75 line-clamp-2">
               {alert.headline}

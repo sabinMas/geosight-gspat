@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { GeodataResult } from "@/types";
 import { OldFeaturesBox } from "@/components/Mobile/OldFeaturesBox";
+import { describeAlertLine } from "@/lib/alert-wording";
 import { describeSavedAge } from "@/lib/offline-briefs";
 import { formatResolution } from "@/lib/lidar-terrain";
 import { describeHeatSpots } from "@/lib/fire-detections";
@@ -570,17 +571,9 @@ export function FieldBrief({
 
   const today = geodata.weatherForecast?.[0];
   const terrain = geodata.terrainDerivatives;
-  const alerts = geodata.weatherAlerts?.alerts ?? [];
-  // A US spot where the alert check failed (as opposed to "no alerts").
-  const alertsUnchecked =
-    !geodata.weatherAlerts && geodata.sources?.weatherAlerts?.status === "limited";
+  const alertLine = describeAlertLine(geodata);
   const heatSpots = geodata.hazards ? describeHeatSpots(geodata.hazards, "mi") : null;
   const gauge = geodata.streamGauges?.[0];
-  const alertEnd = alerts[0] ? (alerts[0].ends ?? alerts[0].expires) : null;
-  const alertEndLabel = alertEnd
-    ? new Date(alertEnd).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })
-    : null;
-
   const saved = savedBriefAt !== null;
   const nowStat = (
     <Stat
@@ -628,15 +621,21 @@ export function FieldBrief({
 
   return (
     <div className="space-y-3">
-      {alerts.length > 0 ? (
+      {alertLine?.kind === "active" ? (
         <div role="status" className="rounded-2xl border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-sm text-[var(--foreground)]">
-          <span className="font-semibold">{alerts[0].event}</span>
-          {alerts.length > 1 ? ` and ${alerts.length - 1} more weather alerts` : ""} in effect here
-          {alertEndLabel ? ` until ${alertEndLabel}` : ""}.
+          <span className="font-semibold">{alertLine.event}</span> {alertLine.timing}.
+          {alertLine.others ? <div>{alertLine.others}</div> : null}
+          <div className="text-xs text-[var(--muted-foreground)]">{alertLine.checked}</div>
         </div>
-      ) : alertsUnchecked ? (
-        <p role="status" className="rounded-2xl border border-[color:var(--border-soft)] px-3 py-2 text-sm text-[var(--muted-foreground)]">
-          Couldn&apos;t check National Weather Service alerts just now. Check weather.gov before you head out.
+      ) : alertLine ? (
+        <p
+          role="status"
+          className={cn(
+            "text-sm text-[var(--muted-foreground)]",
+            alertLine.kind === "unchecked" && "rounded-2xl border border-[color:var(--border-soft)] px-3 py-2",
+          )}
+        >
+          {alertLine.text}
         </p>
       ) : null}
 

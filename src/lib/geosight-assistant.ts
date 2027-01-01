@@ -1,3 +1,4 @@
+import { startsLater } from "@/lib/alert-wording";
 import { describeHeatSpots } from "@/lib/fire-detections";
 import { alertLevelRank, nearbyDisasters } from "@/lib/disaster-alerts";
 import { DEFAULT_PROFILE } from "@/lib/profiles";
@@ -536,7 +537,7 @@ function formatAlertTime(value: string | null) {
   return trimmed;
 }
 
-export function describeWeatherAlerts(geodata?: GeodataResult | null) {
+export function describeWeatherAlerts(geodata?: GeodataResult | null, now: Date = new Date()) {
   if (!geodata) return null;
   const summary = geodata.weatherAlerts;
   if (!summary) {
@@ -544,16 +545,21 @@ export function describeWeatherAlerts(geodata?: GeodataResult | null) {
       ? "National Weather Service alerts only cover the US, so official weather alerts were not checked for this spot."
       : "National Weather Service alerts could not be checked for this spot just now, so there may be some in effect.";
   }
+  if (!summary.alerts.length && checkWeatherAlerts(geodata, now).state === "unchecked") {
+    return "The latest check of National Weather Service alerts for this spot failed, so there may be some in effect.";
+  }
   if (!summary.alerts.length) {
     return "Active weather alerts (National Weather Service, direct live): none in effect for this spot right now.";
   }
   const listed = summary.alerts.slice(0, 4).map((alert) => {
     const ends = formatAlertTime(alert.ends ?? alert.expires);
     const headline = alert.headline?.trim();
-    return `${alert.event} (${alert.severity.toLowerCase()} severity${ends ? `, until ${ends}` : ""})${headline ? `: ${headline}` : ""}`;
+    const later = startsLater(alert, now);
+    return `${alert.event} (${alert.severity.toLowerCase()} severity${later ? `, not started yet, starts ${alert.onset}` : ""}${ends ? `, until ${ends}` : ""})${headline ? `: ${headline}` : ""}`;
   });
+  const checkedAt = geodata.sources?.weatherAlerts?.lastUpdated;
   const more = summary.totalAlerts > listed.length ? `; plus ${summary.totalAlerts - listed.length} more` : "";
-  return `ACTIVE WEATHER ALERTS (National Weather Service, direct live) — ${summary.totalAlerts} in effect for this spot: ${listed.join(" | ")}${more}.`;
+  return `ACTIVE WEATHER ALERTS (National Weather Service${checkedAt ? `, checked ${checkedAt}` : ""}): ${summary.totalAlerts} issued for this spot: ${listed.join(" | ")}${more}.`;
 }
 
 const COMPASS_POINTS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
@@ -858,8 +864,8 @@ export function buildFallbackAssessment(
   if (alerts?.alerts.length && responseMode !== "nearby_places") {
     const first = alerts.alerts[0];
     const ends = formatAlertTime(first.ends ?? first.expires);
-    const others = alerts.totalAlerts > 1 ? ` (${alerts.totalAlerts} alerts in effect)` : "";
-    return `Heads up: the National Weather Service has a ${first.event} in effect here${ends ? ` until ${ends}` : ""}${others}. ${answer}`;
+    const others = alerts.totalAlerts > 1 ? ` (${alerts.totalAlerts} alerts in all)` : "";
+    return `Heads up: the National Weather Service has a ${first.event} ${startsLater(first, new Date()) ? `for here, starting ${first.onset}` : "in effect here"}${ends ? ` until ${ends}` : ""}${others}. ${answer}`;
   }
   return answer;
 }

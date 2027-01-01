@@ -427,7 +427,10 @@ export interface NwsAlertItem {
   urgency: string;
   areaDesc: string;
   headline: string | null;
+  /** When the message was issued. */
   effective: string | null;
+  /** When the hazard itself starts, which can be a day or more later. */
+  onset?: string | null;
   expires: string | null;
   /** When the hazard itself is expected to end. `expires` is only when this message lapses. */
   ends?: string | null;

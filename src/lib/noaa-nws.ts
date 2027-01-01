@@ -21,6 +21,7 @@ type NwsFeature = {
     areaDesc?: string | null;
     headline?: string | null;
     effective?: string | null;
+    onset?: string | null;
     expires?: string | null;
     ends?: string | null;
     "@id"?: string | null;
@@ -40,7 +41,7 @@ export async function fetchNwsAlerts(lat: number, lng: number): Promise<NwsAlert
       Accept: "application/geo+json",
       "User-Agent": "GeoSight/1.0 (geosight-gspat.vercel.app)",
     },
-    cache: "no-store", // alerts change fast; the 1-hour geodata cache already limits calls
+    cache: "no-store", // alerts change fast; each route sets its own short cache
   }, EXTERNAL_TIMEOUTS.standard);
 
   if (response.status === 404) {
@@ -54,7 +55,11 @@ export async function fetchNwsAlerts(lat: number, lng: number): Promise<NwsAlert
   }
 
   const data = (await response.json()) as NwsFeatureCollection;
-  const features = Array.isArray(data.features) ? data.features : [];
+  if (!Array.isArray(data.features)) {
+    // Not an alert list. That is "don't know", never "none".
+    throw new Error("NWS alerts answer had no alert list.");
+  }
+  const features = data.features;
 
   const alerts: NwsAlertItem[] = features
     .map((f): NwsAlertItem | null => {
@@ -68,6 +73,7 @@ export async function fetchNwsAlerts(lat: number, lng: number): Promise<NwsAlert
         areaDesc: p.areaDesc ?? "",
         headline: p.headline ?? null,
         effective: p.effective ?? null,
+        onset: p.onset ?? null,
         expires: p.expires ?? null,
         ends: p.ends ?? null,
         url: p["@id"] ?? null,

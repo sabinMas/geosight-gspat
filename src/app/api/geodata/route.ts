@@ -1102,7 +1102,7 @@ export async function GET(request: NextRequest) {
             : "limited"
           : "unavailable",
         lastUpdated: now,
-        freshness: "Live NWS alerts cached 5 minutes",
+        freshness: "As old as this brief, up to an hour, until GeoSight checks again",
         coverage: isUsPoint ? "United States" : "US only — not available for this location",
         accessType: "api",
         confidence: isUsPoint
