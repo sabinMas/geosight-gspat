@@ -14,9 +14,13 @@ export function unitsFor(spot: { lat: number; lng: number } | null | undefined):
 const MILES_PER_KM = 0.621371;
 const FEET_PER_M = 3.28084;
 
+export const toTemp = (celsius: number, units: UnitSystem) => (units === "us" ? (celsius * 9) / 5 + 32 : celsius);
+
+export const toRain = (mm: number, units: UnitSystem) => (units === "us" ? mm / 25.4 : mm);
+
 /** 72°F or 22°C. */
 export function formatTemp(celsius: number, units: UnitSystem): string {
-  return units === "us" ? `${Math.round((celsius * 9) / 5 + 32)}°F` : `${Math.round(celsius)}°C`;
+  return `${Math.round(toTemp(celsius, units))}${units === "us" ? "°F" : "°C"}`;
 }
 
 /** Height or depth: 6,224 ft or 1,897 m. */

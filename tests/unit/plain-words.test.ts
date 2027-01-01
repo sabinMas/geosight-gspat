@@ -1,6 +1,8 @@
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ActiveLocationCard } from "@/components/Explore/ActiveLocationCard";
+import { ClimateHistoryCard } from "@/components/Explore/ClimateHistoryCard";
+import { describeQuakeEvent } from "@/components/Explore/EarthquakeHistoryCard";
 import { HazardCard } from "@/components/Explore/HazardCard";
 import { OutdoorFitCard } from "@/components/Explore/OutdoorFitCard";
 import { SourceAwarenessCard } from "@/components/Explore/SourceAwarenessCard";
@@ -10,6 +12,7 @@ import { WorkspaceLibrary } from "@/components/Explore/WorkspaceLibrary";
 import { WorkspaceToolRail } from "@/components/Explore/WorkspaceToolRail";
 import { FactorBreakdown } from "@/components/Scoring/FactorBreakdown";
 import { getVisibleCardsForMode } from "@/lib/app-mode";
+import { buildLocationTrends } from "@/lib/data-trends";
 import { getProfileById } from "@/lib/profiles";
 import { calculateProfileScore } from "@/lib/scoring";
 import { getWorkspaceCardDefaults, getWorkspaceCardsForProfile } from "@/lib/workspace-cards";
@@ -88,6 +91,42 @@ describe("computer cards", () => {
     for (const text of [cards.active, cards.trip, cards.outdoor, cards.weather, cards.hazard]) {
       expect(text).not.toMatch(/\d ?(km|m|mm|km\/h|°?C)\b/);
     }
+  });
+
+  describe.each([
+    ["in the US", 48.72, -120.67, /\d ?(km|m|mm|km\/h|°?C)\b/, ["6,198 ft", "0.7 mi", "39°F now", "wind 7 mph, rain or snow 0.08 in"], ["35.6°F", "39.4 in"], "30 mi away"],
+    ["elsewhere", 46.55, 7.98, /\d ?(mi|ft|mph|in|°F)\b/, ["1,889 m", "1.2 km", "4°C now", "wind 11 km/h, rain or snow 2 mm"], ["2.0°C", "1000 mm"], "48 km away"],
+  ] as const)("the longer looks %s", (_where, lat, lng, otherUnits, nearby, climate, quake) => {
+    const brief = briefFixture(lat, lng);
+
+    it("read in the place's own units on the Nearby tab's Analysis view", () => {
+      const trends = buildLocationTrends({
+        ...brief,
+        hazards: { ...brief.hazards, earthquakeCount30d: 2, strongestEarthquakeMagnitude30d: 3, nearestEarthquakeKm: 48 },
+        streamGauges: [{ siteNumber: "1", siteName: "Test River", distanceKm: 3, dischargeCfs: 90, drainageAreaSqMi: null }],
+      } as never)
+        .map((trend) => `${trend.value} ${trend.detail}`)
+        .join(" ");
+      for (const words of nearby) expect(trends).toContain(words);
+      expect(trends).toContain(quake);
+      expect(trends).not.toMatch(otherUnits);
+    });
+
+    it("read in the place's own units in Weather history and Quake history", () => {
+      const summaries = Array.from({ length: 10 }, (_, index) => ({
+        year: 2015 + index, avgTempC: 2, maxTempC: 20, minTempC: -10, totalPrecipitationMm: 1_000, precipitationDays: 90,
+      }));
+      const history = words(ClimateHistoryCard, {
+        geodata: { ...brief, climateHistory: { summaries, baselineAvgTempC: 2, recentAvgTempC: 2, trendDirection: "stable" } },
+      });
+      for (const figure of climate) expect(history).toContain(figure);
+      expect(history).not.toMatch(otherUnits);
+
+      const event = { mag: 4.2, depth: 9, distanceKm: 48, time: "2024-06-01T00:00:00Z", place: "Here", lat, lng };
+      const units = lng < 0 ? "us" : "metric";
+      expect(describeQuakeEvent(event, units, true)).toContain(quake);
+      expect(describeQuakeEvent(event, units, true)).not.toMatch(otherUnits);
+    });
   });
 
   it("use metric elsewhere", () => {
