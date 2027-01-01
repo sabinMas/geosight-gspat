@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   Crosshair,
   Globe,
+  Loader2,
   Map as MapIcon,
   MapPin,
   Navigation2,
@@ -43,6 +44,14 @@ interface MobileChromeProps {
   score: SiteScore | null;
   loading: boolean;
   onLocate: (result: LocationSearchResult) => void;
+  /** The place in the link that opened this page, while there's no spot yet. */
+  lookupQuery?: string;
+  /** True while that place is being looked up. */
+  lookingUp?: boolean;
+  /** Why that place didn't open, in plain words. */
+  lookupError?: string | null;
+  /** Called when the person edits the search text. */
+  onSearchEdit?: () => void;
   /** The selected spot, for the "way back" line while following your position. */
   spot?: Coordinates | null;
   /** Every GPS fix while following, with its accuracy; null when following stops. */
@@ -70,6 +79,10 @@ export function MobileChrome({
   score,
   loading,
   onLocate,
+  lookupQuery = "",
+  lookingUp = false,
+  lookupError = null,
+  onSearchEdit,
   spot = null,
   onUserPositionChange,
   onUseMyLocation,
@@ -157,6 +170,13 @@ export function MobileChrome({
       ? arrowRotation(bearingDeg(fix, spot), facing)
       : null;
 
+  const finding = !locationReady && lookingUp;
+  const title = locationReady
+    ? locationName
+    : finding
+      ? `Finding ${lookupQuery}…`
+      : lookupError ?? "Search a place to begin";
+
   const peek = (
     <div className="flex items-center gap-3">
       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)]">
@@ -164,13 +184,22 @@ export function MobileChrome({
           <span className="text-sm font-semibold tabular-nums text-[var(--foreground)]">
             {scoreValue}
           </span>
+        ) : finding ? (
+          <Loader2 className="h-4 w-4 animate-spin text-[var(--muted-foreground)]" />
         ) : (
           <MapPin className="h-4 w-4 text-[var(--muted-foreground)]" />
         )}
       </div>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-semibold text-[var(--foreground)]">
-          {locationReady ? locationName : "Search a place to begin"}
+        {/* One lasting element, so screen readers hear finding, found and not found. */}
+        <div
+          role="status"
+          className={cn(
+            "text-sm font-semibold text-[var(--foreground)]",
+            locationReady || finding || !lookupError ? "truncate" : "line-clamp-3",
+          )}
+        >
+          {title}
         </div>
         {wayBack ? (
           <div className="flex items-center gap-1 text-xs font-medium text-[var(--accent)]" aria-live="polite">
@@ -183,9 +212,13 @@ export function MobileChrome({
             ) : null}
             <span className="truncate">{wayBack}</span>
           </div>
-        ) : (
+        ) : lookupError && !locationReady ? null : (
           <div className="truncate text-xs text-[var(--muted-foreground)]">
-            {locationReady ? (lensLabel ?? profile.name) : "Tap the search above"}
+            {locationReady
+              ? (lensLabel ?? profile.name)
+              : finding
+                ? "This can take a few seconds"
+                : "Tap the search above"}
           </div>
         )}
       </div>
@@ -257,7 +290,7 @@ export function MobileChrome({
   return (
     <div className="lg:hidden">
       {/* Floating top bar: back + search */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-start gap-2 px-3 pt-[calc(env(safe-area-inset-top)+0.5rem)]">
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-40 flex items-start gap-2 px-3 pt-[calc(env(safe-area-inset-top)+0.5rem)]">
         <Link
           href="/"
           aria-label="Back to landing"
@@ -270,8 +303,9 @@ export function MobileChrome({
             compact
             placeholder="Search a place"
             submitLabel="Go"
-            syncValue={locationReady ? locationName : ""}
+            syncValue={locationReady ? locationName : lookupQuery}
             onLocate={onLocate}
+            onEdit={onSearchEdit}
           />
         </div>
       </div>

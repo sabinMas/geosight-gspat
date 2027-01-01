@@ -1,4 +1,5 @@
 import { fetchWithTimeout } from "@/lib/network";
+import { PlaceNotFoundError } from "@/lib/place-lookup";
 import { LocationSearchResult } from "@/types";
 
 export const MIN_LOCATION_SUGGESTION_LENGTH = 3;
@@ -16,6 +17,7 @@ export async function resolveLocationFromQuery(query: string) {
     10_000,
   );
 
+  if (response.status === 404) throw new PlaceNotFoundError();
   if (!response.ok) {
     throw new Error(await readGeocodeError(response));
   }
@@ -34,6 +36,7 @@ export async function fetchLocationSuggestions(
     8_000,
   );
 
+  if (response.status === 404) throw new PlaceNotFoundError();
   if (!response.ok) {
     throw new Error(await readGeocodeError(response));
   }

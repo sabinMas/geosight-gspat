@@ -1890,6 +1890,7 @@ export function ExploreWorkspace() {
               );
               data.handleLocationSelection();
             }}
+            onEdit={() => state.setInitError(null)}
           />
         </div>
 
@@ -1939,6 +1940,19 @@ export function ExploreWorkspace() {
           </button>
         </div>
       </header>
+
+      {/* Looking up the place in the link; phones say this on the sheet instead. */}
+      <div role="status" className="hidden shrink-0 lg:block">
+        {!state.locationReady && state.initStatus === "resolving" ? (
+          <p className="border-b border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-4 py-2 text-sm text-[var(--foreground)]">
+            Finding {state.init.locationQuery}…
+          </p>
+        ) : !state.locationReady && state.initError ? (
+          <p className="border-b border-[color:var(--danger-border)] bg-[var(--danger-soft)] px-4 py-2 text-sm text-[var(--danger-foreground)]">
+            {state.initError}
+          </p>
+        ) : null}
+      </div>
 
       {restoreAutosaveProject ? (
         <div className="border-b border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-4 py-3">
@@ -2006,20 +2020,6 @@ export function ExploreWorkspace() {
               {desktopSidebarOpen && <span className="text-xs font-medium">Collapse</span>}
             </Button>
           </div>
-
-          {/* Init status */}
-          {state.initStatus === "resolving" && desktopSidebarOpen ? (
-            <div className="shrink-0 border-b border-[color:var(--border-soft)] px-3 py-2">
-              <p className="text-xs text-[var(--muted-foreground)]">
-                Resolving {state.init.locationQuery}…
-              </p>
-            </div>
-          ) : null}
-          {state.initError && desktopSidebarOpen ? (
-            <div className="shrink-0 border-b border-[color:var(--danger-border)] bg-[color:var(--danger-soft)] px-3 py-2 text-xs text-[var(--danger-foreground)]">
-              {state.initError}
-            </div>
-          ) : null}
 
           {/* Main content — hidden when collapsed */}
           <div className={cn(
@@ -2682,6 +2682,10 @@ export function ExploreWorkspace() {
           );
           data.handleLocationSelection();
         }}
+        lookupQuery={state.init.locationQuery}
+        lookingUp={state.initStatus === "resolving"}
+        lookupError={state.initError}
+        onSearchEdit={() => state.setInitError(null)}
         onOpenChat={() => {
           primeAgent("geo-analyst");
           setAgentPanelOpen(true);
