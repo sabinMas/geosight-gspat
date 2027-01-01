@@ -26,6 +26,17 @@ export function getNearestStreamGauge(
   return sanitizeStreamGauges(geodata?.streamGauges)[0] ?? null;
 }
 
+export const US_GAUGES_UNANSWERED =
+  "USGS's river gauges didn't answer just now, so the flow here is unknown.";
+
+/** Why there is no gauge to show: USGS didn't answer, or there is none in range. */
+export function describeMissingGauge(
+  geodata: Pick<GeodataResult, "usGaugesUnanswered"> | null | undefined,
+  noneInRange: string,
+) {
+  return geodata?.usGaugesUnanswered ? US_GAUGES_UNANSWERED : noneInRange;
+}
+
 export function formatDistanceKm(
   value: number | null | undefined,
   fallback: string = "distance unavailable",

@@ -2,6 +2,7 @@ import { EXTERNAL_TIMEOUTS, fetchWithTimeout } from "@/lib/network";
 import { calculateDistanceKm } from "@/lib/nearby-places";
 import { Coordinates } from "@/types";
 import { isInUsTerritory } from "@/lib/us-territory";
+import { parseUsgsNumber, USGS_WATER_API, usgsWaterHeaders } from "@/lib/usgs-water-api";
 
 export interface GroundwaterWell {
   siteNumber: string;
@@ -18,13 +19,12 @@ export interface GroundwaterSummary {
   wells: GroundwaterWell[];
   nearestWell: GroundwaterWell | null;
   wellCount: number;
+  /** True when USGS didn't answer, so "no wells" isn't known. */
+  unanswered?: boolean;
 }
 
-const LEGACY_GROUNDWATER_ENDPOINT = "https://waterservices.usgs.gov/nwis/gwlevels/";
-const FIELD_MEASUREMENTS_ENDPOINT =
-  "https://api.waterdata.usgs.gov/ogcapi/v0/collections/field-measurements/items";
-const MONITORING_LOCATIONS_ENDPOINT =
-  "https://api.waterdata.usgs.gov/ogcapi/v0/collections/monitoring-locations/items";
+const FIELD_MEASUREMENTS_ENDPOINT = `${USGS_WATER_API}/field-measurements/items`;
+const MONITORING_LOCATIONS_ENDPOINT = `${USGS_WATER_API}/monitoring-locations/items`;
 const BOUNDING_BOX_HALF_SPAN_DEGREES = 0.5;
 const GROUNDWATER_PARAMETER_CODE = "72019";
 const EMPTY_RESULT: GroundwaterSummary = {
@@ -33,45 +33,16 @@ const EMPTY_RESULT: GroundwaterSummary = {
   wellCount: 0,
 };
 
-type LegacyValuePoint = {
-  value?: string;
-  dateTime?: string;
-};
-
-type LegacyTimeSeries = {
-  sourceInfo?: {
-    siteName?: string;
-    siteCode?: Array<{ value?: string }>;
-    geoLocation?: {
-      geogLocation?: {
-        latitude?: number;
-        longitude?: number;
-      };
-    };
-    siteProperty?: Array<{
-      name?: string;
-      value?: string;
-    }>;
-  };
-  values?: Array<{
-    value?: LegacyValuePoint[];
-  }>;
-};
-
-type LegacyGroundwaterResponse = {
-  value?: {
-    timeSeries?: LegacyTimeSeries[];
-  };
-};
-
 type ModernFeature = {
   geometry?: {
     coordinates?: [number, number];
   };
   properties?: {
     monitoring_location_id?: string;
-    value?: string;
+    value?: string | null;
+    /** The day of the visit (UTC), with the hour apart from it when it is known. */
     time?: string;
+    time_of_day?: string | null;
   };
 };
 
@@ -96,19 +67,6 @@ function isUsCoordinate({ lat, lng }: Coordinates) {
   return isInUsTerritory(lat, lng);
 }
 
-function parseNullableNumber(value: string | number | null | undefined) {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return value;
-  }
-
-  if (typeof value === "string") {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : null;
-  }
-
-  return null;
-}
-
 function finalizeGroundwaterResult(wells: GroundwaterWell[]) {
   const sortedWells = [...wells].sort((a, b) => a.distanceKm - b.distanceKm);
   const nearestFive = sortedWells.slice(0, 5);
@@ -120,95 +78,16 @@ function finalizeGroundwaterResult(wells: GroundwaterWell[]) {
   } satisfies GroundwaterSummary;
 }
 
-function extractLegacyWellDepth(
-  siteProperty: Array<{
-    name?: string;
-    value?: string;
-  }> | null | undefined,
-) {
-  const depthProperty = (siteProperty ?? []).find((property) => {
-    const normalizedName = property.name?.trim().toLowerCase() ?? "";
-    return normalizedName.includes("well") && normalizedName.includes("depth");
-  });
-
-  return parseNullableNumber(depthProperty?.value);
-}
-
-function buildLegacyQueryUrl(coords: Coordinates) {
-  const west = coords.lng - BOUNDING_BOX_HALF_SPAN_DEGREES;
-  const south = coords.lat - BOUNDING_BOX_HALF_SPAN_DEGREES;
-  const east = coords.lng + BOUNDING_BOX_HALF_SPAN_DEGREES;
-  const north = coords.lat + BOUNDING_BOX_HALF_SPAN_DEGREES;
-  const url = new URL(LEGACY_GROUNDWATER_ENDPOINT);
-
-  url.searchParams.set("format", "json");
-  url.searchParams.set("bBox", `${west},${south},${east},${north}`);
-  url.searchParams.set("siteType", "GW");
-  url.searchParams.set("period", "P30D");
-  url.searchParams.set("siteStatus", "active");
-
-  return url.toString();
-}
-
-async function fetchLegacyGroundwater(coords: Coordinates) {
-  const response = await fetchWithTimeout(
-    buildLegacyQueryUrl(coords),
-    {
-      headers: { Accept: "application/json" },
-      next: { revalidate: 60 * 30 },
-    },
-    EXTERNAL_TIMEOUTS.standard,
-  );
-
-  if (!response.ok) {
-    return EMPTY_RESULT;
-  }
-
-  const payload = (await response.json()) as LegacyGroundwaterResponse;
-  const wells = (payload.value?.timeSeries ?? [])
-    .map((series): GroundwaterWell | null => {
-      const siteNumber = series.sourceInfo?.siteCode?.[0]?.value?.trim() ?? "";
-      const siteName = series.sourceInfo?.siteName?.trim() ?? "";
-      const lat = series.sourceInfo?.geoLocation?.geogLocation?.latitude;
-      const lng = series.sourceInfo?.geoLocation?.geogLocation?.longitude;
-
-      if (!siteNumber || !siteName || typeof lat !== "number" || typeof lng !== "number") {
-        return null;
-      }
-
-      const latestMeasurement = [...(series.values?.[0]?.value ?? [])]
-        .sort(
-          (left, right) =>
-            Date.parse(right.dateTime ?? "") - Date.parse(left.dateTime ?? ""),
-        )[0];
-
-      return {
-        siteNumber,
-        siteName,
-        lat,
-        lng,
-        distanceKm: Number(calculateDistanceKm(coords, { lat, lng }).toFixed(1)),
-        wellDepthFt: extractLegacyWellDepth(series.sourceInfo?.siteProperty),
-        currentLevelFt: parseNullableNumber(latestMeasurement?.value),
-        measurementDate: latestMeasurement?.dateTime ?? null,
-      };
-    })
-    .filter((well): well is GroundwaterWell => well !== null);
-
-  return wells.length ? finalizeGroundwaterResult(wells) : EMPTY_RESULT;
-}
-
 function buildFieldMeasurementsQueryUrl(coords: Coordinates) {
   const west = coords.lng - BOUNDING_BOX_HALF_SPAN_DEGREES;
   const south = coords.lat - BOUNDING_BOX_HALF_SPAN_DEGREES;
   const east = coords.lng + BOUNDING_BOX_HALF_SPAN_DEGREES;
   const north = coords.lat + BOUNDING_BOX_HALF_SPAN_DEGREES;
-  const start = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   const url = new URL(FIELD_MEASUREMENTS_ENDPOINT);
 
   url.searchParams.set("bbox", `${west},${south},${east},${north}`);
   url.searchParams.set("parameter_code", GROUNDWATER_PARAMETER_CODE);
-  url.searchParams.set("time", `${start}/..`);
+  url.searchParams.set("time", "P30D");
   url.searchParams.set("sortby", "-time");
   url.searchParams.set("limit", "200");
 
@@ -234,7 +113,7 @@ async function fetchMonitoringLocationMap(siteIds: string[]) {
   const response = await fetchWithTimeout(
     url.toString(),
     {
-      headers: { Accept: "application/json" },
+      headers: usgsWaterHeaders(),
       next: { revalidate: 60 * 60 * 12 },
     },
     EXTERNAL_TIMEOUTS.standard,
@@ -269,7 +148,7 @@ async function fetchMonitoringLocationMap(siteIds: string[]) {
               id.replace(/^USGS-/, ""),
             siteName:
               feature.properties?.monitoring_location_name?.trim() ?? "USGS monitoring well",
-            wellDepthFt: parseNullableNumber(feature.properties?.well_constructed_depth),
+            wellDepthFt: parseUsgsNumber(feature.properties?.well_constructed_depth),
           },
         ] as const;
       })
@@ -288,18 +167,24 @@ async function fetchMonitoringLocationMap(siteIds: string[]) {
   );
 }
 
-async function fetchModernGroundwater(coords: Coordinates) {
+/** A bare date is midnight UTC, which shows as the day before in the US, so noon stands in for an unknown hour. */
+function measurementTime(properties: ModernFeature["properties"]) {
+  const day = properties?.time?.slice(0, 10);
+  return day ? `${day}T${properties?.time_of_day || "12:00:00+00:00"}` : null;
+}
+
+async function fetchGroundwater(coords: Coordinates) {
   const response = await fetchWithTimeout(
     buildFieldMeasurementsQueryUrl(coords),
     {
-      headers: { Accept: "application/geo+json, application/json" },
+      headers: usgsWaterHeaders(),
       next: { revalidate: 60 * 30 },
     },
     EXTERNAL_TIMEOUTS.standard,
   );
 
   if (!response.ok) {
-    return EMPTY_RESULT;
+    throw new Error(`USGS field-measurements request failed (${response.status}).`);
   }
 
   const payload = (await response.json()) as ModernFeatureCollection;
@@ -318,9 +203,10 @@ async function fetchModernGroundwater(coords: Coordinates) {
     return EMPTY_RESULT;
   }
 
+  // The levels are still good when the names and depths don't load.
   const monitoringLocationMap = await fetchMonitoringLocationMap(
     Array.from(latestMeasurements.keys()),
-  );
+  ).catch((): Awaited<ReturnType<typeof fetchMonitoringLocationMap>> => new Map());
   const wells = Array.from(latestMeasurements.entries())
     .map(([siteId, feature]): GroundwaterWell | null => {
       const coordinates = feature.geometry?.coordinates;
@@ -339,8 +225,8 @@ async function fetchModernGroundwater(coords: Coordinates) {
         lng,
         distanceKm: Number(calculateDistanceKm(coords, { lat, lng }).toFixed(1)),
         wellDepthFt: locationInfo?.wellDepthFt ?? null,
-        currentLevelFt: parseNullableNumber(feature.properties?.value),
-        measurementDate: feature.properties?.time ?? null,
+        currentLevelFt: parseUsgsNumber(feature.properties?.value),
+        measurementDate: measurementTime(feature.properties),
       };
     })
     .filter((well): well is GroundwaterWell => well !== null);
@@ -348,37 +234,9 @@ async function fetchModernGroundwater(coords: Coordinates) {
   return wells.length ? finalizeGroundwaterResult(wells) : EMPTY_RESULT;
 }
 
+/** Throws when USGS doesn't answer, so the brief can say so instead of "no wells". */
 export async function getNearbyGroundwaterWells(
   coords: Coordinates,
 ): Promise<GroundwaterSummary> {
-  if (!isUsCoordinate(coords)) {
-    return EMPTY_RESULT;
-  }
-
-  try {
-    const [legacyResult, modernResult] = await Promise.allSettled([
-      fetchLegacyGroundwater(coords),
-      fetchModernGroundwater(coords),
-    ]);
-
-    if (legacyResult.status === "fulfilled" && legacyResult.value.wellCount > 0) {
-      return legacyResult.value;
-    }
-
-    if (modernResult.status === "fulfilled" && modernResult.value.wellCount > 0) {
-      return modernResult.value;
-    }
-
-    if (legacyResult.status === "fulfilled") {
-      return legacyResult.value;
-    }
-
-    if (modernResult.status === "fulfilled") {
-      return modernResult.value;
-    }
-
-    return EMPTY_RESULT;
-  } catch {
-    return EMPTY_RESULT;
-  }
+  return isUsCoordinate(coords) ? fetchGroundwater(coords) : EMPTY_RESULT;
 }

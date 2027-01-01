@@ -76,6 +76,11 @@ describe("/api/geodata when every source is down", () => {
       .filter(([, meta]) => meta.status === "live")
       .map(([key]) => key);
     expect(liveSources).toEqual([]);
+    // In the US, missing river flow and groundwater read as unknown, not as none.
+    const inUs = lat === 46.87;
+    expect(body.usGaugesUnanswered).toBe(inUs);
+    expect(body.sources.water.confidence.includes("didn't answer")).toBe(inUs);
+    expect(Boolean(body.groundwater.unanswered)).toBe(inUs);
     // Failures are fast; nothing should wait out the 10 s budget.
     expect(elapsed).toBeLessThan(8_000);
   }, 20_000);

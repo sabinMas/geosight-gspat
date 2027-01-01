@@ -48,13 +48,13 @@ Endpoints: FEMA NFHL ArcGIS query services. GeoSight queries a point against FEM
 
 Endpoint family: FCC broadband availability endpoints. GeoSight summarizes provider count, peak download and upload speeds, technology mix, and fiber presence. Coverage is United States only.
 
-## USGS Water Services
+## USGS Water Data (stream gauges)
 
-Endpoints: `https://waterservices.usgs.gov/nwis/iv/` and related site metadata endpoints. GeoSight requests active stream gauges with live discharge values and recovers expanded metadata where available. Coverage is the United States gauge network only.
+Endpoints: `https://api.waterdata.usgs.gov/ogcapi/v1/collections/latest-continuous` for discharge and `monitoring-locations` for gauge names and drainage areas. GeoSight shows gauges that reported in the last 7 days. A flow older than 24 hours is shown as unknown, and so is the flow when USGS does not answer. Coverage is the United States gauge network only.
 
 ## USGS Groundwater Levels
 
-Endpoint family: USGS groundwater services with a modern fallback path inside GeoSight's adapter. GeoSight returns nearby monitoring wells, latest depth-to-water reading, and well count. Coverage is United States only, and results are bounded to recent readings.
+Endpoint family: USGS Water Data field measurements (`api.waterdata.usgs.gov`). GeoSight returns nearby monitoring wells, latest depth-to-water reading, and well count. Coverage is United States only, and results are bounded to recent readings.
 
 ## NRCS Soil Data Access (SSURGO)
 

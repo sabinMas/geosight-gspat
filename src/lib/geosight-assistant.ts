@@ -1,7 +1,7 @@
 import { DEFAULT_PROFILE } from "@/lib/profiles";
 import { buildRagContext, injectRagIntoMessages } from "@/lib/rag/inject";
 import { CoreMessage } from "@/lib/rag/types";
-import { formatDistanceKm, getNearestStreamGauge } from "@/lib/stream-gauges";
+import { formatDistanceKm, getNearestStreamGauge, US_GAUGES_UNANSWERED } from "@/lib/stream-gauges";
 import {
   AnalyzeRequestBody,
   ConversationMessage,
@@ -621,8 +621,10 @@ function buildSupportedFacts(payload: AnalyzeRequestBody) {
         : `FEMA flood zone (FEMA NFHL, derived live — US only): ${payload.geodata.floodZone.label}.`
       : "Flood-zone or river-discharge context is currently unavailable.",
     nearestGauge
-      ? `Nearest USGS stream gauge (USGS NWIS, direct live): ${nearestGauge.siteName} (${formatDistanceKm(nearestGauge.distanceKm, "unknown distance")}) reporting ${nearestGauge.dischargeCfs ?? "unknown"} cfs.`
-      : "USGS stream-gauge context is currently unavailable.",
+      ? `Nearest USGS stream gauge (USGS Water Data, direct live): ${nearestGauge.siteName} (${formatDistanceKm(nearestGauge.distanceKm, "unknown distance")}) reporting ${nearestGauge.dischargeCfs ?? "unknown"} cfs.`
+      : payload.geodata?.usGaugesUnanswered
+        ? US_GAUGES_UNANSWERED
+        : "USGS stream-gauge context is currently unavailable.",
     payload.geodata?.airQuality
       ? `Nearest air-quality station (OpenAQ, direct live): ${payload.geodata.airQuality.stationName} with PM2.5 ${payload.geodata.airQuality.pm25 ?? "unknown"} ug/m3, PM10 ${payload.geodata.airQuality.pm10 ?? "unknown"} ug/m3, category ${payload.geodata.airQuality.aqiCategory}.`
       : payload.geodata?.climate?.airQualityIndex !== null &&
@@ -675,7 +677,8 @@ function buildSupportedFacts(payload: AnalyzeRequestBody) {
       ? `Thermal load context (Open-Meteo, derived live): average temperature ${payload.geodata.climate.averageTempC?.toFixed(1) ?? "unknown"}°C, cooling degree days ${payload.geodata.climate.coolingDegreeDays}, wind ${payload.geodata.climate.windSpeedKph ?? "unknown"} km/h.`
       : null,
     payload.geodata?.groundwater?.wellCount !== null &&
-    payload.geodata?.groundwater?.wellCount !== undefined
+    payload.geodata?.groundwater?.wellCount !== undefined &&
+    !payload.geodata.groundwater.unanswered
       ? payload.geodata.groundwater.wellCount > 0
         ? `Groundwater wells (USGS WaterWatch, direct live — US only): ${payload.geodata.groundwater.wellCount} monitoring wells nearby; nearest well ${payload.geodata.groundwater.nearestWell ? `at ${payload.geodata.groundwater.nearestWell.distanceKm?.toFixed(1) ?? "unknown"} km (${payload.geodata.groundwater.nearestWell.siteName ?? "unnamed site"})` : "unknown"}.`
         : "Groundwater (USGS WaterWatch, US only): no monitoring wells found in the search area — this may indicate low-density coverage rather than an absence of groundwater."

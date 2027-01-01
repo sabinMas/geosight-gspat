@@ -628,9 +628,9 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
     title: "Stream gauge network",
     summary: "Active USGS stream gauges within 50 km: flow classification, drainage area context, and surface water availability rating.",
     questionAnswered: "Is there adequate surface water flow nearby, and how reliable is the nearest gauge for water sourcing or flood context?",
-    regionCoverage: "Contiguous United States — USGS NWIS real-time instantaneous values",
+    regionCoverage: "United States (USGS Water Data) and Canada (Water Survey of Canada), latest readings",
     failureMode: "Shows empty state with coverage note when no gauges found within 50 km; individual gauges degrade gracefully when discharge or drainage area is absent",
-    freshnessWindow: "Recomputed on geodata change; USGS NWIS data typically has 15-minute lag",
+    freshnessWindow: "Recomputed on geodata change; USGS readings typically have a 15-minute to one-hour lag",
     nextActions: [
       "Review cooling water card for intake feasibility",
       "Check flood risk for downstream context",

@@ -328,8 +328,8 @@ export const SOURCE_PROVIDER_REGISTRY: SourceProviderDefinition[] = [
   },
   {
     id: "usgs-streamgauges",
-    name: "USGS Water Services",
-    url: "https://waterservices.usgs.gov",
+    name: "USGS Water Data",
+    url: "https://api.waterdata.usgs.gov",
     domains: ["hydrology"],
     accessType: "api",
     coverage: ["us"],
