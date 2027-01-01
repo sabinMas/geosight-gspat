@@ -571,6 +571,10 @@ export function ExploreWorkspace() {
       setDesktopRightPanelOpen(true);
       data.setActivePrimaryCardId("chat");
       if (data.shellMode !== "guided") setShellMode("guided");
+      // The Ask button goes away once the chat shows, so focus moves to the question.
+      window.requestAnimationFrame(() => {
+        document.querySelector<HTMLElement>("#evidence-panel textarea")?.focus();
+      });
     });
   }, [registerOpenChat, data.setActivePrimaryCardId, data.shellMode, setShellMode]);
 

@@ -226,6 +226,13 @@ test.describe("cards and chat on a computer", () => {
     await expect(page.locator("#workspace-card-fire-history")).toBeVisible({ timeout: 30_000 });
   });
 
+  test("Ask GeoSight puts the keyboard in the question box", async ({ page }) => {
+    const ask = page.locator('button[aria-controls="geosight-agent-panel"]');
+    await ask.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#evidence-panel").getByPlaceholder(/Ask anything about this place/)).toBeFocused();
+  });
+
   test("See all sources opens them", async ({ page }) => {
     await page.getByRole("button", { name: "See all sources" }).click();
     await expect(page.locator("#workspace-card-source-awareness")).toBeVisible({ timeout: 30_000 });
