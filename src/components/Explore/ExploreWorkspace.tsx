@@ -256,6 +256,8 @@ export function ExploreWorkspace() {
       ? DEMO_SCENARIOS.find((s) => s.id === state.init.demoScenarioId) ?? null
       : null,
   );
+  /** Set by a demo step; undefined leaves the map's own switch alone. */
+  const [demoForestSwipe, setDemoForestSwipe] = useState<boolean | undefined>(undefined);
   const [discoveryShown, setDiscoveryShown] = useState(false);
   const [captureOverlayArmed, setCaptureOverlayArmed] = useState(false);
   const [captureViewSnapshot, setCaptureViewSnapshot] = useState<GlobeViewSnapshot | null>(null);
@@ -1811,6 +1813,9 @@ export function ExploreWorkspace() {
 
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-[var(--background)]">
+      <h1 className="sr-only">
+        {state.locationReady ? state.selectedLocationName : "GeoSight map"}
+      </h1>
 
       {/* ── Topbar (desktop only) ── */}
       <header className="hidden shrink-0 items-center gap-3 border-b border-[color:var(--border-soft)] bg-[var(--background-elevated)] px-4 py-3 lg:flex xl:h-[52px] xl:py-0" aria-label="GeoSight workspace header">
@@ -2079,8 +2084,6 @@ export function ExploreWorkspace() {
           id="main-content"
           ref={globeAreaRef}
           className="relative flex-1 min-h-0 lg:min-h-0 xl:min-h-0"
-          role="region"
-          aria-label="3D globe and map tools"
           data-walkthrough="globe"
           data-demo-id="demo-globe"
         >
@@ -2115,6 +2118,7 @@ export function ExploreWorkspace() {
                   onRetrySurvey={data.lidarCheck === "failed" ? data.retryLidarCheck : undefined}
                   spotSlopeDegrees={data.geodata?.terrainDerivatives?.slopeDegrees ?? null}
                   userFix={userFix}
+                  forestSwipe={demoForestSwipe}
                   onPointSelect={(coords) => {
                     setCalloutDismissed(false);
                     state.selectPoint(coords);
@@ -2132,6 +2136,7 @@ export function ExploreWorkspace() {
                       onRetrySurvey={data.lidarCheck === "failed" ? data.retryLidarCheck : undefined}
                       spotSlopeDegrees={data.geodata?.terrainDerivatives?.slopeDegrees ?? null}
                       userFix={userFix}
+                      forestSwipe={demoForestSwipe}
                       onPointSelect={(coords) => {
                         setCalloutDismissed(false);
                         state.selectPoint(coords);
@@ -2170,6 +2175,7 @@ export function ExploreWorkspace() {
                   onCancelDrawing={() => state.setDrawingTool("none")}
                   snapToGrid={state.snapToGrid}
                   captureMode={captureOverlayVisible}
+                  forestSwipe={demoForestSwipe}
                   routeCoordinates={state.routeCoordinates}
                   onGlobeApiChange={handleGlobeApiChange}
                   featureInspectMode={state.featureInspectMode}
@@ -2272,7 +2278,7 @@ export function ExploreWorkspace() {
             "absolute top-1/2 -translate-y-1/2 z-20 hidden lg:block transition-all duration-300 ease-out",
             desktopSidebarOpen ? "xl:left-[21rem]" : "xl:left-16",
             "left-4",
-          )}>
+          )} data-walkthrough="drawing-tools">
             <div className="rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--surface-overlay-light)] px-2.5 py-3 shadow-[var(--shadow-panel)] backdrop-blur-lg flex flex-col items-center gap-2">
               <DrawingToolbar
                 drawingTool={state.drawingTool}
@@ -2717,8 +2723,17 @@ export function ExploreWorkspace() {
       {activeDemoScenario && (
         <DemoRunner
           scenario={activeDemoScenario}
-          dataReady={!data.loading && !!data.geodata}
-          onOpenCard={openCard}
+          dataReady={!data.loading && (!!data.geodata || !!data.error)}
+          onOpenCard={(cardId) => {
+            setDesktopRightPanelOpen(true);
+            if (data.primaryCards.some((card) => card.id === cardId)) {
+              data.setActivePrimaryCardId(cardId);
+              setShellMode("guided");
+            } else {
+              openCard(cardId);
+            }
+          }}
+          onForestSwipe={setDemoForestSwipe}
           onStop={() => setActiveDemoScenario(null)}
         />
       )}

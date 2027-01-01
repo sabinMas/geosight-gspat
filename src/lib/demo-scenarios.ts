@@ -3,9 +3,14 @@ import type { WorkspaceCardId } from "@/types";
 export interface DemoStep {
   title: string;
   message: string;
+  /** What to say instead on a phone, where the controls differ. */
+  phoneMessage?: string;
+  /** Leave this step out on the other kind of screen. */
+  only?: "computer" | "phone";
   cardId?: WorkspaceCardId;
   targetId?: string;
-  duration: number;
+  /** Split the map into forest and bare earth while this step shows. */
+  forestSwipe?: boolean;
 }
 
 export interface DemoScenario {
@@ -39,36 +44,32 @@ export const DEMO_SCENARIOS: DemoScenario[] = [
         message:
           "Franklin was a coal town of about 1,000 people from the 1880s. Most of the mining had stopped by 1919, and the townsite is now under second-growth forest near Black Diamond.",
         targetId: "demo-globe",
-        duration: 6000,
       },
       {
         title: "Forest vs bare earth",
         message:
-          "Open Map layers and turn on Forest vs bare earth, then drag the divider. USGS 1 m LiDAR removes the trees, so grades, cuts and flat ground show as shapes you can't see from above.",
+          "The map is split: satellite on the left, bare earth on the right. Drag the divider across the gorge. USGS LiDAR removes the trees, so grades, cuts and flat ground show as shapes you can't see from above.",
+        forestSwipe: true,
         targetId: "demo-globe",
-        duration: 7000,
       },
       {
-        title: "Survey year on every layer",
+        title: "How old is this picture?",
         message:
-          "Each LiDAR layer says when it was flown and how fine it is, so you know how old this picture of the ground is.",
+          "LiDAR is flown once every several years. On the 2D map, Map layers says how fine the LiDAR at your spot is and the year it was flown, when USGS lists it.",
         targetId: "demo-globe",
-        duration: 5500,
       },
       {
-        title: "Measure what you see",
+        title: "See the rise and fall",
         message:
-          "Draw a line across a grade or a ravine to get a measured elevation profile instead of a guess.",
+          "The elevation profile shows how the ground rises and falls across this area, sampled from USGS elevation.",
+        only: "computer",
         cardId: "elevation-profile",
         targetId: "demo-panel",
-        duration: 6000,
       },
       {
         title: "Look, don't dig",
         message:
           "A shape in the LiDAR is a terrain feature, not a confirmed site. Historic places like Franklin are protected: stay on the trail, take photos and leave everything where it is.",
-        targetId: "demo-panel",
-        duration: 6500,
       },
     ],
   },
@@ -86,32 +87,45 @@ export const DEMO_SCENARIOS: DemoScenario[] = [
       {
         title: "Trail Scout, Yosemite Valley, CA",
         message:
-          "The Trail Scout lens looks at terrain, access, elevation and current conditions for a day on the trail.",
+          "Trail looks at terrain, access, elevation and current conditions for a day on the trail.",
         targetId: "demo-globe",
-        duration: 5000,
       },
       {
         title: "3D terrain",
         message:
-          "Fly the valley on the 3D globe with satellite, road and hillshade basemaps, or switch to the 2D map for LiDAR and public land layers.",
+          "Look around the valley on the 3D globe, or switch to the 2D map for public land and walking time. Both carry the LiDAR layers.",
+        phoneMessage:
+          "Tap 3D to look around the valley on the globe, or 2D for the flat map. On the 2D map, Map layers has LiDAR, public land and walking time.",
         targetId: "demo-globe",
-        duration: 5500,
       },
       {
-        title: "NPS trail data",
+        title: "Trails nearby",
         message:
-          "National Park Service trails with surface, difficulty, length and accessibility, from the NPS API.",
-        cardId: "nps-trails",
+          "Results lists trails mapped in OpenStreetMap near the spot and how far away they are. When the live map is busy the list stays empty and says so.",
+        only: "computer",
+        cardId: "results",
         targetId: "demo-panel",
-        duration: 6000,
       },
       {
-        title: "Nearby places",
-        message:
-          "OpenStreetMap trailheads, campgrounds, ranger stations and visitor centers near the spot, with distance and category.",
+        title: "Places nearby",
+        message: "The buttons above the list switch it to hikes, landmarks or restaurants.",
+        only: "computer",
+        cardId: "results",
         targetId: "demo-nearby",
-        duration: 5500,
+      },
+      {
+        title: "Getting in",
+        message:
+          "Pull up the brief at the bottom. On its Trail tab you get the forecast, the nearest mapped trail, road and water, and how many trailheads are close by.",
+        only: "phone",
       },
     ],
   },
 ];
+
+/** The steps for this kind of screen, worded for it. */
+export function demoStepsFor(scenario: DemoScenario, phone: boolean): DemoStep[] {
+  return scenario.steps
+    .filter((step) => !step.only || step.only === (phone ? "phone" : "computer"))
+    .map((step) => (phone && step.phoneMessage ? { ...step, message: step.phoneMessage } : step));
+}

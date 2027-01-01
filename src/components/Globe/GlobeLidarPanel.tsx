@@ -23,6 +23,8 @@ interface GlobeLidarPanelProps {
   viewerReady: boolean;
   /** Hidden while driving, so the HUD has the screen. */
   hidden?: boolean;
+  /** A demo step turns the forest vs bare earth split on or off. */
+  forestSwipe?: boolean;
 }
 
 /**
@@ -30,7 +32,7 @@ interface GlobeLidarPanelProps {
  * contours as the 2D map, draped over the terrain, plus a forest vs bare-earth
  * swipe. The overlay choice is shared with the 2D map.
  */
-export function GlobeLidarPanel({ viewerRef, viewerReady, hidden = false }: GlobeLidarPanelProps) {
+export function GlobeLidarPanel({ viewerRef, viewerReady, hidden = false, forestSwipe }: GlobeLidarPanelProps) {
   const [overlays, setOverlays] = useState<LidarOverlayId[]>(DEFAULT_LIDAR_OVERLAYS);
   const [restored, setRestored] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
@@ -61,6 +63,12 @@ export function GlobeLidarPanel({ viewerRef, viewerReady, hidden = false }: Glob
       current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
     );
   }, []);
+
+  useEffect(() => {
+    if (forestSwipe === undefined) return;
+    setSwipeOn(forestSwipe);
+    if (forestSwipe) setPanelOpen(false);
+  }, [forestSwipe]);
 
   const moveDivider = useCallback((clientX: number) => {
     const rect = frameRef.current?.getBoundingClientRect();

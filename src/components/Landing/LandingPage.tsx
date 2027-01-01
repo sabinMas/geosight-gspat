@@ -708,7 +708,7 @@ export function LandingPage() {
                       <div className="mt-0.5 text-sm leading-5 text-[var(--muted-foreground)]">
                         {scenario.tagline}
                       </div>
-                      <div className="mt-2 text-xs text-[var(--accent)]">{scenario.steps.length} guided steps →</div>
+                      <div className="mt-2 text-xs text-[var(--accent)]">Start the tour →</div>
                     </div>
                   </button>
                 );

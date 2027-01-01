@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { DEMO_SCENARIOS } from "@/lib/demo-scenarios";
+import { DEMO_SCENARIOS, demoStepsFor } from "@/lib/demo-scenarios";
 import { LIDAR_DISCOVERIES } from "@/lib/lidar-discoveries";
 import { answerBriefs } from "./phone-fixtures";
 
@@ -8,6 +8,8 @@ import { answerBriefs } from "./phone-fixtures";
 
 const franklin = DEMO_SCENARIOS.find((scenario) => scenario.id === "franklin");
 if (!franklin) throw new Error("The Franklin demo scenario is missing.");
+
+const franklinSteps = demoStepsFor(franklin, false);
 
 const franklinUrl = (view: "2d" | "3d") =>
   `/explore?lens=${franklin.lensId ?? "general-explore"}&lat=${franklin.lat}&lng=${franklin.lng}&mode=${franklin.appMode}&demo=franklin&view=${view}`;
@@ -49,17 +51,30 @@ for (const view of ["3d", "2d"] as const) {
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
 
     // The first step waits for the spot's data before it shows its text.
-    await expect(page.getByText(franklin.steps[0].title, { exact: true })).toBeVisible({
+    await expect(page.getByText(franklinSteps[0].title, { exact: true })).toBeVisible({
       timeout: 90_000,
     });
 
-    // Steps advance on a timer too, so jump to each one by its dot.
-    for (const [index, step] of franklin.steps.entries()) {
-      await page.getByRole("button", { name: `Go to step ${index + 1}`, exact: true }).click();
+    // The step waits for the reader, and the map under it can be used.
+    await page.waitForTimeout(8_000);
+    await expect(page.getByText(franklinSteps[0].title, { exact: true })).toBeVisible();
+    const mapIsReachable = await page.evaluate(() =>
+      Boolean(document.elementFromPoint(700, 300)?.closest("#main-content")),
+    );
+    expect(mapIsReachable).toBe(true);
+
+    for (const [index, step] of franklinSteps.entries()) {
+      if (index > 0) await page.getByRole("button", { name: "Next", exact: true }).click();
       await expect(
         page.getByRole("dialog", { name: `Franklin ghost town demo step ${index + 1}` }),
       ).toBeVisible();
       await expect(page.getByText(step.title, { exact: true })).toBeVisible();
+      if (step.forestSwipe) {
+        // The step splits the map itself, where this browser can draw one.
+        const divider = page.getByRole("slider", { name: "Forest vs bare earth divider" });
+        const noMap = page.getByRole("heading", { name: /can't draw maps/ });
+        await expect(divider.or(noMap)).toBeVisible({ timeout: 60_000 });
+      }
     }
 
     await page.getByRole("button", { name: "Finish", exact: true }).click();
@@ -166,6 +181,23 @@ test.describe("the brief on a phone", () => {
     await context.setOffline(false);
     await page.getByRole("button", { name: "Brief here instead" }).click();
     await expect(sheet.getByText("My location", { exact: true })).toBeVisible();
+  });
+
+  test("the Franklin tour leaves the brief and the map buttons usable", async ({ page }) => {
+    const steps = demoStepsFor(franklin, true);
+    await page.goto(franklinUrl("2d"));
+    await expect(page.getByText(steps[0].title, { exact: true })).toBeVisible({ timeout: 90_000 });
+    await page.getByRole("button", { name: "Open the brief" }).click({ trial: true });
+    await page.getByRole("button", { name: "Show where I am" }).click({ trial: true });
+    for (const step of steps.slice(1)) {
+      await page.getByRole("button", { name: "Next", exact: true }).click();
+      await expect(page.getByText(step.title, { exact: true })).toBeVisible();
+    }
+    await page.getByRole("button", { name: "Finish", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: /demo step/ })).toHaveCount(0);
+    await expect(page).toHaveTitle("47.3031, -121.9711 | GeoSight");
+    await expect(page.getByRole("main")).toHaveCount(1);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   });
 
   test("the 3D globe's LiDAR button stays clear of the sheet", async ({ page }) => {
