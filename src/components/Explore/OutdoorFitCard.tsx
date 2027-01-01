@@ -1,4 +1,5 @@
 import { WorkspaceCardShell } from "@/components/Explore/WorkspaceCardShell";
+import { ACTIVE_FIRE_RADIUS_KM, describeHeatSpots } from "@/lib/fire-detections";
 import type { GeodataResult } from "@/types";
 
 interface OutdoorFitCardProps {
@@ -82,17 +83,15 @@ function buildFitSignals(geodata: GeodataResult): FitSignal[] {
     });
   }
 
-  // Active hazards
-  if (hazards.activeFireCount7d !== null) {
-    const fires = hazards.activeFireCount7d;
-    if (fires > 0) {
-      signals.push({
-        label: "Active fires",
-        verdict: `${fires} active fire${fires === 1 ? "" : "s"} in the past 5 days`,
-        detail: `NASA FIRMS detected ${fires} fire detection${fires === 1 ? "" : "s"} nearby. Check local fire maps before heading out.`,
-        tone: "watch",
-      });
-    }
+  // Heat spots
+  const heatSpots = describeHeatSpots(hazards, "km");
+  if (heatSpots && heatSpots.count > 0) {
+    signals.push({
+      label: "Fires nearby",
+      verdict: `${heatSpots.value} satellite heat spot${heatSpots.value === "1" ? "" : "s"} within ${ACTIVE_FIRE_RADIUS_KM} km`,
+      detail: `${heatSpots.sentence} Check local fire maps before heading out.`,
+      tone: "watch",
+    });
   }
 
   // Air quality

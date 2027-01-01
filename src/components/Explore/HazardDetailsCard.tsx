@@ -3,6 +3,13 @@
 import { Activity, AlertTriangle, CloudRain, Flame, ShieldAlert, Wind, Zap } from "lucide-react";
 import { WorkspaceCardShell } from "@/components/Explore/WorkspaceCardShell";
 import { TrustSummaryPanel } from "@/components/Source/TrustSummaryPanel";
+import {
+  ACTIVE_FIRE_RADIUS_KM,
+  describeHeatSpots,
+  describeNearestHeatSpot,
+  FIRE_SEARCH_KM,
+  HEAT_SPOT_NOTE,
+} from "@/lib/fire-detections";
 import { summarizeSourceTrust } from "@/lib/source-trust";
 import { GeodataResult } from "@/types";
 
@@ -43,6 +50,7 @@ export function HazardDetailsCard({ geodata }: { geodata: GeodataResult | null }
   }
 
   const { seismicDesign, floodZone, hazards, hazardAlerts, airQuality, climate, epaHazards } = geodata;
+  const heatSpots = describeHeatSpots(hazards, "km");
 
   function alertLevelClass(level: string) {
     const l = level.toLowerCase();
@@ -126,13 +134,15 @@ export function HazardDetailsCard({ geodata }: { geodata: GeodataResult | null }
           <SectionHeader icon={Flame} label="Fire detection (NASA FIRMS)" />
           <div className="rounded-xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-4 py-1">
             <ParamRow
-              label="VIIRS detections (5d)"
-              value={hazards.activeFireCount7d !== null ? `${hazards.activeFireCount7d}` : null}
-              note={hazards.activeFireCount7d === null ? "NASA FIRMS did not answer, so this is unknown" : undefined}
+              label={`VIIRS heat detections within ${ACTIVE_FIRE_RADIUS_KM} km (5d)`}
+              value={heatSpots?.value ?? null}
+              note={heatSpots ? HEAT_SPOT_NOTE : "NASA FIRMS did not answer, so this is unknown"}
             />
             <ParamRow
-              label="Nearest fire detection"
-              value={hazards.nearestFireKm !== null ? `${hazards.nearestFireKm.toFixed(1)} km` : null}
+              label="Nearest heat detection"
+              value={
+                heatSpots ? (describeNearestHeatSpot(hazards, "km") ?? `None within ${FIRE_SEARCH_KM} km`) : null
+              }
             />
           </div>
         </div>

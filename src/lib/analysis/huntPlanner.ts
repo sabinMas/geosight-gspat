@@ -1,4 +1,5 @@
 import { toBoundingBox } from "@/lib/geospatial";
+import { describeHeatSpots, FIRE_SEARCH_KM } from "@/lib/fire-detections";
 import { fetchFireHazardSummary } from "@/lib/nasa-firms";
 import { fetchNearbyInfrastructure, fetchNearbyPlaces } from "@/lib/overpass";
 import {
@@ -49,9 +50,9 @@ export async function analyzeHuntPlanner(
 
   const fireValue =
     fireSummary.nearestFireKm !== null
-      ? `${formatDistanceKm(fireSummary.nearestFireKm)} to nearest detection`
+      ? `${formatDistanceKm(fireSummary.nearestFireKm)} to nearest heat spot`
       : fireSummary.activeFireCount7d === 0
-        ? "No active detections in the last 5 days"
+        ? `No heat spots within ${FIRE_SEARCH_KM} km in the last 5 days`
         : "Fire data temporarily unavailable";
 
   const fallbackNarrative = [
@@ -61,7 +62,7 @@ export async function analyzeHuntPlanner(
       ? `OpenStreetMap also shows trail access about ${formatDistanceKm(nearestTrail.distanceKm)} from the centroid, which can help with ingress but may mean more visible pressure.`
       : "No named trail access surfaced nearby, which may help privacy but could make entry slower.",
     fireSummary.nearestFireKm !== null || fireSummary.activeFireCount7d === 0
-      ? `Recent fire context looks like ${fireValue.toLowerCase()}.`
+      ? (describeHeatSpots(fireSummary, "km")?.sentence ?? "")
       : "NASA FIRMS fire context is temporarily unavailable, so wildfire recency still needs a manual check.",
   ].join(" ");
 
@@ -114,9 +115,7 @@ export async function analyzeHuntPlanner(
         value: fireValue,
         icon: "fire",
         detail:
-          fireSummary.activeFireCount7d !== null
-            ? `${fireSummary.activeFireCount7d} detections in the last 5 days.`
-            : "NASA FIRMS detections unavailable for this request.",
+          describeHeatSpots(fireSummary, "km")?.sentence ?? "NASA FIRMS detections unavailable for this request.",
         riskLevel:
           fireSummary.nearestFireKm !== null
             ? toRiskLevel(fireSummary.nearestFireKm, { low: 20, moderate: 50, reverse: true })

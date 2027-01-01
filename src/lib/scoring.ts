@@ -1,3 +1,4 @@
+import { countNearbyHeatSpots, describeHeatSpots } from "@/lib/fire-detections";
 import { DEFAULT_PROFILE } from "@/lib/profiles";
 import { formatDistanceKm, getNearestStreamGauge } from "@/lib/stream-gauges";
 import { clamp } from "@/lib/utils";
@@ -1118,7 +1119,8 @@ export function calculateSiteScore(geodata: GeodataResult): SiteScore {
 }
 
 export function scoreFireRisk(geodata: GeodataResult): number {
-  const count = geodata.hazards.activeFireCount7d;
+  // Heat spots within ACTIVE_FIRE_RADIUS_KM only; one farther out doesn't lower the score.
+  const { count } = countNearbyHeatSpots(geodata.hazards);
   const nearestKm = geodata.hazards.nearestFireKm;
   if (count === null) return 70;
   if (count === 0) return 95;
@@ -1200,11 +1202,7 @@ export function buildHazardResilienceSummary(geodata: GeodataResult): HazardResi
       label: "Fire",
       score: scoreFireRisk(geodata),
       tier: getHazardTier(scoreFireRisk(geodata)),
-      detail: geodata.hazards.activeFireCount7d === null
-        ? "NASA FIRMS fire detections unavailable"
-        : geodata.hazards.activeFireCount7d === 0
-          ? "No active fire detections within the analysis region (5d)"
-          : `${geodata.hazards.activeFireCount7d} VIIRS detections in the last 5 days${geodata.hazards.nearestFireKm !== null ? `; nearest ${geodata.hazards.nearestFireKm.toFixed(1)} km` : ""}`,
+      detail: describeHeatSpots(geodata.hazards, "km")?.sentence ?? "NASA FIRMS fire detections unavailable",
       available: geodata.hazards.activeFireCount7d !== null,
       coverage: "global",
     },

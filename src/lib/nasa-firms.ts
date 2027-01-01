@@ -1,11 +1,18 @@
 import { EXTERNAL_TIMEOUTS, fetchWithTimeout } from "@/lib/network";
-import { calculateDistanceKm } from "@/lib/nearby-places";
+import { ACTIVE_FIRE_DAYS, ACTIVE_FIRE_RADIUS_KM, FIRE_SEARCH_KM } from "@/lib/fire-detections";
+import { bearingDeg, distanceKm } from "@/lib/way-back";
 import { Coordinates } from "@/types";
 
 export interface FireHazardSummary {
-  /** Detections in the last ACTIVE_FIRE_DAYS days. Null means "couldn't find out", never "none". */
+  /**
+   * Detections within ACTIVE_FIRE_RADIUS_KM in the last ACTIVE_FIRE_DAYS days.
+   * Null means "couldn't find out", never "none".
+   */
   activeFireCount7d: number | null;
+  activeFireRadiusKm?: number;
+  /** Nearest detection, even past the counting radius. Null with a count of 0 means none within FIRE_SEARCH_KM. */
   nearestFireKm: number | null;
+  nearestFireBearingDeg?: number | null;
   maxBrightnessTempK: number | null;
   dataSource: "MODIS" | "VIIRS" | null;
 }
@@ -18,8 +25,6 @@ export interface FireHazardSummary {
  */
 export const FIRMS_ACTIVE_SOURCES = ["VIIRS_NOAA21_NRT", "VIIRS_NOAA20_NRT"] as const;
 
-export const ACTIVE_FIRE_DAYS = 5;
-
 const NO_ANSWER: FireHazardSummary = {
   activeFireCount7d: null,
   nearestFireKm: null,
@@ -31,17 +36,32 @@ export function isFireHazardConfigured() {
   return Boolean(process.env.NASA_FIRMS_MAP_KEY);
 }
 
-function buildFirmsBoundingBox(coords: Coordinates) {
-  const west = Math.max(coords.lng - 5, -180);
-  const south = Math.max(coords.lat - 5, -90);
-  const east = Math.min(coords.lng + 5, 180);
-  const north = Math.min(coords.lat + 5, 90);
-  return `${west},${south},${east},${north}`;
+/**
+ * A box that holds the whole search circle. It used to be 10 by 10 degrees,
+ * which counted fires 550 km away as nearby. Edges are rounded outward to a
+ * tenth of a degree so neighboring spots share one cached answer.
+ */
+export function buildFirmsBoundingBox(coords: Coordinates) {
+  const latPad = FIRE_SEARCH_KM / 111;
+  // Degrees of longitude shrink toward the poles.
+  const lngPad = latPad / Math.max(Math.cos((coords.lat * Math.PI) / 180), 0.05);
+  const down = (value: number, limit: number) => Math.max(Math.floor(value * 10) / 10, limit);
+  const up = (value: number, limit: number) => Math.min(Math.ceil(value * 10) / 10, limit);
+  return [
+    down(coords.lng - lngPad, -180),
+    down(coords.lat - latPad, -90),
+    up(coords.lng + lngPad, 180),
+    up(coords.lat + latPad, 90),
+  ].join(",");
 }
 
 export interface ActiveFires {
+  /** Within ACTIVE_FIRE_RADIUS_KM. */
   count: number;
+  /** Within FIRE_SEARCH_KM. */
   nearestKm: number | null;
+  nearestBearingDeg: number | null;
+  /** Of the ones counted. */
   maxBrightnessK: number | null;
 }
 
@@ -63,6 +83,7 @@ export function parseActiveFires(csv: string, center: Coordinates): ActiveFires 
 
   let count = 0;
   let nearestKm: number | null = null;
+  let nearestBearingDeg: number | null = null;
   let maxBrightnessK: number | null = null;
 
   for (const line of lines.slice(1)) {
@@ -71,9 +92,15 @@ export function parseActiveFires(csv: string, center: Coordinates): ActiveFires 
     const lng = Number(cells[lngIndex] || NaN);
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
 
+    const km = distanceKm(center, { lat, lng });
+    // The corners of the box reach past the circle, where a nearer one could be missed.
+    if (km > FIRE_SEARCH_KM) continue;
+    if (nearestKm === null || km < nearestKm) {
+      nearestKm = km;
+      nearestBearingDeg = bearingDeg(center, { lat, lng });
+    }
+    if (km > ACTIVE_FIRE_RADIUS_KM) continue;
     count += 1;
-    const distanceKm = calculateDistanceKm(center, { lat, lng });
-    nearestKm = nearestKm === null ? distanceKm : Math.min(nearestKm, distanceKm);
 
     const brightness = Number(cells[brightIndex] || NaN);
     if (Number.isFinite(brightness)) {
@@ -81,7 +108,7 @@ export function parseActiveFires(csv: string, center: Coordinates): ActiveFires 
     }
   }
 
-  return { count, nearestKm, maxBrightnessK };
+  return { count, nearestKm, nearestBearingDeg, maxBrightnessK };
 }
 
 /**
@@ -92,11 +119,14 @@ export function parseActiveFires(csv: string, center: Coordinates): ActiveFires 
 export function combineActiveFires(answers: Array<ActiveFires | null>): ActiveFires | null {
   const answered = answers.filter((answer): answer is ActiveFires => answer !== null);
   if (answered.length === 0) return null;
-  const nearest = answered.map((a) => a.nearestKm).filter((v): v is number => v !== null);
+  const nearest = answered
+    .filter((a) => a.nearestKm !== null)
+    .sort((a, b) => (a.nearestKm ?? 0) - (b.nearestKm ?? 0))[0];
   const brightness = answered.map((a) => a.maxBrightnessK).filter((v): v is number => v !== null);
   return {
     count: Math.max(...answered.map((a) => a.count)),
-    nearestKm: nearest.length > 0 ? Math.min(...nearest) : null,
+    nearestKm: nearest?.nearestKm ?? null,
+    nearestBearingDeg: nearest?.nearestBearingDeg ?? null,
     maxBrightnessK: brightness.length > 0 ? Math.max(...brightness) : null,
   };
 }
@@ -138,7 +168,10 @@ export async function fetchFireHazardSummary(coords: Coordinates): Promise<FireH
 
   return {
     activeFireCount7d: fires.count,
+    activeFireRadiusKm: ACTIVE_FIRE_RADIUS_KM,
     nearestFireKm: fires.nearestKm === null ? null : Number(fires.nearestKm.toFixed(1)),
+    nearestFireBearingDeg:
+      fires.nearestBearingDeg === null ? null : Math.round(fires.nearestBearingDeg),
     maxBrightnessTempK:
       fires.maxBrightnessK === null ? null : Number(fires.maxBrightnessK.toFixed(1)),
     dataSource: "VIIRS",

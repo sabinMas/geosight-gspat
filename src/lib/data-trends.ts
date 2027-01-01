@@ -1,3 +1,4 @@
+import { describeHeatSpots } from "@/lib/fire-detections";
 import { buildSourceMeta } from "@/lib/source-metadata";
 import { formatDistanceKm, getNearestStreamGauge } from "@/lib/stream-gauges";
 import { DataTrend, GeodataResult } from "@/types";
@@ -56,8 +57,7 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
   const earthquakes = geodata.hazards.earthquakeCount30d;
   const strongestEarthquake = geodata.hazards.strongestEarthquakeMagnitude30d;
   const nearestEarthquake = geodata.hazards.nearestEarthquakeKm;
-  const activeFireCount = geodata.hazards.activeFireCount7d;
-  const nearestFireKm = geodata.hazards.nearestFireKm;
+  const heatSpots = describeHeatSpots(geodata.hazards, "km");
   const amenities = geodata.amenities;
   const broadband = geodata.broadband;
   const floodZone = geodata.floodZone;
@@ -315,22 +315,10 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
     },
     {
       id: "trend-fire",
-      label: "Active fires (5d)",
-      value:
-        activeFireCount === null
-          ? "Unavailable"
-          : activeFireCount === 0
-            ? "None detected"
-            : `${activeFireCount} detections`,
-      detail:
-        activeFireCount === null
-          ? "NASA FIRMS VIIRS fire detections are unavailable for this point."
-          : activeFireCount === 0
-            ? "No VIIRS fire detections were returned within the active analysis region over the last 5 days."
-            : `VIIRS satellite fire detections in the last 5 days. Nearest detection ${
-                nearestFireKm === null ? "distance unavailable" : `${nearestFireKm.toFixed(1)} km away`
-              }.`,
-      direction: activeFireCount !== null && activeFireCount > 10 ? "watch" : "neutral",
+      label: "Fire heat spots (5d)",
+      value: heatSpots?.value ?? "Unavailable",
+      detail: heatSpots?.sentence ?? "NASA FIRMS VIIRS fire detections are unavailable for this point.",
+      direction: heatSpots !== null && heatSpots.count > 10 ? "watch" : "neutral",
       source: geodata.sources.hazardFire,
       evidenceKind: "direct_live",
     },

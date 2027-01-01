@@ -1,3 +1,4 @@
+import { describeHeatSpots } from "@/lib/fire-detections";
 import {
   AnalysisCapability,
   AnalysisCapabilityId,
@@ -595,12 +596,9 @@ export function buildCapabilityFallbackResponse(
           geodata?.hazards.strongestEarthquakeMagnitude30d,
           " M",
         )}.`,
-        `- Fire: ${formatValue(
-          geodata?.hazards.activeFireCount7d,
-        )} active fires in the last 5 days, nearest fire ${formatDecimal(
-          geodata?.hazards.nearestFireKm,
-          " km",
-        )}.`,
+        `- Fire: ${
+          (geodata && describeHeatSpots(geodata.hazards, "km")?.sentence) ?? "Couldn't check NASA's fire satellites."
+        }`,
         `- Flood: zone ${geodata?.floodZone?.floodZone ?? "Unavailable"}${
           geodata?.floodZone?.label ? ` (${geodata.floodZone.label})` : ""
         }.`,
