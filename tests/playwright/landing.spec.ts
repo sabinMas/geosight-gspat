@@ -175,3 +175,32 @@ test("the intro video is left off phones and waits when people ask for less moti
   await expect(video).toHaveAttribute("controls", "");
   await expect(video).not.toHaveAttribute("autoplay", "");
 });
+
+test("the demo picker takes focus, keeps it, closes on Escape and gives it back", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const opener = page.getByRole("button", { name: /watch a guided demo/i });
+  const picker = page.getByRole("dialog", { name: "Choose a demo" });
+  const holdsFocus = () => picker.evaluate((dialog) => dialog.contains(document.activeElement));
+
+  // The first press can land before the page hydrates.
+  await expect(async () => {
+    if (!(await picker.isVisible())) {
+      await opener.focus();
+      await page.keyboard.press("Enter");
+    }
+    await expect(picker).toBeVisible({ timeout: 5_000 });
+  }).toPass({ timeout: 60_000 });
+
+  await expect.poll(holdsFocus).toBe(true);
+  for (let press = 0; press < 12; press += 1) {
+    await page.keyboard.press("Tab");
+    expect(await holdsFocus()).toBe(true);
+  }
+  await page.keyboard.press("Shift+Tab");
+  expect(await holdsFocus()).toBe(true);
+
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});

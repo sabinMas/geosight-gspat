@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MapPin, Navigation, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 
 /* ------------------------------------------------------------------ */
 /*  Coordinate parsing                                                 */
@@ -181,13 +182,10 @@ export function GoToCoordinateDialog({
         e.preventDefault();
         handleSubmit();
       }
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
     },
-    [handleSubmit, onClose],
+    [handleSubmit],
   );
+  const dialogRef = useDialogFocus<HTMLDivElement>(open, onClose);
 
   if (!open) return null;
 
@@ -200,7 +198,14 @@ export function GoToCoordinateDialog({
       />
 
       {/* Dialog */}
-      <div className="relative w-[min(28rem,calc(100vw-2rem))] rounded-2xl border border-[color:var(--border-soft)] bg-[var(--background)] shadow-[var(--shadow-panel)]">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Go to coordinates"
+        className="relative outline-none w-[min(28rem,calc(100vw-2rem))] rounded-2xl border border-[color:var(--border-soft)] bg-[var(--background)] shadow-[var(--shadow-panel)]"
+      >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[color:var(--border-soft)] px-4 py-3">
           <div className="flex items-center gap-2">
@@ -229,6 +234,7 @@ export function GoToCoordinateDialog({
           <input
             ref={inputRef}
             type="text"
+            aria-label="Coordinates"
             placeholder="47.6062, -122.3321 or 47°36′22″N 122°19′56″W"
             value={input}
             onChange={(e) => handleInputChange(e.target.value)}

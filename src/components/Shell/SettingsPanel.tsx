@@ -4,6 +4,7 @@ import { Check, Settings, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useUserPreferences } from "@/context/UserPreferencesContext";
 import { ThemeToggle } from "@/components/Theme/ThemeToggle";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { cn } from "@/lib/utils";
 
 // ── Accent color presets ──────────────────────────────────────────────────────
@@ -36,6 +37,7 @@ interface SettingsPanelProps {
 
 export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
   const { prefs, setAccentColor, setFontScale } = useUserPreferences();
+  const dialogRef = useDialogFocus<HTMLElement>(open, onClose);
 
   if (!open) return null;
 
@@ -49,7 +51,9 @@ export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
       />
 
       <section
-        className="relative z-10 flex w-full max-w-md flex-col overflow-hidden rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--background-elevated)] shadow-[var(--shadow-panel)]"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative z-10 outline-none flex w-full max-w-md flex-col overflow-hidden rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--background-elevated)] shadow-[var(--shadow-panel)]"
         role="dialog"
         aria-modal="true"
         aria-label="Settings"

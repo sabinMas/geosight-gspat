@@ -2,6 +2,7 @@
 
 import { Keyboard, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 
 export const KEYBOARD_SHORTCUTS = [
   { keys: "Cmd/Ctrl + K", description: "Open the command palette" },
@@ -24,6 +25,8 @@ interface KeyboardShortcutsProps {
 }
 
 export function KeyboardShortcuts({ open, onClose }: KeyboardShortcutsProps) {
+  const dialogRef = useDialogFocus<HTMLElement>(open, onClose);
+
   if (!open) {
     return null;
   }
@@ -38,7 +41,9 @@ export function KeyboardShortcuts({ open, onClose }: KeyboardShortcutsProps) {
       />
 
       <section
-        className="relative z-10 w-full max-w-2xl rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--background-elevated)] shadow-[var(--shadow-panel)]"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative z-10 w-full max-w-2xl outline-none rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--background-elevated)] shadow-[var(--shadow-panel)]"
         role="dialog"
         aria-modal="true"
         aria-label="Keyboard shortcuts"

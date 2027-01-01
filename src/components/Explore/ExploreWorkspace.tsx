@@ -84,6 +84,7 @@ import { GlobeErrorBoundary } from "@/components/Globe/GlobeErrorBoundary";
 import { useAgentPanel } from "@/context/AgentPanelContext";
 import { useLeftSidebar } from "@/context/LeftSidebarContext";
 import { useRightPanel } from "@/context/RightPanelContext";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { useExploreData } from "@/hooks/useExploreData";
 import { useExploreState } from "@/hooks/useExploreState";
 import {
@@ -251,6 +252,7 @@ export function ExploreWorkspace() {
     toggleCustomLayer,
   } = state;
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const sidebarRef = useDialogFocus<HTMLDivElement>(sidebarOpen, () => setSidebarOpen(false));
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [desktopRightPanelOpen, setDesktopRightPanelOpen] = useState(true);
   const [calloutDismissed, setCalloutDismissed] = useState(false);
@@ -2733,7 +2735,7 @@ export function ExploreWorkspace() {
       {/* Mobile sidebar overlay */}
       {sidebarOpen ? (
         <div className="fixed inset-0 z-50 bg-[var(--background)]/70 backdrop-blur-sm xl:hidden">
-          <div className="absolute inset-y-0 left-0 flex w-full max-w-sm flex-col p-4">
+          <div ref={sidebarRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Menu" className="absolute inset-y-0 left-0 outline-none flex w-full max-w-sm flex-col p-4">
             <div className="mb-3 flex shrink-0 justify-end">
               <Button
                 type="button"
@@ -2741,6 +2743,7 @@ export function ExploreWorkspace() {
                 size="icon"
                 className="rounded-full"
                 onClick={() => setSidebarOpen(false)}
+                aria-label="Close menu"
               >
                 <X className="h-4 w-4" />
               </Button>

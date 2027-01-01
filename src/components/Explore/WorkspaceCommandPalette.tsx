@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, LucideIcon, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { cn } from "@/lib/utils";
 
 export interface WorkspaceCommandItem {
@@ -61,6 +62,8 @@ export function WorkspaceCommandPalette({
     [filteredItems],
   );
 
+  const dialogRef = useDialogFocus<HTMLDivElement>(open, onClose);
+
   useEffect(() => {
     if (!open) {
       return;
@@ -103,7 +106,9 @@ export function WorkspaceCommandPalette({
       />
 
       <div
-        className="relative z-10 flex w-full max-w-2xl flex-col overflow-hidden rounded-[28px] border border-[color:var(--border-soft)] bg-[var(--surface-panel)] shadow-[var(--shadow-panel)]"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative z-10 outline-none flex w-full max-w-2xl flex-col overflow-hidden rounded-[28px] border border-[color:var(--border-soft)] bg-[var(--surface-panel)] shadow-[var(--shadow-panel)]"
         role="dialog"
         aria-modal="true"
         aria-label="Workspace command palette"
@@ -119,12 +124,6 @@ export function WorkspaceCommandPalette({
                 setSelectedIndex(0);
               }}
               onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  event.preventDefault();
-                  onClose();
-                  return;
-                }
-
                 if (event.key === "ArrowDown") {
                   event.preventDefault();
                   setSelectedIndex((current) =>

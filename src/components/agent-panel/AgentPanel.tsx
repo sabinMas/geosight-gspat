@@ -5,8 +5,12 @@ import { ChevronDown, ChevronUp, MessageSquareText } from "lucide-react";
 import { AgentPanelProvider, useAgentPanel } from "@/context/AgentPanelContext";
 import { useRightPanel } from "@/context/RightPanelContext";
 import { Button } from "@/components/ui/button";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { cn } from "@/lib/utils";
 import AgentChat from "./AgentChat";
+
+/** The chat covers most of a phone, so it holds focus there. Beside the map it doesn't. */
+const coversScreen = () => window.matchMedia("(max-width: 1023px)").matches;
 
 function AgentPanelDrawer() {
   const { openChat, openDefaultPanel, panelOpen, setPanelOpen, uiContext } = useAgentPanel();
@@ -36,6 +40,12 @@ function AgentPanelDrawer() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [panelOpen, setPanelOpen]);
 
+  const dialogRef = useDialogFocus<HTMLDivElement>(
+    canShowPanel && panelOpen,
+    () => setPanelOpen(false),
+    coversScreen,
+  );
+
   if (!canShowPanel) {
     return null;
   }
@@ -44,11 +54,16 @@ function AgentPanelDrawer() {
     <>
       <div
         id="geosight-agent-panel"
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-label="Ask GeoSight"
         className={cn(
           "map-frame fixed bottom-4 right-4 z-40 w-[420px] max-w-[calc(100vw-2rem)] transform-gpu transition-all duration-300 ease-out md:right-6 lg:right-[var(--map-right)]",
           panelOpen
             ? "translate-y-0 opacity-100"
             : "pointer-events-none translate-y-4 opacity-0",
+          "outline-none",
         )}
         data-right-panel={rightPanelOpen ? "open" : "closed"}
         aria-hidden={!panelOpen}

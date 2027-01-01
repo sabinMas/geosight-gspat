@@ -555,7 +555,14 @@ export default function AgentChat() {
         </div>
       ) : null}
 
-      <div className="scrollbar-thin flex-1 min-h-[120px] overflow-y-auto rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-3">
+      {/* aria-busy holds the reading until the answer is whole, not word by word. */}
+      <div
+        role="log"
+        aria-label="Conversation"
+        aria-busy={isLoading}
+        tabIndex={0}
+        className="scrollbar-thin flex-1 min-h-[120px] overflow-y-auto rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-3"
+      >
         {activeThread.length ? (
           <div className="space-y-3">
             {activeThread.map((message) => {
@@ -654,7 +661,7 @@ export default function AgentChat() {
       </div>
 
       {activeError ? (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-[color:var(--danger-border)] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger-foreground)]">
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-[color:var(--danger-border)] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger-foreground)]">
           <span>{activeError.message}</span>
           <Button
             type="button"
@@ -678,6 +685,7 @@ export default function AgentChat() {
       <form onSubmit={handleSubmit} className="flex min-h-0 items-end gap-3">
         <Textarea
           ref={textareaRef}
+          aria-label="Your question"
           value={activeDraft}
           onChange={(event) => setDraftForAgent(activeAgentId, event.target.value)}
           onKeyDown={handleKeyDown}
