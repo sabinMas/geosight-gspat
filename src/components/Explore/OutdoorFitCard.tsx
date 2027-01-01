@@ -88,7 +88,7 @@ function buildFitSignals(geodata: GeodataResult): FitSignal[] {
     if (fires > 0) {
       signals.push({
         label: "Active fires",
-        verdict: `${fires} active fire${fires === 1 ? "" : "s"} in the past 7 days`,
+        verdict: `${fires} active fire${fires === 1 ? "" : "s"} in the past 5 days`,
         detail: `NASA FIRMS detected ${fires} fire detection${fires === 1 ? "" : "s"} nearby. Check local fire maps before heading out.`,
         tone: "watch",
       });

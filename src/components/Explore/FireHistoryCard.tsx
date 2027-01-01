@@ -15,14 +15,16 @@ interface FireHistoryCardProps {
   appMode?: AppMode;
 }
 
-function intensityColor(count: number, max: number): string {
+function intensityColor(acres: number, max: number): string {
   if (max === 0) return "#6b7d93";
-  const ratio = count / max;
+  const ratio = acres / max;
   if (ratio > 0.7) return "#ef4444";
   if (ratio > 0.4) return "#f97316";
   if (ratio > 0.1) return "#eab308";
   return "#38bdf8";
 }
+
+const formatAcres = (acres: number) => `${acres.toLocaleString("en-US")} ${acres === 1 ? "acre" : "acres"}`;
 
 export function FireHistoryCard({ geodata, lat, lng, appMode = "pro" }: FireHistoryCardProps) {
   const [history, setHistory] = useState<FireHistorySummary | null>(null);
@@ -62,8 +64,10 @@ export function FireHistoryCard({ geodata, lat, lng, appMode = "pro" }: FireHist
     );
   }
 
-  const maxDetections = history ? Math.max(...history.byYear.map((y) => y.detectionCount), 1) : 1;
+  const maxAcres = history ? Math.max(...history.byYear.map((y) => y.acres ?? 0), 1) : 1;
   const isExplorer = isExplorerMode(appMode);
+  const covered = history !== null && history.status !== "not_covered";
+  const missingYears = history?.unavailableYears ?? [];
 
   return (
     <WorkspaceCardShell
@@ -71,74 +75,98 @@ export function FireHistoryCard({ geodata, lat, lng, appMode = "pro" }: FireHist
       title="Wildfire history"
       loading={loading}
       loadingTitle="Fetching wildfire history..."
-      loadingDescription="GeoSight is querying the NASA FIRMS archive for annual fire detection data near this location."
-      error={!loading && (error || !history) ? (error ?? "NASA FIRMS did not return a valid response for this location.") : null}
+      loadingDescription="GeoSight is looking up mapped wildfires near this location."
+      error={!loading && (error || !history) ? (error ?? "The fire map service did not return a valid response for this location.") : null}
     >
-      {history ? (
+      {history && !covered ? (
+        <StatePanel
+          tone="unavailable"
+          eyebrow="Fire history"
+          title="No past fire maps for this area"
+          description="GeoSight has past wildfire maps for the United States only, so it can't say whether this area has burned."
+          compact
+        />
+      ) : null}
+
+      {history && covered ? (
         <>
           {history.hotYears.length > 0 ? (
             <div className="inline-flex rounded-full border border-[color:var(--warning-border)] bg-[var(--warning-soft)] px-3 py-1.5 text-xs uppercase tracking-[0.18em] text-[var(--warning-foreground)]">
               High fire years: {history.hotYears.join(", ")}
             </div>
-          ) : (
-            <div className="inline-flex rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-3 py-1.5 text-xs uppercase tracking-[0.18em] text-[var(--foreground)]">
-              No elevated fire seasons detected
-            </div>
-          )}
+          ) : null}
 
-          {history.unavailableYears && history.unavailableYears.length > 0 ? (
+          {missingYears.length > 0 ? (
             <p className="text-xs leading-5 text-[var(--muted-foreground)]">
-              NASA FIRMS didn&apos;t return data for {history.unavailableYears.join(", ")}, so
-              those years are shown as empty, not as fire-free.
+              The fire maps for {missingYears.join(", ")} didn&apos;t load, so those years are left
+              blank. That doesn&apos;t mean they were free of fires.
             </p>
           ) : null}
 
-          {isExplorer && (
-            <p className="text-sm leading-6 text-[var(--muted-foreground)]">
-              {history.totalDetections > 0 ? (
-                <>
-                  GeoSight detected{" "}
+          {history.totalFires > 0 ? (
+            <>
+              {isExplorer ? (
+                <p className="text-sm leading-6 text-[var(--muted-foreground)]">
                   <span className="text-[var(--foreground)]">
-                    {history.totalDetections} fire events
+                    {history.totalFires} mapped {history.totalFires === 1 ? "wildfire" : "wildfires"}
                   </span>{" "}
-                  near this area over the past {history.yearsSearched} years.
-                  {history.hotYears.length > 0 && (
-                    <> Active seasons: {history.hotYears.join(", ")}.</>
-                  )}
-                </>
-              ) : (
-                `No significant fire activity was detected near this area in the past ${history.yearsSearched} years.`
-              )}
-            </p>
+                  came within {history.radiusMiles} miles from {history.firstYear} to {history.lastYear}.
+                </p>
+              ) : null}
+
+              <div className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4">
+                <div className="eyebrow mb-3">Acres burned by year</div>
+                <SafeResponsiveContainer className="h-40">
+                  <BarChart data={history.byYear}>
+                    <XAxis dataKey="year" stroke="#6b7d93" tick={{ fontSize: 11 }} />
+                    <Tooltip
+                      cursor={{ fill: "rgba(255,255,255,0.04)" }}
+                      contentStyle={{
+                        background: "#081221",
+                        border: "1px solid rgba(0,229,255,0.18)",
+                        borderRadius: 16,
+                      }}
+                      formatter={(value) => [formatAcres(Number(value)), "Burned"]}
+                    />
+                    <Bar dataKey="acres" name="Acres burned" radius={[4, 4, 0, 0]}>
+                      {history.byYear.map((entry) => (
+                        <Cell key={entry.year} fill={intensityColor(entry.acres ?? 0, maxAcres)} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </SafeResponsiveContainer>
+              </div>
+
+              <div className="space-y-2">
+                <div className="eyebrow">Largest nearby fires</div>
+                {history.largestFires.map((fire) => (
+                  <div
+                    key={`${fire.year}-${fire.name}`}
+                    className="flex items-center justify-between gap-3 text-sm"
+                  >
+                    <span className="text-[var(--foreground)]">
+                      {fire.name}, {fire.year}
+                    </span>
+                    <span className="text-[var(--muted-foreground)]">{formatAcres(fire.acres)}</span>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <StatePanel
+              tone="partial"
+              eyebrow="Fire maps"
+              title="No mapped wildfires nearby"
+              description={
+                missingYears.length > 0
+                  ? `None are on the US fire maps within ${history.radiusMiles} miles for the years that loaded.`
+                  : `None are on the US fire maps within ${history.radiusMiles} miles from ${history.firstYear} to ${history.lastYear}.`
+              }
+              compact
+            />
           )}
 
-          <div className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4">
-            <div className="eyebrow mb-3">Fire detections by year</div>
-            <SafeResponsiveContainer className="h-40">
-              <BarChart data={history.byYear}>
-                <XAxis dataKey="year" stroke="#6b7d93" tick={{ fontSize: 11 }} />
-                <Tooltip
-                  cursor={{ fill: "rgba(255,255,255,0.04)" }}
-                  contentStyle={{
-                    background: "#081221",
-                    border: "1px solid rgba(0,229,255,0.18)",
-                    borderRadius: 16,
-                  }}
-                  formatter={(value) => [`${value}`, "Detections"]}
-                />
-                <Bar dataKey="detectionCount" name="Detections" radius={[4, 4, 0, 0]}>
-                  {history.byYear.map((entry, i) => (
-                    <Cell
-                      key={`cell-${i}`}
-                      fill={intensityColor(entry.detectionCount, maxDetections)}
-                    />
-                  ))}
-                </Bar>
-              </BarChart>
-            </SafeResponsiveContainer>
-          </div>
-
-          {!isExplorer && history.byYear.length > 0 && (
+          {!isExplorer && history.totalFires > 0 ? (
             <details className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-raised)] p-4">
               <summary className="cursor-pointer text-sm font-semibold text-[var(--foreground)]">
                 Year-by-year breakdown
@@ -146,26 +174,28 @@ export function FireHistoryCard({ geodata, lat, lng, appMode = "pro" }: FireHist
               <div className="mt-3 space-y-2">
                 {history.byYear.map((y) => (
                   <div key={y.year} className="flex items-center justify-between text-sm">
-                    <span className="text-[var(--foreground)]">{y.year}</span>
+                    <span className="text-[var(--foreground)]">
+                      {y.year}
+                      {y.year === history.lastYear ? " so far" : ""}
+                    </span>
                     <span className="text-[var(--muted-foreground)]">
-                      {y.detectionCount} detections
-                      {y.maxBrightnessK !== null && ` · max ${y.maxBrightnessK.toFixed(0)} K`}
+                      {y.fireCount === null || y.acres === null
+                        ? "Didn't load"
+                        : y.fireCount === 0
+                          ? "None mapped"
+                          : `${y.fireCount} ${y.fireCount === 1 ? "fire" : "fires"} · ${formatAcres(y.acres)}`}
                     </span>
                   </div>
                 ))}
               </div>
             </details>
-          )}
+          ) : null}
 
-          {history.totalDetections === 0 && (
-            <StatePanel
-              tone="partial"
-              eyebrow="Fire activity"
-              title="No fire detections in this area"
-              description={`NASA FIRMS did not record significant fire activity within 1° of this location over the past ${history.yearsSearched} years.`}
-              compact
-            />
-          )}
+          <p className="text-xs leading-5 text-[var(--muted-foreground)]">
+            From National Interagency Fire Center maps of US wildfires of {history.minAcres} acres or
+            more. Acres count the whole fire, including parts farther away. Small fires, and some on
+            private land, are often never mapped.
+          </p>
         </>
       ) : null}
     </WorkspaceCardShell>

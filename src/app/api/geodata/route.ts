@@ -701,7 +701,7 @@ export async function GET(request: NextRequest) {
       hazardFire: buildRegistryAwareSourceMeta({
         id: "hazard-fire",
         label: "Active fire detections",
-        provider: "NASA FIRMS VIIRS SNPP",
+        provider: "NASA FIRMS VIIRS (NOAA-20 and NOAA-21)",
         domain: "hazards",
         context: registryContext,
         status:

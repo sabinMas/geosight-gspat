@@ -1,6 +1,7 @@
 import { fetchOverpass } from "@/lib/overpass";
 import { NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
+import { FIRMS_ACTIVE_SOURCES, isFirmsSourceCurrent } from "@/lib/nasa-firms";
 
 interface ProviderStatus {
   status: "ok" | "slow" | "down";
@@ -75,6 +76,11 @@ async function buildHealthStatus(): Promise<HealthResponse> {
     // Seismic
     ["usgs-seismic", () => checkUSGSSeismic()],
   ];
+
+  const firmsKey = process.env.NASA_FIRMS_MAP_KEY;
+  if (firmsKey) {
+    checks.push(["nasa-firms", () => checkFirms(firmsKey)]);
+  }
 
   await Promise.all(
     checks.map(async ([name, checkFn]) => {
@@ -180,6 +186,34 @@ const checkUSGSSeismic = () =>
     "USGS seismic design maps",
     "https://earthquake.usgs.gov/ws/designmaps/asce7-22.json?latitude=38&longitude=-120&riskCategory=II&siteClass=D&title=GeoSight%20health",
   );
+
+/**
+ * FIRMS keeps answering for a satellite that has been switched off, with empty
+ * tables, so this looks at the newest date each one has instead of the status.
+ * The messages never include the URL, which holds the key.
+ */
+async function checkFirms(apiKey: string): Promise<number> {
+  const start = Date.now();
+  let csv: string;
+  try {
+    const response = await fetch(
+      `https://firms.modaps.eosdis.nasa.gov/api/data_availability/csv/${apiKey}/ALL`,
+      {
+        headers: { "User-Agent": HEALTH_USER_AGENT },
+        cache: "no-store",
+        signal: AbortSignal.timeout(3000),
+      },
+    );
+    csv = response.ok ? await response.text() : "";
+  } catch {
+    throw new Error("NASA FIRMS unreachable");
+  }
+  const stale = FIRMS_ACTIVE_SOURCES.filter((source) => !isFirmsSourceCurrent(csv, source, new Date()));
+  if (stale.length > 0) {
+    throw new Error(`NASA FIRMS has no recent data from ${stale.join(" or ")}`);
+  }
+  return Date.now() - start;
+}
 
 export async function GET() {
   try {

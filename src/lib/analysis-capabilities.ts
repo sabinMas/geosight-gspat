@@ -597,7 +597,7 @@ export function buildCapabilityFallbackResponse(
         )}.`,
         `- Fire: ${formatValue(
           geodata?.hazards.activeFireCount7d,
-        )} active fires in the last 7 days, nearest fire ${formatDecimal(
+        )} active fires in the last 5 days, nearest fire ${formatDecimal(
           geodata?.hazards.nearestFireKm,
           " km",
         )}.`,

@@ -47,6 +47,7 @@ Every entry must be **open or low-cost**, **clearly licensed**, and **machine-ac
 | OpenStreetMap / Overpass | nearby places | global | `osm-overpass` |
 | Cesium World Terrain (Ion) | terrain | global | `cesium-ion-terrain` |
 | NASA FIRMS | hazards (fire) | global | `nasa-firms` |
+| NIFC wildfire outlines | hazards (past fires) | US | `nifc-fire-perimeters` |
 | USGS earthquakes | hazards (seismic) | global | `usgs-earthquakes` |
 | GLoFAS / global flood | hazards (flood) | global | `glofas` |
 | GADM admin boundaries | reference | global | `gadm` |
