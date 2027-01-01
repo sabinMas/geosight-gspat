@@ -151,6 +151,9 @@ const MapLibreMap = dynamic(
   },
 );
 
+/** The 3D globe needs a Cesium Ion key. Without one, the 2D map stands in for it. */
+const GLOBE_AVAILABLE = Boolean(process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN?.trim());
+
 /** Commands the 2D map can't carry out. */
 const GLOBE_ONLY_COMMANDS = new Set([
   "action-toggle-rotate",
@@ -261,9 +264,10 @@ export function ExploreWorkspace() {
   useEffect(() => {
     setWebglAvailable(browserSupportsWebGL());
   }, []);
-  /** The 3D globe couldn't start, so the 2D map stands in for it. */
-  const [globeFailed, setGlobeFailed] = useState(false);
+  /** The 3D globe crashed while starting, so the 2D map stands in for it. */
+  const [globeCrashed, setGlobeCrashed] = useState(false);
   const [globeTry, setGlobeTry] = useState(0);
+  const globeFailed = globeCrashed || (!GLOBE_AVAILABLE && state.mapEngine === "cesium");
   const flatMap = state.mapEngine === "maplibre" || globeFailed;
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [keyboardShortcutsOpen, setKeyboardShortcutsOpen] = useState(false);
@@ -342,13 +346,13 @@ export function ExploreWorkspace() {
         setLayersPanelOpen(false);
       }
       // Pressing 3D again after the globe failed gives it another go.
-      if (globeFailed) {
-        setGlobeFailed(false);
+      if (globeCrashed) {
+        setGlobeCrashed(false);
         setGlobeTry((current) => current + 1);
       }
       setMapEngine(engine);
     },
-    [globeFailed, setDrawingTool, setFeatureInspectMode, setMapEngine],
+    [globeCrashed, setDrawingTool, setFeatureInspectMode, setMapEngine],
   );
 
   const [workspaceNotice, setWorkspaceNotice] = useState<{
@@ -2272,7 +2276,8 @@ export function ExploreWorkspace() {
               ) : (
                 <GlobeErrorBoundary
                   key={globeTry}
-                  onError={() => setGlobeFailed(true)}
+                  available={GLOBE_AVAILABLE}
+                  onError={() => setGlobeCrashed(true)}
                   fallback={
                     <MapLibreMap
                       selectedPoint={state.selectedPoint}
@@ -2429,7 +2434,10 @@ export function ExploreWorkspace() {
           )}>
             <div data-walkthrough="drawing-tools" className="pointer-events-auto max-h-full overflow-y-auto scrollbar-thin rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--surface-overlay-light)] px-2.5 py-3 shadow-[var(--shadow-panel)] backdrop-blur-lg flex flex-col items-center gap-2">
               {flatMap ? (
-                <FlatMapNote globeFailed={globeFailed} onShowGlobe={() => showMap("cesium")} />
+                <FlatMapNote
+                  globeFailed={globeFailed}
+                  onShowGlobe={globeFailed && !GLOBE_AVAILABLE ? undefined : () => showMap("cesium")}
+                />
               ) : (
               <DrawingToolbar
                 drawingTool={state.drawingTool}

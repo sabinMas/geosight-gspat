@@ -70,7 +70,8 @@ for (const view of ["3d", "2d"] as const) {
       ).toBeVisible();
       await expect(page.getByText(step.title, { exact: true })).toBeVisible();
       if (step.forestSwipe) {
-        // The step splits the map itself, where this browser can draw one.
+        // The step splits the map itself, where this browser can draw one. When the
+        // 3D globe can't start, the 2D map stands in and splits just the same.
         const divider = page.getByRole("slider", { name: "Forest vs bare earth divider" });
         const noMap = page.getByRole("heading", { name: /can't draw maps/ });
         await expect(divider.or(noMap)).toBeVisible({ timeout: 60_000 });
@@ -435,8 +436,10 @@ test.describe("the brief on a phone", () => {
     await page.goto(spotUrl("3d"));
     await expect(page.getByRole("button", { name: "Show the whole brief" })).toBeVisible({ timeout: 90_000 });
     const lidar = page.getByRole("button", { name: /^LiDAR layers/ });
-    const noGlobe = page.getByText(/3D globe unavailable|WebGL/i).filter({ visible: true }).first();
+    const noGlobe = page.getByText(/can't draw maps|globe unavailable/i).filter({ visible: true }).first();
     await expect(lidar.or(noGlobe).first()).toBeVisible({ timeout: 60_000 });
+    // The notice has to be readable, not under the search bar.
+    if (!(await lidar.isVisible())) await noGlobe.click({ trial: true });
     test.skip(!(await lidar.isVisible()), "This browser can't draw the 3D globe.");
 
     await page.getByRole("button", { name: "Show the whole brief" }).click();
