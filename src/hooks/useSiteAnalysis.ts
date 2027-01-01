@@ -9,7 +9,7 @@ import { describeSavedAge, findSavedBrief, roundCoordinate, saveBrief } from "@/
 import { fetchFieldAccess, mergeFieldAccess, needsFieldAccess } from "@/lib/field-access";
 import { fetchDeviceWeather, mergeDeviceWeather, needsDeviceWeather } from "@/lib/weather-fallback";
 import { useFreshAlerts } from "@/hooks/useFreshAlerts";
-import { needsFreshAlerts } from "@/lib/fresh-alerts";
+import { needsFreshAlerts, withLatestAlerts } from "@/lib/fresh-alerts";
 import { withFreshWeather } from "@/lib/weather-freshness";
 import {
   fetchLidarTerrain,
@@ -88,7 +88,10 @@ async function fetchGeodataForPoint(lat: number, lng: number, requestKey: string
       throw new Error("GeoSight couldn't load this location right now.");
     }
 
-    const data = withFreshWeather((await response.json()) as GeodataResult);
+    const data = withLatestAlerts(withFreshWeather((await response.json()) as GeodataResult), {
+      lat: roundCoordinate(lat),
+      lng: roundCoordinate(lng),
+    });
     geodataCache.set(requestKey, {
       data,
       cachedAt: Date.now(),
@@ -125,6 +128,18 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
   const [lidarMiss, setLidarMiss] = useState<{ key: string; status: "none" | "failed" } | null>(null);
   const [lidarAttempt, setLidarAttempt] = useState(0);
   const [landFailedKey, setLandFailedKey] = useState<string | null>(null);
+
+  /**
+   * A lookup ended empty. A slow one for the last spot must not overwrite this
+   * spot's result; it is asked again if the person goes back there.
+   */
+  const settleMiss = useCallback(
+    (triedRef: { current: string | null }, requestKey: string, record: () => void) => {
+      if (lastRequestKeyRef.current === requestKey) record();
+      else if (triedRef.current === requestKey) triedRef.current = null;
+    },
+    [],
+  );
 
   useEffect(() => {
     const isDefaultView =
@@ -245,9 +260,9 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
       })
       .catch((err) => {
         console.warn("[field-access] lookup from this device failed:", err);
-        setFieldAccessFailedKey(requestKey);
+        settleMiss(fieldAccessTriedRef, requestKey, () => setFieldAccessFailedKey(requestKey));
       });
-  }, [geodata, online, savedBriefAt, coords.lat, coords.lng]);
+  }, [geodata, online, savedBriefAt, coords.lat, coords.lng, settleMiss]);
 
   // When the server came back without weather (usually Open-Meteo's per-address
   // limit), ask Open-Meteo from this device and fold the forecast into the brief.
@@ -297,7 +312,8 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
     fetchLidarTerrain({ lat, lng })
       .then((result) => {
         if (result.status !== "lidar") {
-          setLidarMiss({ key: requestKey, status: result.status });
+          const status = result.status;
+          settleMiss(lidarTriedRef, requestKey, () => setLidarMiss({ key: requestKey, status }));
           return;
         }
         const lidar = result.terrain;
@@ -313,9 +329,9 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
       })
       .catch((err) => {
         console.warn("[lidar] slope from this device failed:", err);
-        setLidarMiss({ key: requestKey, status: "failed" });
+        settleMiss(lidarTriedRef, requestKey, () => setLidarMiss({ key: requestKey, status: "failed" }));
       });
-  }, [geodata, online, savedBriefAt, coords.lat, coords.lng, lidarAttempt]);
+  }, [geodata, online, savedBriefAt, coords.lat, coords.lng, lidarAttempt, settleMiss]);
 
   /** Ask USGS again after a check that got no answer. */
   const retryLidarCheck = useCallback(() => {
@@ -358,9 +374,9 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
       })
       .catch((err) => {
         console.warn("[land-status] PAD-US lookup from this device failed:", err);
-        setLandFailedKey(requestKey);
+        settleMiss(landTriedRef, requestKey, () => setLandFailedKey(requestKey));
       });
-  }, [geodata, online, savedBriefAt, coords.lat, coords.lng]);
+  }, [geodata, online, savedBriefAt, coords.lat, coords.lng, settleMiss]);
 
   // The brief can be an hour old, so weather alerts are checked on their own.
   useFreshAlerts({
