@@ -1,5 +1,6 @@
 import { countNearbyHeatSpots, describeHeatSpots } from "@/lib/fire-detections";
 import { DEFAULT_PROFILE } from "@/lib/profiles";
+import { describeFlood, floodLevel } from "@/lib/flood-risk";
 import { formatDistanceKm, getNearestStreamGauge } from "@/lib/stream-gauges";
 import { clamp } from "@/lib/utils";
 import {
@@ -332,23 +333,8 @@ export function scoreFloodRisk(geodata: GeodataResult) {
     return 58;
   }
 
-  if (floodZone.floodZone === "X") {
-    return 100;
-  }
-
-  if (floodZone.isSpecialFloodHazard) {
-    return 0;
-  }
-
-  if (
-    floodZone.floodZone === "D" ||
-    floodZone.floodZone === "B" ||
-    floodZone.floodZone === "C"
-  ) {
-    return 65;
-  }
-
-  return 75;
+  const level = floodLevel(floodZone);
+  return level === "high" ? 0 : level === "low" ? 100 : 65;
 }
 
 export function scoreAirQualityContext(geodata: GeodataResult) {
@@ -733,9 +719,7 @@ function buildFactorDetail(geodata: GeodataResult, factor: ScoringFactor) {
         }.`;
       }
       case "floodRisk":
-        return geodata.floodZone
-          ? geodata.floodZone.label
-          : "FEMA flood-zone context unavailable.";
+        return `${describeFlood(geodata)}.`;
       case "groundwaterDepth":
         return geodata.groundwater.nearestWell
           ? `${geodata.groundwater.nearestWell.siteName} at ${formatDistanceKm(geodata.groundwater.nearestWell.distanceKm)} reports water ${geodata.groundwater.nearestWell.currentLevelFt === null ? "level unavailable" : `${geodata.groundwater.nearestWell.currentLevelFt.toFixed(1)} ft below land surface`}.`
@@ -1191,9 +1175,7 @@ export function buildHazardResilienceSummary(geodata: GeodataResult): HazardResi
       detail:
         geodata.floodZone?.source === "fema" && geodata.floodZone.floodZone
           ? `FEMA zone ${geodata.floodZone.floodZone}${geodata.floodZone.label ? ` — ${geodata.floodZone.label}` : ""}`
-          : geodata.floodZone?.source === "glofas"
-            ? `No FEMA zone returned. River discharge forecast (GloFAS): ${geodata.floodZone.dischargeRiskLabel ?? "unknown"}, not a flood zone.`
-            : "No FEMA flood zone data — US-only coverage",
+          : `${describeFlood(geodata)}.`,
       available: geodata.sources.floodZone.status !== "unavailable",
       coverage: "us_only",
     },

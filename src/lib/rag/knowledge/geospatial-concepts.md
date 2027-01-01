@@ -2,7 +2,7 @@
 
 ## FEMA flood zones in GeoSight
 
-GeoSight reads FEMA NFHL flood-zone codes for US points and turns them into a plain-language label. `Zone X` is treated as minimal mapped flood hazard and scores highest in the deterministic flood factor. `Zone A`, `Zone AE`, `Zone AO`, `Zone AH`, `Zone V`, and `Zone VE` are Special Flood Hazard Area categories and receive the strongest penalty. `Zone B`, `Zone C`, and `Zone D` are lower-confidence or moderate-risk contexts and score in the middle. GeoSight does not interpret a missing FEMA result as safe; it labels it unavailable or unsupported.
+GeoSight reads FEMA NFHL flood-zone codes for US points and turns them into a plain-language label. `Zone X` marked as minimal flood hazard scores highest in the deterministic flood factor. Shaded `Zone X` (0.2% yearly chance) and `Zone X` behind a levee are moderate, not low. `Zone A`, `Zone AE`, `Zone AO`, `Zone AH`, `Zone V`, and `Zone VE` are Special Flood Hazard Area categories and receive the strongest penalty. `Zone B` is moderate and `Zone D` is undetermined, and both score in the middle. `Zone C` is the older name for minimal hazard. GeoSight does not interpret a missing FEMA result as safe; it labels it unavailable or unsupported.
 
 ## Air quality and AQI thresholds
 

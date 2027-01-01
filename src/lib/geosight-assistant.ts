@@ -2,6 +2,7 @@ import { startsLater } from "@/lib/alert-wording";
 import { describeHeatSpots } from "@/lib/fire-detections";
 import { alertLevelRank, nearbyDisasters } from "@/lib/disaster-alerts";
 import { DEFAULT_PROFILE } from "@/lib/profiles";
+import { describeFlood } from "@/lib/flood-risk";
 import { buildRagContext, injectRagIntoMessages } from "@/lib/rag/inject";
 import { CoreMessage } from "@/lib/rag/types";
 import { checkWeatherAlerts } from "@/lib/weather-watch";
@@ -630,7 +631,8 @@ function buildSupportedFacts(payload: AnalyzeRequestBody) {
       ? payload.geodata.floodZone.source === "glofas"
         ? `River discharge context (GloFAS via Open-Meteo, derived live — global): ${payload.geodata.floodZone.dischargeRiskLabel ?? "Unknown"} discharge — peak ${payload.geodata.floodZone.peakDischargeCms?.toFixed(0) ?? "unknown"} m³/s (7-day forecast). Scale: Low <50 / Moderate 50–500 / Significant 500–2,000 / Major >2,000 m³/s.`
         : `FEMA flood zone (FEMA NFHL, derived live — US only): ${payload.geodata.floodZone.label}.`
-      : "Flood-zone or river-discharge context is currently unavailable.",
+      : null,
+    payload.geodata && payload.geodata.floodZone?.source !== "fema" ? `${describeFlood(payload.geodata)}.` : null,
     nearestGauge
       ? `Nearest USGS stream gauge (USGS NWIS, direct live): ${nearestGauge.siteName} (${formatDistanceKm(nearestGauge.distanceKm, "unknown distance")}) reporting ${nearestGauge.dischargeCfs ?? "unknown"} cfs.`
       : "USGS stream-gauge context is currently unavailable.",
@@ -787,7 +789,7 @@ function buildTerrainSummary(payload: AnalyzeRequestBody) {
 
 function buildDevelopmentSummary(payload: AnalyzeRequestBody) {
   const roadKm = payload.geodata?.nearestRoad.distanceKm;
-  const floodLabel = payload.geodata?.floodZone?.label;
+  const floodLabel = payload.geodata?.floodZone?.source === "fema" ? payload.geodata.floodZone.label : null;
   const broadbandSignal =
     payload.geodata?.broadband?.kind === "regional_household_baseline"
       ? payload.geodata.broadband.fixedBroadbandCoveragePercent

@@ -11,6 +11,7 @@ import {
   HEAT_SPOT_NOTE,
 } from "@/lib/fire-detections";
 import { summarizeSourceTrust } from "@/lib/source-trust";
+import { describeFlood } from "@/lib/flood-risk";
 import { GeodataResult } from "@/types";
 
 function ParamRow({ label, value, note }: { label: string; value: string | null; note?: string }) {
@@ -117,14 +118,14 @@ export function HazardDetailsCard({ geodata }: { geodata: GeodataResult | null }
         {/* Flood */}
         <div>
           <SectionHeader icon={CloudRain} label="Flood zone (FEMA)" />
-          {floodZone ? (
+          {floodZone?.source === "fema" ? (
             <div className="rounded-xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-4 py-1">
               <ParamRow label="FEMA zone" value={floodZone.floodZone} />
               {floodZone.label ? <ParamRow label="Zone description" value={floodZone.label} /> : null}
             </div>
           ) : (
             <div className="rounded-xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-4 py-3 text-xs text-[var(--muted-foreground)]">
-              FEMA flood zone data is US-only coverage. Not available for this location.
+              {describeFlood(geodata)}.
             </div>
           )}
         </div>

@@ -15,6 +15,7 @@ import {
   describeNearestHeatSpot,
   FIRE_SEARCH_KM,
 } from "@/lib/fire-detections";
+import { describeFlood } from "@/lib/flood-risk";
 import { runAgentAnalysis } from "@/lib/groq";
 import { buildFallbackAssessment, formatLocationLabel } from "@/lib/geosight-assistant";
 import { getProfileById } from "@/lib/profiles";
@@ -268,7 +269,6 @@ function buildGeoScribeFallback(message: string, context?: GeoSightContext) {
   const d = geo?.demographics ?? null;
   const am = geo?.amenities ?? null;
   const aq = geo?.airQuality ?? null;
-  const fl = geo?.floodZone ?? null;
   const sr = geo?.solarResource ?? null;
 
   const lat = context?.lat ?? geo?.coordinates?.lat;
@@ -334,7 +334,7 @@ function buildGeoScribeFallback(message: string, context?: GeoSightContext) {
         `| Nearest heat spot | ${describeNearestHeatSpot(h, "km") ?? `None within ${FIRE_SEARCH_KM} km`} |`,
       );
     }
-    if (fl?.floodZone) lines.push(`| Flood zone | ${fl.label ?? fl.floodZone} |`);
+    if (geo) lines.push(`| Flood zone | ${describeFlood(geo)} |`);
   }
 
   if (sr) {
