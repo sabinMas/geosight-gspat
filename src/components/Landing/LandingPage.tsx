@@ -131,6 +131,8 @@ export function LandingPage() {
   const [activeIndex, setActiveIndex] = useState(-1);
   const [videoAudioEnabled, setVideoAudioEnabled] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  // Null until the screen is known. "play" starts it, "still" waits for a press of Play.
+  const [introVideo, setIntroVideo] = useState<"play" | "still" | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const lens = useMemo(
@@ -138,6 +140,21 @@ export function LandingPage() {
     [lensId],
   );
   const activeTab = LENS_TABS.find((tab) => tab.id === lensId) ?? LENS_TABS[0];
+
+  // Hiding the video with CSS still lets a phone download it, so it only gets an
+  // address on screens that show it. It waits when people ask for less motion.
+  useEffect(() => {
+    const wide = window.matchMedia("(min-width: 1024px)");
+    const lessMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setIntroVideo(wide.matches ? (lessMotion.matches ? "still" : "play") : null);
+    update();
+    wide.addEventListener("change", update);
+    lessMotion.addEventListener("change", update);
+    return () => {
+      wide.removeEventListener("change", update);
+      lessMotion.removeEventListener("change", update);
+    };
+  }, []);
 
   const dismissWalkthrough = useCallback(() => {
     setWalkthroughOpen(false);
@@ -583,29 +600,33 @@ export function LandingPage() {
             >
               <video
                 ref={videoRef}
-                src="/videos/geosight-intro.mp4"
+                src={introVideo ? "/videos/geosight-intro.mp4" : undefined}
+                poster={introVideo ? "/videos/geosight-intro.jpg" : undefined}
                 title="GeoSight introduction"
-                autoPlay
+                autoPlay={introVideo === "play"}
+                controls={introVideo === "still"}
                 muted={!videoAudioEnabled}
                 loop
                 playsInline
-                preload="metadata"
+                preload={introVideo === "still" ? "none" : "metadata"}
                 className="absolute inset-0 h-full w-full object-cover"
               />
-              <button
-                type="button"
-                onClick={() => {
-                  setVideoAudioEnabled(!videoAudioEnabled);
-                  if (videoRef.current) {
-                    videoRef.current.muted = videoAudioEnabled;
-                  }
-                }}
-                aria-label={videoAudioEnabled ? "Mute video" : "Unmute video"}
-                className="absolute bottom-4 right-4 flex h-10 w-10 items-center justify-center rounded-full border"
-                style={{ background: "rgba(0,0,0,0.5)", borderColor: "rgba(255,255,255,0.3)", color: "white" }}
-              >
-                {videoAudioEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
+              {introVideo === "still" ? null : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVideoAudioEnabled(!videoAudioEnabled);
+                    if (videoRef.current) {
+                      videoRef.current.muted = videoAudioEnabled;
+                    }
+                  }}
+                  aria-label={videoAudioEnabled ? "Mute video" : "Unmute video"}
+                  className="absolute bottom-4 right-4 flex h-10 w-10 items-center justify-center rounded-full border"
+                  style={{ background: "rgba(0,0,0,0.5)", borderColor: "rgba(255,255,255,0.3)", color: "white" }}
+                >
+                  {videoAudioEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
               </button>
+              )}
             </div>
           </div>
         </section>

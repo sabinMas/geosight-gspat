@@ -153,4 +153,23 @@ test.describe("finding a place", () => {
     expect(params.get("location")).toBe(PEAK.name);
     expect(params.get("lat")).toBe("46.8523");
   });
+test("the intro video is left off phones and waits when people ask for less motion", async ({ page }) => {
+  const video = page.locator('video[title="GeoSight introduction"]');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  // The tabs only work once the page has hydrated, so the effect has run too.
+  await expect(page.getByRole("radio", { name: /hunt/i })).toBeVisible();
+  await page.getByRole("radio", { name: /hunt/i }).click();
+  await expect(page.getByRole("radio", { name: /hunt/i })).toHaveAttribute("aria-checked", "true");
+  await expect(video).not.toHaveAttribute("src", /./);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(video).toHaveAttribute("src", "/videos/geosight-intro.mp4");
+  await expect(video).toHaveAttribute("autoplay", "");
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
+  await expect(video).toHaveAttribute("controls", "");
+  await expect(video).not.toHaveAttribute("autoplay", "");
 });
