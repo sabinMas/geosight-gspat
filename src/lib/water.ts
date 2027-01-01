@@ -1,203 +1,169 @@
-import * as turf from "@turf/turf";
-import { EXTERNAL_TIMEOUTS, fetchWithTimeout } from "@/lib/network";
-import { StreamGaugeResult } from "@/types";
+import { calculateDistanceKm } from "@/lib/nearby-places";
+import { fetchWithTimeout } from "@/lib/network";
+import { parseUsgsNumber, USGS_WATER_API, usgsWaterHeaders } from "@/lib/usgs-water-api";
+import { Coordinates, StreamGaugeResult } from "@/types";
 
-const USGS_IV_ENDPOINT = "https://waterservices.usgs.gov/nwis/iv/";
-const USGS_SITE_ENDPOINT = "https://waterservices.usgs.gov/nwis/site/";
-const BOUNDING_BOX_HALF_SPAN_DEGREES = 0.5;
+const HALF_SPAN_DEGREES = 0.5;
 const DEFAULT_RADIUS_KM = 50;
+const DISCHARGE_PARAMETER_CODE = "00060";
+/** Gauges that reported within this window are active. Retired ones keep their last reading forever. */
+const ACTIVE_WINDOW = "P7D";
+/** An older reading isn't the current flow, so the gauge is listed with its flow unknown. */
+const CURRENT_READING_MS = 24 * 60 * 60 * 1000;
+/** Far more than one box holds, so one page is always enough. */
+const MAX_READINGS = 1_000;
+/** Together these stay under the 7 s the geodata route gives the gauges. */
+const READINGS_TIMEOUT_MS = 4_500;
+const LOCATIONS_TIMEOUT_MS = 2_000;
 
-type UsgsTimeSeries = {
-  sourceInfo?: {
-    siteName?: string;
-    siteCode?: Array<{ value?: string }>;
-    geoLocation?: {
-      geogLocation?: {
-        latitude?: number;
-        longitude?: number;
-      };
-    };
-  };
-  values?: Array<{
-    value?: Array<{
-      value?: string;
-    }>;
-  }>;
+type UsgsFeature<Properties> = {
+  id?: string;
+  geometry?: { coordinates?: number[] } | null;
+  properties?: Properties | null;
 };
 
-type UsgsIvResponse = {
-  value?: {
-    timeSeries?: UsgsTimeSeries[];
-  };
-};
+export type UsgsReading = UsgsFeature<{
+  monitoring_location_id?: string;
+  time?: string;
+  value?: string | null;
+  unit_of_measure?: string;
+}>;
 
-function parseNullableNumber(value: string | number | null | undefined) {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return value;
+export type UsgsLocation = UsgsFeature<{
+  monitoring_location_name?: string | null;
+  site_type_code?: string | null;
+  drainage_area?: number | string | null;
+}>;
+
+async function fetchFeatures<Feature>(
+  collection: string,
+  params: Record<string, string>,
+  revalidateSeconds: number,
+  timeoutMs: number,
+): Promise<Feature[]> {
+  const url = new URL(`${USGS_WATER_API}/${collection}/items`);
+  url.searchParams.set("f", "json");
+  for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
+
+  const response = await fetchWithTimeout(
+    url,
+    { headers: usgsWaterHeaders(), next: { revalidate: revalidateSeconds } },
+    timeoutMs,
+  );
+  if (!response.ok) {
+    throw new Error(`USGS ${collection} request failed (${response.status}).`);
   }
-
-  if (typeof value === "string") {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : null;
+  const payload = (await response.json()) as { features?: Feature[] };
+  if (!Array.isArray(payload.features)) {
+    throw new Error(`USGS ${collection} answered without a feature list.`);
   }
-
-  return null;
+  return payload.features;
 }
 
-function calculateDistanceKm(lat: number, lng: number, targetLat: number, targetLng: number) {
-  return turf.distance(
-    turf.point([lng, lat]),
-    turf.point([targetLng, targetLat]),
-    { units: "kilometers" },
+function fetchReadings({ lat, lng }: Coordinates) {
+  return fetchFeatures<UsgsReading>(
+    "latest-continuous",
+    {
+      bbox: [
+        lng - HALF_SPAN_DEGREES,
+        lat - HALF_SPAN_DEGREES,
+        lng + HALF_SPAN_DEGREES,
+        lat + HALF_SPAN_DEGREES,
+      ]
+        .map((degrees) => degrees.toFixed(4))
+        .join(","),
+      parameter_code: DISCHARGE_PARAMETER_CODE,
+      time: ACTIVE_WINDOW,
+      limit: String(MAX_READINGS),
+    },
+    60 * 15,
+    READINGS_TIMEOUT_MS,
   );
 }
 
-function parseDrainageAreaRdb(text: string) {
-  const rows = text
-    .split(/\r?\n/)
-    .map((line) => line.trimEnd())
-    .filter((line) => line && !line.startsWith("#"));
-
-  const headerIndex = rows.findIndex((line) => line.startsWith("agency_cd\t"));
-  if (headerIndex < 0 || headerIndex + 2 >= rows.length) {
-    return new Map<string, number | null>();
-  }
-
-  const headers = rows[headerIndex]?.split("\t") ?? [];
-  const siteNumberIndex = headers.indexOf("site_no");
-  const drainageAreaIndex = headers.indexOf("drain_area_va");
-  const result = new Map<string, number | null>();
-
-  if (siteNumberIndex < 0 || drainageAreaIndex < 0) {
-    return result;
-  }
-
-  for (const line of rows.slice(headerIndex + 2)) {
-    const cells = line.split("\t");
-    const siteNumber = cells[siteNumberIndex];
-    if (!siteNumber) {
-      continue;
-    }
-
-    result.set(siteNumber, parseNullableNumber(cells[drainageAreaIndex]));
-  }
-
-  return result;
-}
-
-async function fetchDrainageAreaMap(siteNumbers: string[]) {
-  if (!siteNumbers.length) {
-    return new Map<string, number | null>();
-  }
-
+/** Names, site types and drainage areas. They rarely change, so they are kept for a day. */
+async function fetchLocations(siteIds: string[]) {
   try {
-    const url = `${USGS_SITE_ENDPOINT}?format=rdb&sites=${siteNumbers.join(",")}&siteOutput=expanded`;
-    const response = await fetchWithTimeout(
-      url,
-      {
-        headers: { Accept: "text/plain" },
-        next: { revalidate: 60 * 30 },
-      },
-      EXTERNAL_TIMEOUTS.standard,
+    const features = await fetchFeatures<UsgsLocation>(
+      "monitoring-locations",
+      { id: [...siteIds].sort().join(","), limit: String(siteIds.length) },
+      60 * 60 * 24,
+      LOCATIONS_TIMEOUT_MS,
     );
-
-    if (!response.ok) {
-      return new Map<string, number | null>();
-    }
-
-    return parseDrainageAreaRdb(await response.text());
-  } catch {
-    return new Map<string, number | null>();
+    return new Map(features.map((feature) => [feature.id ?? "", feature]));
+  } catch (error) {
+    // The flows are still good without the names.
+    console.warn(`[water] USGS gauge names failed: ${String(error)}`);
+    return new Map<string, UsgsLocation>();
   }
 }
 
-async function fetchInstantaneousValues(lat: number, lng: number) {
-  const west = lng - BOUNDING_BOX_HALF_SPAN_DEGREES;
-  const south = lat - BOUNDING_BOX_HALF_SPAN_DEGREES;
-  const east = lng + BOUNDING_BOX_HALF_SPAN_DEGREES;
-  const north = lat + BOUNDING_BOX_HALF_SPAN_DEGREES;
-  const url =
-    `${USGS_IV_ENDPOINT}?format=json` +
-    `&bBox=${west},${south},${east},${north}` +
-    "&parameterCd=00060&siteType=ST&siteStatus=active";
+type NearbyReading = { siteId: string; distanceKm: number; dischargeCfs: number | null; time: number };
 
-  try {
-    const response = await fetchWithTimeout(
-      url,
-      {
-        headers: { Accept: "application/json" },
-        next: { revalidate: 60 * 15 },
-      },
-      EXTERNAL_TIMEOUTS.standard,
-    );
+/** One row per gauge inside the radius, nearest first, with its newest reading. */
+export function pickNearbyReadings(
+  readings: UsgsReading[],
+  center: Coordinates,
+  radiusKm: number = DEFAULT_RADIUS_KM,
+  now: Date = new Date(),
+): NearbyReading[] {
+  const bySite = new Map<string, NearbyReading>();
 
-    if (!response.ok) {
-      return null;
-    }
+  for (const { geometry, properties } of readings) {
+    const siteId = properties?.monitoring_location_id?.trim();
+    const [lng, lat] = geometry?.coordinates ?? [];
+    if (!siteId || typeof lat !== "number" || typeof lng !== "number") continue;
 
-    return (await response.json()) as UsgsIvResponse;
-  } catch {
-    return null;
+    const distanceKm = Number(calculateDistanceKm(center, { lat, lng }).toFixed(1));
+    if (!Number.isFinite(distanceKm) || distanceKm > radiusKm) continue;
+
+    const parsedTime = Date.parse(properties?.time ?? "");
+    const time = Number.isFinite(parsedTime) ? parsedTime : 0;
+    const isCurrent = now.getTime() - time <= CURRENT_READING_MS;
+    const dischargeCfs = isCurrent ? parseUsgsNumber(properties?.value) : null;
+
+    // Some gauges have more than one flow sensor. Prefer one with a current value, then the newest.
+    const previous = bySite.get(siteId);
+    const better =
+      !previous ||
+      (previous.dischargeCfs === null && dischargeCfs !== null) ||
+      ((previous.dischargeCfs === null) === (dischargeCfs === null) && time > previous.time);
+    if (better) bySite.set(siteId, { siteId, distanceKm, dischargeCfs, time });
   }
+
+  return [...bySite.values()].sort((a, b) => a.distanceKm - b.distanceKm);
 }
 
+/**
+ * Active USGS stream gauges near a point. An empty list means USGS answered and
+ * has none here; when USGS doesn't answer this throws, so the brief can say the
+ * flow is unknown.
+ */
 export async function getNearbyStreamGauges(
   lat: number,
   lng: number,
   radiusKm: number = DEFAULT_RADIUS_KM,
 ): Promise<StreamGaugeResult[]> {
-  try {
-    const payload = await fetchInstantaneousValues(lat, lng);
-    const timeSeries = payload?.value?.timeSeries ?? [];
-    if (!timeSeries.length) {
-      return [];
-    }
+  const center = { lat, lng };
+  const nearby = pickNearbyReadings(await fetchReadings(center), center, radiusKm);
+  if (!nearby.length) return [];
 
-    const gauges = timeSeries
-      .map((series): StreamGaugeResult | null => {
-        const siteName = series.sourceInfo?.siteName?.trim() ?? "";
-        const siteNumber = series.sourceInfo?.siteCode?.[0]?.value?.trim() ?? "";
-        const gaugeLat = series.sourceInfo?.geoLocation?.geogLocation?.latitude;
-        const gaugeLng = series.sourceInfo?.geoLocation?.geogLocation?.longitude;
+  const locations = await fetchLocations(nearby.map((reading) => reading.siteId));
 
-        if (
-          !siteName ||
-          !siteNumber ||
-          typeof gaugeLat !== "number" ||
-          typeof gaugeLng !== "number"
-        ) {
-          return null;
-        }
+  return nearby.flatMap(({ siteId, distanceKm, dischargeCfs }): StreamGaugeResult[] => {
+    const location = locations.get(siteId)?.properties;
+    // Streams, canals, ditches and tidal streams (ST, ST-CA, ST-DCH, ST-TS); not springs or outfalls.
+    if (location?.site_type_code && !location.site_type_code.startsWith("ST")) return [];
 
-        const distanceKm = Number(calculateDistanceKm(lat, lng, gaugeLat, gaugeLng).toFixed(1));
-        if (distanceKm > radiusKm) {
-          return null;
-        }
-
-        return {
-          siteName,
-          siteNumber,
-          distanceKm,
-          dischargeCfs: parseNullableNumber(series.values?.[0]?.value?.[0]?.value),
-          drainageAreaSqMi: null,
-        };
-      })
-      .filter((gauge): gauge is StreamGaugeResult => gauge !== null)
-      .sort((a, b) => a.distanceKm - b.distanceKm);
-
-    if (!gauges.length) {
-      return [];
-    }
-
-    const drainageAreaBySite = await fetchDrainageAreaMap(
-      Array.from(new Set(gauges.map((gauge) => gauge.siteNumber))),
-    );
-
-    return gauges.map((gauge) => ({
-      ...gauge,
-      drainageAreaSqMi: drainageAreaBySite.get(gauge.siteNumber) ?? null,
-    }));
-  } catch {
-    return [];
-  }
+    const siteNumber = siteId.replace(/^[^-]+-/, "");
+    return [
+      {
+        siteNumber,
+        siteName: location?.monitoring_location_name?.trim() || `USGS gauge ${siteNumber}`,
+        distanceKm,
+        dischargeCfs,
+        drainageAreaSqMi: parseUsgsNumber(location?.drainage_area),
+      },
+    ];
+  });
 }
