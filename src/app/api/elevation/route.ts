@@ -7,7 +7,7 @@ import {
   parseCoordinate,
   rateLimitHeaders,
 } from "@/lib/request-guards";
-import { fetchElevation, fetchElevationProfile } from "@/lib/usgs";
+import { fetchElevationProfile } from "@/lib/usgs";
 
 export async function GET(request: NextRequest) {
   const rateLimit = await applyRateLimit(request, "elevation", {
@@ -27,18 +27,19 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const elevation = await fetchElevation(coordinates);
+    // An odd count puts a sample right on the spot, so its elevation needs no lookup of its own.
+    const sampleCount = Math.floor(clampNumber(samples, 5, 15, 9) / 2) * 2 + 1;
     const profileData = await fetchElevationProfile(
       coordinates,
       {
         lengthKm: clampNumber(lengthKm, 4, 24, 12),
-        samples: Math.round(clampNumber(samples, 5, 15, 9)),
+        samples: sampleCount,
       },
     );
+    const elevation = profileData.profile[(sampleCount - 1) / 2]?.elevation ?? null;
     // Only cache a profile that has data. An all-empty answer usually means the
     // elevation services were down, and caching it would hide them for 6 hours.
-    const hasData =
-      elevation !== null || profileData.profile.some((point) => point.elevation !== null);
+    const hasData = profileData.profile.some((point) => point.elevation !== null);
     return NextResponse.json(
       { elevation, ...profileData },
       {
@@ -61,6 +62,7 @@ export async function GET(request: NextRequest) {
         elevationGain: null,
         elevationLoss: null,
       },
+      sources: [],
       note: "Elevation service unavailable.",
     }, { headers: { "Cache-Control": "no-store" } });
   }

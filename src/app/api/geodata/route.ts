@@ -44,7 +44,7 @@ import {
 import { buildRegistryAwareSourceMeta, downgradeEmptyLiveSources } from "@/lib/source-metadata";
 import { sanitizeStreamGauges } from "@/lib/stream-gauges";
 import { fetchEarthquakeSummary } from "@/lib/usgs-earthquakes";
-import { ELEVATION_SOURCE_LABELS, fetchElevationWithSource } from "@/lib/usgs";
+import { ELEVATION_SOURCE_LABELS, fetchElevationWithSource, pickBriefElevation } from "@/lib/usgs";
 import { getNearbyStreamGauges } from "@/lib/water";
 import { getNearbyCanadianGauges, isNearCanada } from "@/lib/eccc-hydrometric";
 import { getSolarResource } from "@/lib/solar-resource";
@@ -525,9 +525,14 @@ export async function GET(request: NextRequest) {
       [seismicDesign.ss, seismicDesign.s1, seismicDesign.pga].some((value) => value !== null);
     const hasClimateHistory = climateHistory !== null && climateHistory.summaries.length > 0;
 
+    const elevation = pickBriefElevation(
+      elevationResult.status === "fulfilled" ? elevationResult.value : null,
+      terrainDerivativesResult.status === "fulfilled" ? terrainDerivativesResult.value : null,
+    );
+
     const assembledData = {
       coordinates: { lat, lng },
-      elevationMeters: elevationResult.status === "fulfilled" ? elevationResult.value.value : null,
+      elevationMeters: elevation.value,
       nearestWaterBody: buildNearestFeature({ lat, lng }, waterways, "Nearby mapped waterway"),
       nearestRoad: buildNearestFeature({ lat, lng }, roads, "Road network"),
       nearestPower: buildNearestFeature({ lat, lng }, power, "Transmission infrastructure"),
@@ -610,10 +615,7 @@ export async function GET(request: NextRequest) {
 
     Object.assign(partial, assembledData);
 
-    const elevationSource =
-      elevationResult.status === "fulfilled" && elevationResult.value.value !== null
-        ? elevationResult.value.source
-        : null;
+    const elevationSource = elevation.source;
     const geodata: GeodataResult = {
       ...assembledData,
       sources: {
@@ -636,9 +638,11 @@ export async function GET(request: NextRequest) {
         confidence:
           elevationSource === "usgs-epqs"
             ? "Direct point elevation lookup from USGS 3DEP."
-            : elevationSource
-              ? "Direct point elevation lookup from a global 90 m elevation model."
-              : "No elevation response was returned for this point.",
+            : elevationSource === "usgs-3dep-10m"
+              ? "USGS 3DEP 10 m elevation at this point, read with the slope data because the USGS point lookup didn't answer."
+              : elevationSource
+                ? "Direct point elevation lookup from a global 90 m elevation model."
+                : "No elevation response was returned for this point.",
       }),
       infrastructure: buildRegistryAwareSourceMeta({
         id: "infrastructure",
@@ -1140,7 +1144,7 @@ export async function GET(request: NextRequest) {
       }),
     },
       sourceNotes: [
-      "Elevation via USGS EPQS in the US, and the Copernicus 90 m DEM (Open-Meteo) everywhere else, with OpenTopoData SRTM as a backup.",
+      "Elevation via USGS EPQS in the US, with USGS 3DEP 10 m when it doesn't answer, and the Copernicus 90 m DEM (Open-Meteo) everywhere else, with OpenTopoData SRTM as a backup.",
       "Overpass OSM features for roads, power lines, waterways, amenities, and land-use context.",
       "Open-Meteo current weather, forecast, and air-quality snapshots.",
       "USGS earthquake event feed summarized within 250 km over the last 30 days.",
@@ -1199,7 +1203,7 @@ export async function GET(request: NextRequest) {
       },
       ["infrastructure", "climate", "earthquakes", "flood zone", "terrain derivatives"],
     );
-    if (geodata.elevationMeters === null || elevationResult.status === "rejected") {
+    if (geodata.elevationMeters === null) {
       failedCoreSources.push("elevation");
     }
     const cachePolicy = decideGeodataCachePolicy({
