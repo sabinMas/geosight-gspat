@@ -63,6 +63,7 @@ import { WorkspaceBoard } from "@/components/Explore/WorkspaceBoard";
 import { WorkspaceLibrary } from "@/components/Explore/WorkspaceLibrary";
 import { DataLayers } from "@/components/Globe/DataLayers";
 import { DrawingToolbar } from "@/components/Globe/DrawingToolbar";
+import { FlatMapNote } from "@/components/Globe/FlatMapNote";
 import { FeatureInspectorPanel } from "@/components/Globe/FeatureInspectorPanel";
 import { GoToCoordinateDialog } from "@/components/Globe/GoToCoordinateDialog";
 import { GlobeViewSelector } from "@/components/Globe/GlobeViewSelector";
@@ -98,6 +99,7 @@ import {
   downloadText,
 } from "@/lib/analysis-export";
 import { hasWorkToRestore } from "@/lib/autosave";
+import { copyLink } from "@/lib/copy-link";
 import type { ImportedLayer } from "@/lib/file-import";
 import {
   deserializeProject,
@@ -145,7 +147,18 @@ const MapLibreMap = dynamic(
   },
 );
 
+/** Commands the 2D map can't carry out. */
+const GLOBE_ONLY_COMMANDS = new Set([
+  "action-toggle-rotate",
+  "action-draw-area",
+  "action-drop-pin",
+  "action-measure-distance",
+  "action-draw-radius",
+  "action-toggle-snap-grid",
+]);
 const BOARD_MODE_NOTICE_STORAGE_KEY = "geosight-board-mode-notice-shown";
+const HEADER_BUTTON =
+  "flex h-8 px-2 items-center justify-center gap-1.5 rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-panel)] text-[var(--muted-foreground)] shadow-[var(--shadow-panel)] backdrop-blur-lg transition hover:text-[var(--foreground)] text-xs";
 const WALKTHROUGH_STORAGE_KEY = "geosight-explore-walkthrough-seen";
 const AUTOSAVE_STORAGE_KEY = "geosight.autosave.v1";
 const AUTOSAVE_DEBOUNCE_MS = 2_000;
@@ -238,7 +251,6 @@ export function ExploreWorkspace() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [desktopRightPanelOpen, setDesktopRightPanelOpen] = useState(true);
-  const [copiedLink, setCopiedLink] = useState(false);
   const [calloutDismissed, setCalloutDismissed] = useState(false);
   const [webglAvailable, setWebglAvailable] = useState(true);
   useEffect(() => {
@@ -311,16 +323,15 @@ export function ExploreWorkspace() {
     return () => window.clearInterval(interval);
   }, [captureOverlayVisible]);
 
-  const handleCopyLink = useCallback(() => {
-    void navigator.clipboard.writeText(window.location.href).then(() => {
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2000);
-    });
-  }, []);
-
   const { setMapEngine } = state;
   const showMap = useCallback(
     (engine: "cesium" | "maplibre") => {
+      if (engine === "maplibre") {
+        // The 2D map can't draw, identify or show the extra layers.
+        setDrawingTool("none");
+        setFeatureInspectMode(false);
+        setLayersPanelOpen(false);
+      }
       // Pressing 3D again after the globe failed gives it another go.
       if (globeFailed) {
         setGlobeFailed(false);
@@ -328,13 +339,25 @@ export function ExploreWorkspace() {
       }
       setMapEngine(engine);
     },
-    [globeFailed, setMapEngine],
+    [globeFailed, setDrawingTool, setFeatureInspectMode, setMapEngine],
   );
 
   const [workspaceNotice, setWorkspaceNotice] = useState<{
     tone: "info" | "warning";
     message: string;
   } | null>(null);
+  const handleCopyLink = useCallback(() => {
+    void copyLink(window.location.href, navigator.clipboard).then(setWorkspaceNotice);
+  }, []);
+
+  /** For the keys and commands that do nothing on the 2D map. */
+  const sayNeedsGlobe = useCallback(() => {
+    setWorkspaceNotice({
+      tone: "info",
+      message: "That works on the 3D globe. Switch to 3D first.",
+    });
+  }, []);
+
   const [restoreAutosaveProject, setRestoreAutosaveProject] = useState<GeoSightProject | null>(null);
 
   const restorable =
@@ -495,6 +518,26 @@ export function ExploreWorkspace() {
     visibility,
   ]);
 
+  const savedCount = data.sites.length;
+  const handleCompare = useCallback(() => {
+    if (savedCount >= 2) {
+      openCard("compare");
+      return;
+    }
+    setWorkspaceNotice({
+      tone: "info",
+      message:
+        savedCount === 0
+          ? "Save this place first, then search for a second one to compare."
+          : "Search for one more place and save it to compare the two.",
+    });
+    const searchInput = document.querySelector<HTMLInputElement>(
+      '[data-walkthrough="search-bar"] input',
+    );
+    searchInput?.focus();
+    searchInput?.select();
+  }, [openCard, savedCount]);
+
   // Register so the floating "Ask GeoSight" button in AgentPanel opens the
   // real Cerebras-backed chat card instead of the deterministic geo-analyst agent.
   // "chat" is a primary-zone card so it needs setActivePrimaryCardId, not openCard.
@@ -596,9 +639,11 @@ export function ExploreWorkspace() {
     addImportedLayer(layer);
     setWorkspaceNotice({
       tone: "info",
-      message: `Imported ${layer.name} (${layer.features.features.length} features).`,
+      message: `Imported ${layer.name} (${layer.features.features.length} features).${
+        flatMap ? " Switch to 3D to see it." : ""
+      }`,
     });
-  }, [addImportedLayer]);
+  }, [addImportedLayer, flatMap]);
 
   const buildSerializableProject = useCallback(
     (importedLayersOverride?: ImportedLayer[]) =>
@@ -869,6 +914,10 @@ export function ExploreWorkspace() {
 
       const tag = (event.target as HTMLElement)?.tagName;
       if (event.key.toLowerCase() === "i" && tag !== "INPUT" && tag !== "TEXTAREA") {
+        if (flatMap) {
+          sayNeedsGlobe();
+          return;
+        }
         setFeatureInspectMode((v) => !v);
         return;
       }
@@ -964,7 +1013,14 @@ export function ExploreWorkspace() {
         return;
       }
 
-      switch (event.key.toLowerCase()) {
+      const key = event.key.toLowerCase();
+      if (flatMap && ["d", "l", "r", "f"].includes(key)) {
+        event.preventDefault();
+        sayNeedsGlobe();
+        return;
+      }
+
+      switch (key) {
         case "d":
           event.preventDefault();
           setDrawingTool((current) => (current === "none" ? "polygon" : "none"));
@@ -1006,6 +1062,8 @@ export function ExploreWorkspace() {
     selectedPoint,
     selectedRegion,
     selectLens,
+    flatMap,
+    sayNeedsGlobe,
     setDrawingTool,
     state.undoDrawing,
     state.redoDrawing,
@@ -1531,6 +1589,11 @@ export function ExploreWorkspace() {
         return;
       }
 
+      if (flatMap && GLOBE_ONLY_COMMANDS.has(item.id)) {
+        sayNeedsGlobe();
+        return;
+      }
+
       switch (item.id) {
         case "action-focused-mode":
           handleOpenGuidedMode();
@@ -1609,6 +1672,8 @@ export function ExploreWorkspace() {
     },
     [
       data,
+      flatMap,
+      sayNeedsGlobe,
       handleCopyLink,
       handleCapturePng,
       handleExportBundle,
@@ -1949,6 +2014,26 @@ export function ExploreWorkspace() {
 
         {/* Right cluster — minimal action icons */}
         <div className="flex shrink-0 items-center gap-1.5">
+          <Link href="/saved" title="Saved places" aria-label="Saved places" className={HEADER_BUTTON}>
+            <Bookmark className="h-3.5 w-3.5 shrink-0" />
+            <span className="hidden xl:inline">Saved</span>
+            {data.sites.length > 0 ? <span className="tabular-nums">{data.sites.length}</span> : null}
+          </Link>
+          <button
+            type="button"
+            onClick={handleCompare}
+            title={
+              data.sites.length >= 2
+                ? `Compare your ${data.sites.length} saved places side by side`
+                : "Save two places to compare them"
+            }
+            aria-label="Compare saved places"
+            className={HEADER_BUTTON}
+          >
+            <Columns2 className="h-3.5 w-3.5 shrink-0" />
+            <span className="hidden xl:inline">Compare</span>
+          </button>
+          {flatMap || !webglAvailable ? null : (
           <button
             type="button"
             onClick={() => setFeatureInspectMode((v) => !v)}
@@ -1957,8 +2042,9 @@ export function ExploreWorkspace() {
             title="Identify features (I)"
           >
             <ScanSearch className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden md:inline">Identify</span>
+            <span className="hidden min-[1440px]:inline">Identify</span>
           </button>
+          )}
           <button
             type="button"
             onClick={() => setSettingsPanelOpen(true)}
@@ -1967,7 +2053,7 @@ export function ExploreWorkspace() {
             title="Settings"
           >
             <Settings className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden md:inline">Settings</span>
+            <span className="hidden min-[1440px]:inline">Settings</span>
           </button>
           {state.locationReady ? (
             <button
@@ -1978,7 +2064,7 @@ export function ExploreWorkspace() {
               aria-label="Copy shareable link"
             >
               <Link2 className="h-3.5 w-3.5 shrink-0" />
-              <span className="hidden md:inline">Share</span>
+              <span className="hidden xl:inline">Share</span>
             </button>
           ) : null}
           <button
@@ -1989,7 +2075,7 @@ export function ExploreWorkspace() {
             aria-label="Open command palette"
           >
             <Command className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden md:inline">Commands</span>
+            <span className="hidden min-[1440px]:inline">Commands</span>
           </button>
         </div>
       </header>
@@ -2279,6 +2365,7 @@ export function ExploreWorkspace() {
             onChange={state.setGlobeViewMode}
             subsurfaceRenderMode={state.subsurfaceRenderMode}
           />
+          {flatMap || !webglAvailable ? null : (
           <DataLayers
             layers={state.layers}
             onChange={state.setLayers}
@@ -2306,6 +2393,7 @@ export function ExploreWorkspace() {
             onSetCustomLayerOpacity={setCustomLayerOpacity}
             onMoveCustomLayer={moveCustomLayer}
           />
+          )}
           </div>
           {captureOverlayVisible ? (
             <TopographicCaptureOverlay
@@ -2324,8 +2412,15 @@ export function ExploreWorkspace() {
 
           {/* Centred between the Map Style button and the LiDAR button; it scrolls
               on a short screen instead of covering them. */}
-          <div className="pointer-events-none absolute bottom-[calc(var(--map-floor)+10.25rem)] left-[var(--map-left)] top-[4.5rem] z-20 hidden items-center transition-all duration-300 ease-out lg:flex">
+          <div className={cn(
+            "pointer-events-none absolute bottom-[calc(var(--map-floor)+10.25rem)] left-[var(--map-left)] top-[4.5rem] z-20 hidden items-center transition-all duration-300 ease-out",
+            // With no map at all there's nothing to draw on.
+            webglAvailable && "lg:flex",
+          )}>
             <div data-walkthrough="drawing-tools" className="pointer-events-auto max-h-full overflow-y-auto scrollbar-thin rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--surface-overlay-light)] px-2.5 py-3 shadow-[var(--shadow-panel)] backdrop-blur-lg flex flex-col items-center gap-2">
+              {flatMap ? (
+                <FlatMapNote globeFailed={globeFailed} onShowGlobe={() => showMap("cesium")} />
+              ) : (
               <DrawingToolbar
                 drawingTool={state.drawingTool}
                 onSelectTool={state.setDrawingTool}
@@ -2342,6 +2437,7 @@ export function ExploreWorkspace() {
                 onToggleSnapToGrid={() => state.setSnapToGrid((v) => !v)}
                 onOpenImport={handleOpenImport}
               />
+              )}
             </div>
           </div>
 
@@ -2518,61 +2614,6 @@ export function ExploreWorkspace() {
         </div>
 
         <div className="ml-auto flex flex-nowrap shrink-0 items-center gap-3">
-          {data.sites.length > 0 && (
-            <Link
-              href="/saved"
-              className="hidden shrink-0 items-center gap-1.5 rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-3 py-1.5 text-xs font-medium text-[var(--foreground-soft)] transition-colors hover:text-[var(--foreground)] xl:inline-flex"
-            >
-              <Bookmark className="h-3 w-3" />
-              Saved
-              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent-soft)] px-1 text-[10px] font-semibold tabular-nums text-[var(--accent)]">
-                {data.sites.length}
-              </span>
-            </Link>
-          )}
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="hidden shrink-0 rounded-full xl:inline-flex"
-            onClick={() => {
-              if (data.sites.length >= 2) {
-                openCard("compare");
-                return;
-              }
-              setWorkspaceNotice({
-                tone: "info",
-                message:
-                  data.sites.length === 0
-                    ? "Save this location first, then search a second one to compare."
-                    : "Search and save one more location to start a comparison.",
-              });
-              const searchInput = document.querySelector<HTMLInputElement>(
-                '[data-walkthrough="search-bar"] input',
-              );
-              if (searchInput) {
-                searchInput.scrollIntoView({ behavior: "smooth", block: "center" });
-                window.setTimeout(() => {
-                  searchInput.focus();
-                  searchInput.select();
-                }, 250);
-              }
-            }}
-            title={
-              data.sites.length >= 2
-                ? `Compare ${data.sites.length} saved locations side by side.`
-                : "Save at least 2 locations to unlock comparison."
-            }
-          >
-            <Columns2 className="mr-1.5 h-3.5 w-3.5" />
-            Compare
-            {data.sites.length > 0 && (
-              <span className="ml-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent-soft)] px-1 text-[10px] font-semibold tabular-nums text-[var(--accent)]">
-                {data.sites.length}
-              </span>
-            )}
-          </Button>
-
           <Button
             type="button"
             variant="default"
