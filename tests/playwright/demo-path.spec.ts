@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { DEMO_SCENARIOS, demoStepsFor } from "@/lib/demo-scenarios";
 import { discoveryHref, LIDAR_DISCOVERIES } from "@/lib/lidar-discoveries";
-import { answerBriefs } from "./phone-fixtures";
+import { answerBriefs, briefFixture } from "./phone-fixtures";
 
 // The 60-second demo path: the demos page, then the Franklin tour, step by
 // step, on the 3D globe and on the 2D map.
@@ -233,6 +233,29 @@ test.describe("cards and chat on a computer", () => {
     await expect(page.locator("#evidence-panel").getByPlaceholder(/Ask anything about this place/)).toBeFocused();
   });
 
+  test("a live weather warning is on the first card", async ({ page }) => {
+    await page.route("**/api/geodata?*", (route) =>
+      route.fulfill({
+        json: {
+          ...briefFixture(48.7207, -120.6706),
+          weatherAlerts: {
+            totalAlerts: 1,
+            extremeOrSevere: 1,
+            alerts: [
+              {
+                id: "a", event: "Flash Flood Warning", severity: "Severe", urgency: "Immediate", areaDesc: "Okanogan",
+                headline: null, effective: null, onset: null, expires: null,
+                ends: new Date(Date.now() + 6 * 3_600_000).toISOString(), url: null,
+              },
+            ],
+          },
+        },
+      }),
+    );
+    await page.reload();
+    await expect(page.locator("#evidence-panel").getByText("Flash Flood Warning")).toBeInViewport({ timeout: 60_000 });
+  });
+
   test("See all sources opens them", async ({ page }) => {
     await page.getByRole("button", { name: "See all sources" }).click();
     await expect(page.locator("#workspace-card-source-awareness")).toBeVisible({ timeout: 30_000 });
@@ -289,7 +312,11 @@ test.describe("lenses and keys on a computer", () => {
     // Its link opens the same one again.
     await page.reload();
     await expect(page.getByText("Older lenses, Emergency Response is on")).toBeVisible({ timeout: 60_000 });
-    await lens("Trail").click();
+    // The first press can land before the page hydrates.
+    await expect(async () => {
+      await lens("Trail").click();
+      await expect(lens("Trail")).toHaveAttribute("aria-checked", "true", { timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
     await expect(page).toHaveURL(/lens=trail-scout/);
 
     // M opens Map Style and nothing else.
