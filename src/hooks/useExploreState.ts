@@ -9,6 +9,7 @@ import { useQuickRegions } from "@/hooks/useQuickRegions";
 import { resolveLocationQuery } from "@/lib/cesium-search";
 import type { ImportedLayer } from "@/lib/file-import";
 import { GENERAL_EXPLORATION_PROFILE_ID } from "@/lib/landing";
+import { describeLookupFailure } from "@/lib/place-lookup";
 import { getProfileById } from "@/lib/profiles";
 import { DEFAULT_GLOBE_VIEW } from "@/lib/starter-regions";
 import type { WmsLayerDefinition } from "@/lib/wms-layers";
@@ -275,20 +276,27 @@ export function useExploreState(init: ExploreInitParams): ExploreState {
   const defaultLabel = hasDirectCoords
     ? (init.locationQuery ?? `${init.lat!.toFixed(4)}, ${init.lng!.toFixed(4)}`)
     : init.locationQuery
-      ? "Resolving location..."
+      ? `Finding ${init.locationQuery}…`
       : "Starter view";
 
   const {
     selectedPoint,
-    selectedLocationName,
-    selectedLocationDisplayName,
+    selectedLocationName: pointName,
+    selectedLocationDisplayName: pointDisplayName,
     selectedRegion,
     selectPoint: selectGlobePoint,
     setSelectedRegion,
   } = useGlobeInteraction(defaultCoordinates, defaultLabel);
+  // The lookup ended without a place, so stop saying it's being found.
+  const lookupEndedEmpty = Boolean(init.locationQuery) && !locationReady && initStatus === "idle";
+  const selectedLocationName = lookupEndedEmpty ? "No place picked yet" : pointName;
+  const selectedLocationDisplayName = lookupEndedEmpty ? "No place picked yet" : pointDisplayName;
+  /** Counts picked spots, so a slow lookup can't replace one picked meanwhile. */
+  const pickCountRef = useRef(0);
 
   const selectPoint = useCallback(
     (coords: { lat: number; lng: number }, label?: string, displayLabel?: string) => {
+      pickCountRef.current += 1;
       setLocationReady(true);
       selectGlobePoint(coords, label, displayLabel);
       if (selectPointUrlSyncTimeoutRef.current !== null) {
@@ -754,6 +762,8 @@ export function useExploreState(init: ExploreInitParams): ExploreState {
     }
 
     let cancelled = false;
+    const picksBefore = pickCountRef.current;
+    const superseded = () => cancelled || pickCountRef.current !== picksBefore;
 
     const run = async () => {
       setInitStatus("resolving");
@@ -761,18 +771,15 @@ export function useExploreState(init: ExploreInitParams): ExploreState {
 
       try {
         const result = await resolveLocationQuery(locationQuery);
-        if (!cancelled) {
+        if (!superseded()) {
           const resolvedLabel = result.fullName ?? result.name;
           const resolvedDisplayLabel = result.shortName ?? result.name;
           selectPoint(result.coordinates, resolvedLabel, resolvedDisplayLabel);
         }
       } catch (error) {
-        if (!cancelled) {
-          setInitError(
-            error instanceof Error
-              ? `Couldn't resolve "${locationQuery}". ${error.message}`
-              : `Couldn't resolve "${locationQuery}".`,
-          );
+        if (!superseded()) {
+          const online = typeof navigator === "undefined" || navigator.onLine !== false;
+          setInitError(describeLookupFailure(locationQuery, error, online));
         }
       } finally {
         if (!cancelled) {

@@ -29,6 +29,7 @@ import {
   fetchLocationSuggestions,
   MIN_LOCATION_SUGGESTION_LENGTH,
 } from "@/lib/location-search";
+import { MATCHES_FAILED_MESSAGE, NO_MATCHES_MESSAGE, PlaceNotFoundError } from "@/lib/place-lookup";
 import { LocationSearchResult } from "@/types";
 import { EXPLORER_LENSES } from "@/lib/explorer-lenses";
 import { buildExploreHref, getStartersForLens } from "@/lib/landing";
@@ -125,6 +126,7 @@ export function LandingPage() {
   const [demoPickerOpen, setDemoPickerOpen] = useState(false);
   const [suggestions, setSuggestions] = useState<LocationSearchResult[]>([]);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+  const [suggestionsNote, setSuggestionsNote] = useState<string | null>(null);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [videoAudioEnabled, setVideoAudioEnabled] = useState(false);
@@ -162,6 +164,7 @@ export function LandingPage() {
   useEffect(() => {
     const query = locationQuery.trim();
     setActiveIndex(-1);
+    setSuggestionsNote(null);
 
     if (parseCoordinates(query) || query.length < MIN_LOCATION_SUGGESTION_LENGTH) {
       setSuggestions([]);
@@ -175,8 +178,11 @@ export function LandingPage() {
       try {
         const results = await fetchLocationSuggestions(query, controller.signal);
         if (!controller.signal.aborted) setSuggestions(results);
-      } catch {
-        if (!controller.signal.aborted) setSuggestions([]);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setSuggestions([]);
+          setSuggestionsNote(error instanceof PlaceNotFoundError ? NO_MATCHES_MESSAGE : MATCHES_FAILED_MESSAGE);
+        }
       } finally {
         if (!controller.signal.aborted) setSuggestionsLoading(false);
       }
@@ -219,11 +225,13 @@ export function LandingPage() {
 
   const openSuggestion = (suggestion: LocationSearchResult) => {
     setShowSuggestions(false);
-    setLocationQuery(suggestion.shortName ?? suggestion.name);
+    setLocationQuery(suggestion.name);
     setSubmitting(true);
     router.push(
       buildExploreHref({
         profileId: lens.profileId,
+        // The coordinates decide the spot; this only names it.
+        locationQuery: suggestion.fullName ?? suggestion.name,
         entrySource: "landing",
         appMode: "explorer",
         lensId: lens.id,
@@ -254,7 +262,8 @@ export function LandingPage() {
     }
   };
 
-  const dropdownOpen = showSuggestions && (suggestionsLoading || suggestions.length > 0);
+  const dropdownOpen = showSuggestions && (suggestionsLoading || suggestions.length > 0 || suggestionsNote !== null);
+  const listOpen = showSuggestions && !suggestionsLoading && suggestions.length > 0;
 
   return (
     <div
@@ -436,7 +445,7 @@ export function LandingPage() {
                     aria-describedby={locationError ? "location-error" : undefined}
                     aria-invalid={!!locationError}
                     aria-autocomplete="list"
-                    aria-expanded={dropdownOpen}
+                    aria-expanded={listOpen}
                     aria-activedescendant={activeIndex >= 0 ? `landing-sug-${activeIndex}` : undefined}
                     className="min-w-0 flex-1 bg-transparent py-3 text-base outline-none focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden"
                     style={{ color: "var(--foreground)" }}
@@ -458,8 +467,8 @@ export function LandingPage() {
                     className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 rounded-2xl border p-2 shadow-[var(--shadow-panel)]"
                     style={{ background: "var(--background-elevated)", borderColor: "var(--border-soft)" }}
                     id="landing-location-suggestions"
-                    role="listbox"
-                    aria-label="Matching places"
+                    role={listOpen ? "listbox" : undefined}
+                    aria-label={listOpen ? "Matching places" : undefined}
                   >
                     {suggestionsLoading ? (
                       <div
@@ -469,6 +478,10 @@ export function LandingPage() {
                         <Loader2 className="h-4 w-4 animate-spin" />
                         Finding places…
                       </div>
+                    ) : suggestionsNote ? (
+                      <p className="px-2 py-2 text-sm" style={{ color: "var(--foreground)" }}>
+                        {suggestionsNote}
+                      </p>
                     ) : (
                       suggestions.map((suggestion, index) => (
                         <button
@@ -495,6 +508,11 @@ export function LandingPage() {
                     )}
                   </div>
                 )}
+                <span role="status" className="sr-only">
+                  {!dropdownOpen || suggestionsLoading
+                    ? ""
+                    : suggestionsNote ?? `${suggestions.length} ${suggestions.length === 1 ? "match" : "matches"}`}
+                </span>
               </form>
 
               {locationError && (

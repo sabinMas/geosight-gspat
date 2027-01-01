@@ -39,3 +39,72 @@ test("searching coordinates from the landing opens the explore page with the cho
   expect(url.searchParams.get("lens")).toBe("trail-scout");
   expect(url.searchParams.get("location")).toBe("46.8717, -121.5167");
 });
+
+test.describe("finding a place", () => {
+  // Answer the place search here, so the tests don't lean on outside data.
+  test.use({ serviceWorkers: "block" });
+
+  const PEAK = {
+    name: "Mount Rainier, Pierce County, Washington, United States",
+    fullName: "Mount Rainier, Pierce County, Washington, United States",
+    coordinates: { lat: 46.8523, lng: -121.7603 },
+  };
+  const searchBox = (page: Page) => page.getByRole("combobox", { name: /place, address,? or coordinates/i });
+
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/geodata?*", (route) => route.fulfill({ status: 503, json: { error: "test" } }));
+  });
+
+  test("a place that isn't found says so, and keeps what was typed, at every width", async ({ page }) => {
+    await page.route("**/api/geocode?*", (route) =>
+      route.fulfill({ status: 404, json: { error: "No matching place found." } }),
+    );
+    for (const width of [390, 1100, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/explore?location=Harts%20Pas");
+      await expect(
+        page.getByText("Couldn't find Harts Pas. Check the spelling, or type lat, long.").filter({ visible: true }),
+      ).toBeVisible({ timeout: 60_000 });
+      await expect(searchBox(page)).toHaveValue("Harts Pas");
+      await expect(page.getByText(/resolving location/i)).toHaveCount(0);
+    }
+  });
+
+  test("the phone says it's finding the place while it looks", async ({ page }) => {
+    let finish = () => {};
+    const held = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    await page.route("**/api/geocode?*", async (route) => {
+      await held;
+      await route.fulfill({ json: [PEAK] });
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/explore?location=Mount%20Rainier");
+    await expect(page.getByText("Finding Mount Rainier…").filter({ visible: true })).toBeVisible({ timeout: 60_000 });
+    finish();
+    await expect(page.getByText(PEAK.name, { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  });
+
+  test("the landing search says when nothing matches, and a picked match keeps its name", async ({ page }) => {
+    await page.route("**/api/geocode?*", (route) =>
+      new URL(route.request().url()).searchParams.get("q") === "Mount Rainier"
+        ? route.fulfill({ json: [PEAK] })
+        : route.fulfill({ status: 404, json: { error: "No matching place found." } }),
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await expect(async () => {
+      await searchBox(page).fill("");
+      await searchBox(page).fill("Harts Pas");
+      await expect(page.getByText(/^No matches/).first()).toBeVisible({ timeout: 5_000 });
+    }).toPass({ timeout: 60_000 });
+
+    await searchBox(page).fill("Mount Rainier");
+    await page.getByRole("option", { name: /Mount Rainier/ }).click();
+    await page.waitForURL(/\/explore\?/, { timeout: 60_000 });
+    const params = new URL(page.url()).searchParams;
+    expect(params.get("location")).toBe(PEAK.name);
+    expect(params.get("lat")).toBe("46.8523");
+  });
+});
