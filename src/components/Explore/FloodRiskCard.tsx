@@ -1,5 +1,6 @@
 import { TrustSummaryPanel } from "@/components/Source/TrustSummaryPanel";
 import { StatePanel } from "@/components/Status/StatePanel";
+import { FEMA_GAP_TEXT, femaFloodCheck, floodLevel, type FloodLevel } from "@/lib/flood-risk";
 import { summarizeSourceTrust } from "@/lib/source-trust";
 import { WorkspaceCardShell } from "./WorkspaceCardShell";
 import { GeodataResult } from "@/types";
@@ -8,32 +9,31 @@ interface FloodRiskCardProps {
   geodata: GeodataResult | null;
 }
 
-function getFemaRiskTone(geodata: GeodataResult) {
-  if (!geodata.floodZone?.floodZone) {
-    return "border-[color:var(--border-soft)] bg-[var(--surface-soft)] text-[var(--foreground)]";
-  }
-  if (geodata.floodZone.isSpecialFloodHazard) {
-    return "border-[color:var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger-foreground)]";
-  }
-  if (geodata.floodZone.floodZone === "X") {
-    return "border-[color:var(--success-border)] bg-[var(--success-soft)] text-[var(--foreground)]";
-  }
-  return "border-[color:var(--warning-border)] bg-[var(--warning-soft)] text-[var(--warning-foreground)]";
-}
+const NEUTRAL_TONE = "border-[color:var(--border-soft)] bg-[var(--surface-soft)] text-[var(--foreground)]";
 
-function getFemaRiskLabel(geodata: GeodataResult) {
-  if (!geodata.floodZone?.floodZone) return "Unavailable";
-  if (geodata.floodZone.isSpecialFloodHazard) return "High";
-  if (geodata.floodZone.floodZone === "X") return "Low";
-  return "Moderate";
-}
+const LEVEL_BADGE: Record<FloodLevel, { label: string; tone: string }> = {
+  high: {
+    label: "High",
+    tone: "border-[color:var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger-foreground)]",
+  },
+  moderate: {
+    label: "Moderate",
+    tone: "border-[color:var(--warning-border)] bg-[var(--warning-soft)] text-[var(--warning-foreground)]",
+  },
+  low: {
+    label: "Low",
+    tone: "border-[color:var(--success-border)] bg-[var(--success-soft)] text-[var(--foreground)]",
+  },
+  undetermined: { label: "Not worked out by FEMA", tone: NEUTRAL_TONE },
+};
 
 function getGloFASTone(label: string | null | undefined) {
   switch (label) {
     case "Major": return "border-[color:var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger-foreground)]";
     case "Significant": return "border-[color:var(--warning-border)] bg-[var(--warning-soft)] text-[var(--warning-foreground)]";
     case "Moderate": return "border-[color:var(--accent-strong)] bg-[var(--accent-soft)] text-[var(--foreground)]";
-    default: return "border-[color:var(--success-border)] bg-[var(--success-soft)] text-[var(--foreground)]";
+    // A small river flow is not a low flood risk, so it never turns green.
+    default: return NEUTRAL_TONE;
   }
 }
 
@@ -44,17 +44,35 @@ export function FloodRiskCard({ geodata }: FloodRiskCardProps) {
     );
   }
 
-  const trustSummary = summarizeSourceTrust([geodata.sources.floodZone], "Flood screening");
+  const trustSummary = summarizeSourceTrust([geodata.sources.floodZone], "Flood risk");
   const flood = geodata.floodZone;
   const isGloFAS = flood?.source === "glofas";
+  const check = femaFloodCheck(geodata);
+  const gap = check === "unmapped" || check === "failed" ? check : null;
+  const level = floodLevel(flood);
 
   return (
     <WorkspaceCardShell eyebrow="Floodplain due diligence" title="Flood risk">
+      {gap ? (
+        <StatePanel
+          tone="partial"
+          eyebrow="Flood zone"
+          title={FEMA_GAP_TEXT[gap]}
+          description={
+            gap === "unmapped"
+              ? "FEMA hasn't mapped this spot, which doesn't mean it can't flood. Ask the local floodplain office."
+              : "FEMA's map server didn't give an answer just now, so this spot could still be in a flood zone. Try again later, or look it up at FEMA's Flood Map Service Center."
+          }
+          compact
+        />
+      ) : null}
       {isGloFAS ? (
         <>
-          <div className={`inline-flex rounded-full border px-3 py-1.5 text-xs uppercase tracking-[0.18em] ${getGloFASTone(flood?.dischargeRiskLabel)}`}>
-            River discharge: {flood?.dischargeRiskLabel ?? "—"}
-          </div>
+          {gap ? null : (
+            <div className={`inline-flex rounded-full border px-3 py-1.5 text-xs uppercase tracking-[0.18em] ${getGloFASTone(flood?.dischargeRiskLabel)}`}>
+              River discharge: {flood?.dischargeRiskLabel ?? "unknown"}
+            </div>
+          )}
 
           <div className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4">
             <div className="eyebrow">River discharge context</div>
@@ -65,7 +83,7 @@ export function FloodRiskCard({ geodata }: FloodRiskCardProps) {
             </div>
             <div className="mt-2 text-sm leading-6 text-[var(--muted-foreground)]">
               GloFAS ensemble model forecast from Open-Meteo. This reflects river channel
-              discharge — it is hydrological context, not a regulatory flood zone designation.
+              discharge. It is not a flood zone and doesn&apos;t say whether this spot floods.
               Readings near zero indicate no modelled river channel at this point.
             </div>
           </div>
@@ -75,11 +93,13 @@ export function FloodRiskCard({ geodata }: FloodRiskCardProps) {
             Low &lt;50 · Moderate 50–500 · Significant 500–2,000 · Major &gt;2,000 m³/s
           </div>
         </>
-      ) : (
+      ) : gap ? null : (
         <>
-          <div className={`inline-flex rounded-full border px-3 py-1.5 text-xs uppercase tracking-[0.18em] ${getFemaRiskTone(geodata)}`}>
-            Flood risk: {getFemaRiskLabel(geodata)}
-          </div>
+          {level ? (
+            <div className={`inline-flex rounded-full border px-3 py-1.5 text-xs uppercase tracking-[0.18em] ${LEVEL_BADGE[level].tone}`}>
+              Flood risk: {LEVEL_BADGE[level].label}
+            </div>
+          ) : null}
 
           {flood ? (
             <div className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4">
@@ -95,8 +115,8 @@ export function FloodRiskCard({ geodata }: FloodRiskCardProps) {
             <StatePanel
               tone="partial"
               eyebrow="Flood mapping"
-              title="FEMA did not return a flood-zone designation for this point"
-              description={geodata.sources.floodZone.note ?? "This can mean the point falls outside the current mapped coverage or the provider did not return an intersecting flood polygon."}
+              title="No flood map for this spot"
+              description={geodata.sources.floodZone.note ?? "FEMA flood maps only cover the US, and no river forecast came back here."}
               compact
             />
           )}
@@ -110,14 +130,13 @@ export function FloodRiskCard({ geodata }: FloodRiskCardProps) {
 
           {flood?.isSpecialFloodHazard && flood.baseFloodElevationFt != null ? (
             <div className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4">
-              <div className="eyebrow">Base Flood Elevation</div>
+              <div className="eyebrow">Nearest Base Flood Elevation line</div>
               <div className="mt-3 text-2xl font-semibold text-[var(--foreground)]">
                 {flood.baseFloodElevationFt.toFixed(1)} ft
-                <span className="ml-2 text-sm font-normal text-[var(--muted-foreground)]">above NAVD88</span>
               </div>
               <div className="mt-2 text-sm leading-6 text-[var(--muted-foreground)]">
-                Regulatory flood elevation from FEMA NFHL (layer 17). Finished floors in this
-                Special Flood Hazard Area are typically required at or above this elevation.
+                From the closest line on FEMA&apos;s map, within about 500 m. The level at this exact spot can
+                be different, so check FEMA&apos;s map before you build.
               </div>
             </div>
           ) : null}

@@ -3,6 +3,7 @@
 import { type RefObject, useMemo, useState } from "react";
 import { FileOutput, Printer, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { GeodataResult, SiteScore } from "@/types";
 
 type PageOrientation = "portrait" | "landscape";
@@ -49,6 +50,7 @@ export function PrintLayout({
   });
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useDialogFocus<HTMLElement>(open, onClose);
 
   const sourceSummary = useMemo(() => {
     if (!geodata) {
@@ -94,7 +96,7 @@ export function PrintLayout({
               (factor) => `
                 <tr>
                   <td>${escapeHtml(factor.label)}</td>
-                  <td>${factor.score}</td>
+                  <td>${factor.score ?? "Not checked"}</td>
                   <td>${factor.weight.toFixed(2)}</td>
                   <td>${escapeHtml(factor.detail)}</td>
                 </tr>`,
@@ -161,7 +163,9 @@ export function PrintLayout({
           ? `<section>
               <h2>Site score summary</h2>
               ${
-                siteScore
+                siteScore && siteScore.total === null
+                  ? `<p>${escapeHtml(siteScore.recommendation)}</p>`
+                  : siteScore
                   ? `<div class="score"><strong>${siteScore.total}</strong><span class="muted">out of 100</span></div><p>${escapeHtml(siteScore.recommendation)}</p>`
                   : `<p class="muted">Site score is not available for this location yet.</p>`
               }
@@ -258,7 +262,14 @@ export function PrintLayout({
         onClick={onClose}
       />
 
-      <section className="relative z-10 w-full max-w-3xl rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--background-elevated)] shadow-[var(--shadow-panel)]">
+      <section
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Print layout composer"
+        className="relative z-10 outline-none w-full max-w-3xl rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--background-elevated)] shadow-[var(--shadow-panel)]"
+      >
         <div className="flex items-start justify-between gap-4 border-b border-[color:var(--border-soft)] px-5 py-4">
           <div>
             <div className="eyebrow">Export</div>
@@ -345,7 +356,7 @@ export function PrintLayout({
                   type="checkbox"
                   checked={sections[key]}
                   onChange={() => toggleSection(key)}
-                  className="h-4 w-4 accent-[var(--accent)]"
+                  className="h-4 w-4 accent-[var(--accent-text)]"
                 />
                 <span>{label}</span>
               </label>

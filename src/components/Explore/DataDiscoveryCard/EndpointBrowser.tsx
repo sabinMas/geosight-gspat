@@ -116,7 +116,7 @@ export function EndpointBrowser({ onEndpointSelected }: EndpointBrowserProps) {
           placeholder="Search endpoints..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          className="w-full pl-9 pr-3 py-2 rounded-lg border border-[color:var(--border-soft)] bg-[color:var(--surface-panel)] text-sm focus:outline-none focus:border-[color:var(--accent-strong)]"
+          className="w-full pl-9 pr-3 py-2 rounded-lg border border-[color:var(--border-control)] bg-[color:var(--surface-panel)] text-sm focus:outline-none focus:border-[color:var(--accent-strong)]"
         />
       </div>
 
@@ -132,7 +132,7 @@ export function EndpointBrowser({ onEndpointSelected }: EndpointBrowserProps) {
               onClick={() => setFilterCategory(cat as FilterCategory)}
               className={`px-2.5 py-1 rounded-full text-xs font-medium transition ${
                 filterCategory === cat
-                  ? "bg-[color:var(--accent-strong)] text-white"
+                  ? "bg-[var(--accent)] text-[var(--on-accent)]"
                   : "bg-[color:var(--surface-soft)] text-[color:var(--muted-foreground)] hover:bg-[color:var(--surface-panel)]"
               }`}
             >
@@ -154,7 +154,7 @@ export function EndpointBrowser({ onEndpointSelected }: EndpointBrowserProps) {
               onClick={() => setFilterRegion(region as FilterRegion)}
               className={`px-2.5 py-1 rounded-full text-xs font-medium transition ${
                 filterRegion === region
-                  ? "bg-[color:var(--accent-strong)] text-white"
+                  ? "bg-[var(--accent)] text-[var(--on-accent)]"
                   : "bg-[color:var(--surface-soft)] text-[color:var(--muted-foreground)] hover:bg-[color:var(--surface-panel)]"
               }`}
             >
@@ -202,14 +202,14 @@ export function EndpointBrowser({ onEndpointSelected }: EndpointBrowserProps) {
                   {testingEndpoint === endpoint.id ? (
                     <Loader className="h-4 w-4 animate-spin text-[color:var(--muted-foreground)]" />
                   ) : status === "active" ? (
-                    <CheckCircle2 className="h-4 w-4 text-[color:var(--accent-success)]" />
+                    <CheckCircle2 className="h-4 w-4 text-[color:var(--color-success)]" />
                   ) : status === "cors-blocked" ? (
                     <div title="CORS blocked - may need proxy" className="inline-flex">
-                      <AlertCircle className="h-4 w-4 text-[color:var(--accent-warning)]" />
+                      <AlertCircle className="h-4 w-4 text-[color:var(--color-warning)]" />
                     </div>
                   ) : status ? (
                     <div title="Unreachable" className="inline-flex">
-                      <AlertCircle className="h-4 w-4 text-[color:var(--accent-error)]" />
+                      <AlertCircle className="h-4 w-4 text-[color:var(--danger-foreground)]" />
                     </div>
                   ) : (
                     <button
@@ -222,7 +222,7 @@ export function EndpointBrowser({ onEndpointSelected }: EndpointBrowserProps) {
                   {isCustom && (
                     <button
                       onClick={() => handleRemoveCustom(endpoint.id)}
-                      className="text-[color:var(--muted-foreground)] hover:text-[color:var(--accent-error)] opacity-0 group-hover:opacity-100 transition"
+                      className="text-[color:var(--muted-foreground)] hover:text-[color:var(--danger-foreground)] opacity-0 group-hover:opacity-100 transition"
                       title="Remove custom endpoint"
                     >
                       <X className="h-4 w-4" />
@@ -251,12 +251,12 @@ export function EndpointBrowser({ onEndpointSelected }: EndpointBrowserProps) {
                 handleAddCustomUrl(customUrl);
               }
             }}
-            className="flex-1 px-3 py-2 rounded-lg border border-[color:var(--border-soft)] bg-[color:var(--surface-panel)] text-xs focus:outline-none focus:border-[color:var(--accent-strong)]"
+            className="flex-1 px-3 py-2 rounded-lg border border-[color:var(--border-control)] bg-[color:var(--surface-panel)] text-xs focus:outline-none focus:border-[color:var(--accent-strong)]"
           />
           <button
             onClick={() => handleAddCustomUrl(customUrl)}
             disabled={!customUrl.trim()}
-            className="px-3 py-2 rounded-lg bg-[color:var(--accent-strong)] text-white text-xs font-medium hover:bg-opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition"
+            className="px-3 py-2 rounded-lg bg-[var(--accent)] text-[var(--on-accent)] text-xs font-medium hover:bg-opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition"
           >
             Add
           </button>

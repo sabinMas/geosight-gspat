@@ -10,7 +10,6 @@ import {
 } from "@turf/turf";
 import { formatAreaAcres, formatDistanceMiles } from "@/lib/analysis-geometry";
 import { toBoundingBox } from "@/lib/geospatial";
-import { OverpassElement, getElementCoordinates } from "@/lib/overpass";
 import { fetchElevations } from "@/lib/usgs";
 import {
   AnalysisMetricRow,
@@ -248,46 +247,6 @@ export async function buildElevationProfileFromCoordinates(
       elevation: elevations[index],
     })),
     lengthKm,
-  };
-}
-
-export function nearestMatchingFeature(
-  center: Coordinates,
-  elements: OverpassElement[],
-  predicate: (element: OverpassElement) => boolean,
-  fallbackName: string,
-) {
-  const nearest = elements
-    .filter(predicate)
-    .map((element) => {
-      const coordinates = getElementCoordinates(element);
-      if (!coordinates) {
-        return null;
-      }
-
-      return {
-        element,
-        distanceKm: turfDistance(
-          turfPoint([center.lng, center.lat]),
-          turfPoint([coordinates.lng, coordinates.lat]),
-          { units: "kilometers" },
-        ),
-      };
-    })
-    .filter(
-      (candidate): candidate is { element: OverpassElement; distanceKm: number } =>
-        candidate !== null,
-    )
-    .sort((a, b) => a.distanceKm - b.distanceKm)[0];
-
-  return {
-    name:
-      nearest?.element.tags?.name ??
-      nearest?.element.tags?.ref ??
-      nearest?.element.tags?.highway ??
-      nearest?.element.tags?.waterway ??
-      fallbackName,
-    distanceKm: nearest ? Number(nearest.distanceKm.toFixed(1)) : null,
   };
 }
 

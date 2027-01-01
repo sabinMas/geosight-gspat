@@ -134,7 +134,7 @@ export function TerrainExportCard({ lat, lng, locationName }: TerrainExportCardP
                 className={[
                   "rounded-full border px-3 py-1 text-xs transition",
                   i === presetIdx
-                    ? "border-[color:var(--accent-strong)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                    ? "border-[color:var(--accent-strong)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
                     : "border-[color:var(--border-soft)] bg-[var(--surface-panel)] text-[var(--foreground-soft)] hover:text-[var(--foreground)]",
                 ].join(" ")}
               >
@@ -159,7 +159,7 @@ export function TerrainExportCard({ lat, lng, locationName }: TerrainExportCardP
                 className={[
                   "rounded-full border px-3 py-1 text-xs transition",
                   i === radiusIdx
-                    ? "border-[color:var(--accent-strong)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                    ? "border-[color:var(--accent-strong)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
                     : "border-[color:var(--border-soft)] bg-[var(--surface-panel)] text-[var(--foreground-soft)] hover:text-[var(--foreground)]",
                 ].join(" ")}
               >

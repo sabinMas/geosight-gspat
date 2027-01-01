@@ -83,6 +83,34 @@ describe("fetchOverpass", () => {
     expect(Date.now() - started).toBeGreaterThan(75);
   });
 
+  it("never has the same query open twice at one server", async () => {
+    let open = 0;
+    let most = 0;
+    const fetchImpl = jest.fn((url: RequestInfo | URL, init?: RequestInit) => {
+      if (String(url) !== OVERPASS_ENDPOINTS[0]) return Promise.resolve(new Response("busy", { status: 504 }));
+      most = Math.max(most, ++open);
+      // Silent until it's told to stop.
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          open -= 1;
+          reject(new Error("aborted"));
+        });
+      });
+    });
+    await expect(
+      fetchOverpass("q", 60, {
+        near: SEATTLE,
+        patient: true,
+        signal: AbortSignal.timeout(150),
+        fetchImpl: fetchImpl as typeof fetch,
+        hedgeMs: 5,
+        sameServerWaitMs: 40,
+      }),
+    ).rejects.toThrow(/dresel\.systems: HTTP 504.*private\.coffee: still working on the first try/);
+    expect(most).toBe(1);
+    expect(open).toBe(0);
+  });
+
   it("sends the query form-encoded with an identifying User-Agent", async () => {
     let seen: RequestInit | undefined;
     const fetchImpl = jest.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {

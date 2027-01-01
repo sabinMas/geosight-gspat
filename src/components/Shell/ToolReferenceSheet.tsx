@@ -22,6 +22,7 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { cn } from "@/lib/utils";
 
 // ── Data ──────────────────────────────────────────────────────────────────────
@@ -183,7 +184,7 @@ function ToolCard({ tool }: { tool: ToolEntry }) {
         <div className="flex items-center gap-2">
           <span className="text-sm font-semibold text-[var(--foreground)]">{tool.name}</span>
           {tool.shortcut && (
-            <kbd className="rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-panel)] px-2 py-0.5 font-[var(--font-jetbrains-mono)] text-[11px] text-[var(--muted-foreground)]">
+            <kbd className="rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-panel)] px-2 py-0.5 font-[var(--font-jetbrains-mono)] text-xs text-[var(--muted-foreground)]">
               {tool.shortcut}
             </kbd>
           )}
@@ -191,7 +192,7 @@ function ToolCard({ tool }: { tool: ToolEntry }) {
         <p className="mt-1 text-sm leading-6 text-[var(--foreground-soft)]">{tool.description}</p>
         {tool.tip && (
           <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-            <span className="font-medium text-[var(--accent)]">Tip:</span> {tool.tip}
+            <span className="font-medium text-[var(--accent-text)]">Tip:</span> {tool.tip}
           </p>
         )}
       </div>
@@ -200,6 +201,8 @@ function ToolCard({ tool }: { tool: ToolEntry }) {
 }
 
 export function ToolReferenceSheet({ open, onClose }: ToolReferenceSheetProps) {
+  const dialogRef = useDialogFocus<HTMLElement>(open, onClose);
+
   if (!open) return null;
 
   return (
@@ -212,7 +215,9 @@ export function ToolReferenceSheet({ open, onClose }: ToolReferenceSheetProps) {
       />
 
       <section
-        className="relative z-10 flex w-full max-w-3xl flex-col overflow-hidden rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--background-elevated)] shadow-[var(--shadow-panel)]"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative z-10 outline-none flex w-full max-w-3xl flex-col overflow-hidden rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--background-elevated)] shadow-[var(--shadow-panel)]"
         style={{ maxHeight: "min(90vh, 800px)" }}
         role="dialog"
         aria-modal="true"
@@ -223,7 +228,7 @@ export function ToolReferenceSheet({ open, onClose }: ToolReferenceSheetProps) {
           <div>
             <div className="eyebrow">Help</div>
             <h2 className="mt-1 flex items-center gap-2 text-xl font-semibold text-[var(--foreground)]">
-              <BookOpen className="h-5 w-5 text-[var(--accent)]" />
+              <BookOpen className="h-5 w-5 text-[var(--accent-text)]" />
               Tool reference
             </h2>
             <p className="mt-1 text-sm text-[var(--muted-foreground)]">

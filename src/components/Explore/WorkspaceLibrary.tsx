@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { WORKSPACE_CARD_GROUPS } from "@/lib/workspace-cards";
+import { cardLabel, cardSummary, WORKSPACE_CARD_GROUPS } from "@/lib/workspace-cards";
 import { cn } from "@/lib/utils";
 import { WorkspaceCardDefinition, WorkspaceCardId } from "@/types";
 import { WorkspaceCardIcon } from "./WorkspaceCardIcon";
@@ -28,7 +28,7 @@ export function WorkspaceLibrary({
     const normalized = query.trim().toLowerCase();
     const filtered = normalized
       ? cards.filter((card) =>
-          [card.title, card.summary, card.category]
+          [cardLabel(card), cardSummary(card), card.title, card.summary, card.category]
             .join(" ")
             .toLowerCase()
             .includes(normalized),
@@ -45,10 +45,10 @@ export function WorkspaceLibrary({
     <section className="space-y-4">
       <div className="rounded-[2rem] border border-[color:var(--border-soft)] bg-[var(--surface-panel)] p-5 shadow-[var(--shadow-panel)] backdrop-blur-xl">
         <div className="space-y-2">
-          <div className="eyebrow">Evidence library</div>
-          <h2 className="text-2xl font-semibold text-[var(--foreground)]">Choose supporting analysis panels</h2>
+          <div className="eyebrow">More cards</div>
+          <h2 className="text-2xl font-semibold text-[var(--foreground)]">Pick the cards you want</h2>
           <p className="text-sm leading-6 text-[var(--muted-foreground)]">
-            Add or hide evidence panels without losing focus on the active map task.
+            Add a card to keep it in the list, or open it now.
           </p>
         </div>
 
@@ -57,7 +57,7 @@ export function WorkspaceLibrary({
           <Input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search panels"
+            placeholder="Search cards"
             className="pl-11"
           />
         </div>
@@ -67,8 +67,8 @@ export function WorkspaceLibrary({
         <div className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-raised)] p-6 text-center">
           <p className="text-sm text-[var(--foreground-soft)]">
             {query.trim()
-              ? `No panels match "${query}" for this lens.`
-              : "No panels available for this lens yet."}
+              ? `No cards match "${query}".`
+              : "No cards here yet."}
           </p>
           {query.trim() ? (
             <Button
@@ -103,14 +103,14 @@ export function WorkspaceLibrary({
                   >
                     <div className="flex items-start justify-between gap-4">
                       <div className="flex min-w-0 items-start gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] text-[var(--accent)]">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] text-[var(--accent-text)]">
                           <WorkspaceCardIcon icon={card.icon} className="h-4 w-4" />
                         </div>
                         <div>
-                          <div className="text-base font-semibold text-[var(--foreground)]" title={card.title}>{card.title}</div>
-                          <p className="mt-1 text-sm leading-6 text-[var(--muted-foreground)]">{card.summary}</p>
+                          <div className="text-base font-semibold text-[var(--foreground)]" title={card.title}>{cardLabel(card)}</div>
+                          <p className="mt-1 text-sm leading-6 text-[var(--muted-foreground)]">{cardSummary(card)}</p>
                           {card.questionAnswered ? (
-                            <p className="mt-1 text-xs italic leading-5 text-[var(--muted-foreground)]/70">
+                            <p className="mt-1 text-xs italic leading-5 text-[var(--muted-foreground)]">
                               Answers: {card.questionAnswered}
                             </p>
                           ) : null}
@@ -129,7 +129,7 @@ export function WorkspaceLibrary({
                         className="rounded-full"
                         onClick={() => onOpenCard(card.id)}
                       >
-                        Open in workbench
+                        Open card
                       </Button>
                       <Button
                         type="button"
@@ -138,7 +138,7 @@ export function WorkspaceLibrary({
                         className="rounded-full"
                         onClick={() => onToggleCard(card.id, !visible)}
                       >
-                        {visible ? "Hide panel" : "Add panel"}
+                        {visible ? "Hide card" : "Add card"}
                       </Button>
                     </div>
                   </div>

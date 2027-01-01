@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { ExternalRequestTimeoutError, fetchWithTimeout } from "@/lib/network";
 import { calculateProfileScore } from "@/lib/scoring";
@@ -8,6 +8,8 @@ import { DEFAULT_GLOBE_VIEW } from "@/lib/starter-regions";
 import { describeSavedAge, findSavedBrief, roundCoordinate, saveBrief } from "@/lib/offline-briefs";
 import { fetchFieldAccess, mergeFieldAccess, needsFieldAccess } from "@/lib/field-access";
 import { fetchDeviceWeather, mergeDeviceWeather, needsDeviceWeather } from "@/lib/weather-fallback";
+import { useFreshAlerts } from "@/hooks/useFreshAlerts";
+import { needsFreshAlerts, withLatestAlerts } from "@/lib/fresh-alerts";
 import { withFreshWeather } from "@/lib/weather-freshness";
 import {
   fetchLidarTerrain,
@@ -15,8 +17,8 @@ import {
   needsLidarTerrain,
   type LidarCheck,
 } from "@/lib/lidar-terrain";
-import { isInsideUs3depBounds } from "@/lib/map-layers";
 import { fetchLandStatus, mergeLandStatus, needsLandStatus, type LandCheck } from "@/lib/land-status";
+import { isInOrNearUs } from "@/lib/us-territory";
 import { Coordinates, GeodataResult, MissionProfile, SiteScore } from "@/types";
 
 const GEODATA_REQUEST_TIMEOUT_MS = 18_000;
@@ -86,7 +88,10 @@ async function fetchGeodataForPoint(lat: number, lng: number, requestKey: string
       throw new Error("GeoSight couldn't load this location right now.");
     }
 
-    const data = withFreshWeather((await response.json()) as GeodataResult);
+    const data = withLatestAlerts(withFreshWeather((await response.json()) as GeodataResult), {
+      lat: roundCoordinate(lat),
+      lng: roundCoordinate(lng),
+    });
     geodataCache.set(requestKey, {
       data,
       cachedAt: Date.now(),
@@ -119,8 +124,22 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
   const lidarTriedRef = useRef<string | null>(null);
   const landTriedRef = useRef<string | null>(null);
   const [fieldAccessFailedKey, setFieldAccessFailedKey] = useState<string | null>(null);
-  const [lidarCheckedKey, setLidarCheckedKey] = useState<string | null>(null);
+  // How the last LiDAR check without LiDAR ended, and for which spot.
+  const [lidarMiss, setLidarMiss] = useState<{ key: string; status: "none" | "failed" } | null>(null);
+  const [lidarAttempt, setLidarAttempt] = useState(0);
   const [landFailedKey, setLandFailedKey] = useState<string | null>(null);
+
+  /**
+   * A lookup ended empty. A slow one for the last spot must not overwrite this
+   * spot's result; it is asked again if the person goes back there.
+   */
+  const settleMiss = useCallback(
+    (triedRef: { current: string | null }, requestKey: string, record: () => void) => {
+      if (lastRequestKeyRef.current === requestKey) record();
+      else if (triedRef.current === requestKey) triedRef.current = null;
+    },
+    [],
+  );
 
   useEffect(() => {
     const isDefaultView =
@@ -241,9 +260,9 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
       })
       .catch((err) => {
         console.warn("[field-access] lookup from this device failed:", err);
-        setFieldAccessFailedKey(requestKey);
+        settleMiss(fieldAccessTriedRef, requestKey, () => setFieldAccessFailedKey(requestKey));
       });
-  }, [geodata, online, savedBriefAt, coords.lat, coords.lng]);
+  }, [geodata, online, savedBriefAt, coords.lat, coords.lng, settleMiss]);
 
   // When the server came back without weather (usually Open-Meteo's per-address
   // limit), ask Open-Meteo from this device and fold the forecast into the brief.
@@ -291,8 +310,13 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
     const lng = coords.lng;
 
     fetchLidarTerrain({ lat, lng })
-      .then((lidar) => {
-        if (!lidar) return;
+      .then((result) => {
+        if (result.status !== "lidar") {
+          const status = result.status;
+          settleMiss(lidarTriedRef, requestKey, () => setLidarMiss({ key: requestKey, status }));
+          return;
+        }
+        const lidar = result.terrain;
         const cached = geodataCache.get(requestKey);
         if (cached) {
           const merged = mergeLidarTerrain(cached.data, lidar);
@@ -305,11 +329,22 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
       })
       .catch((err) => {
         console.warn("[lidar] slope from this device failed:", err);
-      })
-      .finally(() => {
-        setLidarCheckedKey(requestKey);
+        settleMiss(lidarTriedRef, requestKey, () => setLidarMiss({ key: requestKey, status: "failed" }));
       });
-  }, [geodata, online, savedBriefAt, coords.lat, coords.lng]);
+  }, [geodata, online, savedBriefAt, coords.lat, coords.lng, lidarAttempt, settleMiss]);
+
+  /** Ask USGS again after a check that got no answer. */
+  const retryLidarCheck = useCallback(() => {
+    lidarTriedRef.current = null;
+    setLidarMiss(null);
+    setLidarAttempt((attempt) => attempt + 1);
+  }, []);
+
+  // A check that failed on a dropped signal starts over when the signal is back.
+  const lidarFailed = lidarMiss?.status === "failed";
+  useEffect(() => {
+    if (!online && lidarFailed) retryLidarCheck();
+  }, [online, lidarFailed, retryLidarCheck]);
 
   // PAD-US answers browsers directly, so check land status from this device
   // and keep it with the saved brief for when there's no signal.
@@ -339,9 +374,29 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
       })
       .catch((err) => {
         console.warn("[land-status] PAD-US lookup from this device failed:", err);
-        setLandFailedKey(requestKey);
+        settleMiss(landTriedRef, requestKey, () => setLandFailedKey(requestKey));
       });
-  }, [geodata, online, savedBriefAt, coords.lat, coords.lng]);
+  }, [geodata, online, savedBriefAt, coords.lat, coords.lng, settleMiss]);
+
+  // The brief can be an hour old, so weather alerts are checked on their own.
+  useFreshAlerts({
+    lat: roundCoordinate(coords.lat),
+    lng: roundCoordinate(coords.lng),
+    enabled: online && savedBriefAt === null && needsFreshAlerts(geodata),
+    apply: (change) => {
+      const requestKey = `${roundCoordinate(coords.lat)}:${roundCoordinate(coords.lng)}`;
+      const cached = geodataCache.get(requestKey);
+      if (cached) {
+        const merged = change(cached.data);
+        geodataCache.set(requestKey, { data: merged, cachedAt: cached.cachedAt });
+        // Keep the brief's own age: only the alerts are newer.
+        saveBrief(coords.lat, coords.lng, merged, undefined, cached.cachedAt);
+      }
+      if (lastRequestKeyRef.current === requestKey) {
+        setGeodata((current) => (current ? change(current) : current));
+      }
+    },
+  });
 
   useEffect(() => {
     if (!geodata) {
@@ -358,24 +413,24 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
   let lidarCheck: LidarCheck = "unknown";
   if (geodata?.terrainDerivatives?.source === "usgs_3dep_lidar") {
     lidarCheck = "lidar";
-  } else if (geodata && isInsideUs3depBounds(coords.lat, coords.lng)) {
-    if (lidarCheckedKey === currentKey) {
-      lidarCheck = "none";
+  } else if (geodata && isInOrNearUs(coords.lat, coords.lng)) {
+    if (lidarMiss?.key === currentKey) {
+      lidarCheck = lidarMiss.status;
     } else if (online && savedBriefAt === null) {
       lidarCheck = "checking";
     }
   }
 
   let landCheck: LandCheck = "unknown";
-  if (geodata?.landStatus) {
-    landCheck = "done";
-  } else if (geodata && !isInsideUs3depBounds(coords.lat, coords.lng)) {
+  if (geodata && !isInOrNearUs(coords.lat, coords.lng)) {
     landCheck = "outside";
+  } else if (geodata?.landStatus) {
+    landCheck = "done";
   } else if (landFailedKey === currentKey) {
     landCheck = "failed";
   } else if (geodata && online && savedBriefAt === null) {
     landCheck = "checking";
   }
 
-  return { geodata, score, loading, error, savedBriefAt, fieldAccessFailed, landCheck, lidarCheck };
+  return { geodata, score, loading, error, savedBriefAt, fieldAccessFailed, landCheck, lidarCheck, retryLidarCheck };
 }

@@ -12,6 +12,9 @@ import {
 import { WorkspaceCardShell } from "@/components/Explore/WorkspaceCardShell";
 import { TrustSummaryPanel } from "@/components/Source/TrustSummaryPanel";
 import { summarizeSourceTrust } from "@/lib/source-trust";
+import { describeAlertTiming } from "@/lib/alert-wording";
+import { alertBadge, NEARBY_DISASTER_KM, nearbyDisasters } from "@/lib/disaster-alerts";
+import { ALERTS_OUTSIDE, ALERTS_UNCHECKED, checkWeatherAlerts } from "@/lib/weather-watch";
 import { GeodataResult, GdacsAlertSummaryItem, NwsAlertItem } from "@/types";
 
 interface DisasterAlertsCardProps {
@@ -122,17 +125,6 @@ function nwsSeverityClasses(severity: string) {
 
 function NwsAlertRow({ alert }: { alert: NwsAlertItem }) {
   const classes = nwsSeverityClasses(alert.severity);
-  // NWS "expires" is when this message lapses; "ends" is when the hazard is expected to end.
-  const endTime = alert.ends ?? alert.expires;
-  const expires = endTime
-    ? new Date(endTime).toLocaleString(undefined, {
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-      })
-    : null;
-
   return (
     <div className={`rounded-[1.25rem] border p-3 ${classes}`}>
       <div className="flex items-start justify-between gap-2">
@@ -149,8 +141,8 @@ function NwsAlertRow({ alert }: { alert: NwsAlertItem }) {
           </div>
           <div className="mt-1 text-xs text-[var(--muted-foreground)] line-clamp-1">
             {alert.areaDesc}
-            {expires ? ` · until ${expires}` : ""}
           </div>
+          <div className="mt-1 text-xs text-[var(--foreground)] first-letter:uppercase">{describeAlertTiming(alert)}</div>
           {alert.headline ? (
             <p className="mt-1 text-xs leading-5 text-[var(--foreground)] opacity-75 line-clamp-2">
               {alert.headline}
@@ -173,112 +165,115 @@ function NwsAlertRow({ alert }: { alert: NwsAlertItem }) {
   );
 }
 
-function headerBadge(totalAlerts: number, redAlerts: number, orangeAlerts: number) {
-  if (redAlerts > 0) {
-    return (
-      <div className="inline-flex items-center gap-2 rounded-full border border-[color:var(--danger-border)] bg-[var(--danger-soft)] px-4 py-1.5 text-sm font-semibold text-[var(--danger-foreground)]">
-        {redAlerts} Red-level alert{redAlerts > 1 ? "s" : ""} active
-      </div>
-    );
-  }
-  if (orangeAlerts > 0) {
-    return (
-      <div className="inline-flex items-center gap-2 rounded-full border border-[color:var(--warning-border)] bg-[var(--warning-soft)] px-4 py-1.5 text-sm font-semibold text-[var(--warning-foreground)]">
-        {orangeAlerts} elevated alert{orangeAlerts > 1 ? "s" : ""} active
-      </div>
-    );
-  }
-  if (totalAlerts > 0) {
-    return (
-      <div className="inline-flex items-center gap-2 rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-4 py-1.5 text-sm font-semibold text-[var(--foreground)]">
-        {totalAlerts} active alert{totalAlerts > 1 ? "s" : ""}
-      </div>
-    );
-  }
-  return (
-    <div className="inline-flex items-center gap-2 rounded-full border border-[color:var(--success-border)] bg-[var(--success-soft)] px-4 py-1.5 text-sm font-semibold text-[var(--foreground)]">
-      No active alerts
-    </div>
-  );
-}
+const BADGE_TONES = {
+  red: "border-[color:var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger-foreground)]",
+  orange: "border-[color:var(--warning-border)] bg-[var(--warning-soft)] text-[var(--warning-foreground)]",
+  neutral: "border-[color:var(--border-soft)] bg-[var(--surface-soft)] text-[var(--foreground)]",
+};
 
 export function DisasterAlertsCard({ geodata }: DisasterAlertsCardProps) {
   if (!geodata) {
     return (
-      <WorkspaceCardShell eyebrow="Global disaster feed" title="Live disaster alerts" loading={true} />
+      <WorkspaceCardShell eyebrow="Alerts" title="Live disaster alerts" loading={true} />
     );
   }
 
-  const { hazardAlerts, weatherAlerts } = geodata;
-  const sources = [geodata.sources.hazardAlerts, geodata.sources.weatherAlerts];
+  const { hazardAlerts } = geodata;
+  const sources = [geodata.sources.weatherAlerts, geodata.sources.hazardAlerts];
   const trustSummary = summarizeSourceTrust(sources, "Disaster alerts");
+  const local = checkWeatherAlerts(geodata);
+  const nearby = nearbyDisasters(hazardAlerts);
+  const farFeatured = (hazardAlerts?.featuredAlerts ?? []).filter(
+    (alert) => !nearby.some((other) => other.eventId === alert.eventId && other.episodeId === alert.episodeId),
+  );
+  const badge = alertBadge(local, hazardAlerts);
 
   return (
     <WorkspaceCardShell
-      eyebrow="Global disaster feed"
+      eyebrow="Alerts"
       title="Live disaster alerts"
-      error={!hazardAlerts ? "GDACS alert feed unavailable for this location." : null}
       headerExtra={
-        hazardAlerts
-          ? headerBadge(
-              hazardAlerts.totalCurrentAlerts,
-              hazardAlerts.redCurrentAlerts,
-              hazardAlerts.orangeCurrentAlerts,
-            )
-          : null
+        <div
+          className={`inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-semibold ${BADGE_TONES[badge.tone]}`}
+        >
+          {badge.text}
+        </div>
       }
     >
+      {/* Official weather alerts for this spot, whether or not GDACS answered */}
+      <div className="space-y-2">
+        <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
+          At this spot (National Weather Service)
+        </div>
+        {local.state === "active" ? (
+          local.alerts.map((alert) => <NwsAlertRow key={alert.id} alert={alert} />)
+        ) : (
+          <p className="text-sm leading-6 text-[var(--muted-foreground)]">
+            {local.state === "none"
+              ? "No weather alerts for this spot."
+              : local.state === "outside"
+                ? ALERTS_OUTSIDE
+                : ALERTS_UNCHECKED}
+          </p>
+        )}
+      </div>
+
+      {nearby.length > 0 ? (
+        <div className="space-y-2">
+          <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
+            Within {NEARBY_DISASTER_KM} km (GDACS)
+          </div>
+          {nearby.map((alert) => (
+            <AlertRow key={`${alert.eventId}-${alert.episodeId}`} alert={alert} />
+          ))}
+        </div>
+      ) : null}
+
       {hazardAlerts ? (
         <>
-          {/* Summary stat row */}
           {hazardAlerts.totalCurrentAlerts > 0 && (
-            <div className="grid grid-cols-3 gap-3">
-              <div className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4 text-center">
-                <div className="text-2xl font-semibold text-[var(--foreground)]">
-                  {hazardAlerts.totalCurrentAlerts}
-                </div>
-                <div className="mt-1 text-xs text-[var(--muted-foreground)]">Active alerts</div>
+            <div className="space-y-2">
+              <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
+                Worldwide right now (GDACS)
               </div>
-              <div className="rounded-[1.5rem] border border-[color:var(--warning-border)] bg-[var(--warning-soft)] p-4 text-center">
-                <div className="text-2xl font-semibold text-[var(--warning-foreground)]">
-                  {hazardAlerts.elevatedCurrentAlerts}
-                </div>
-                <div className="mt-1 text-xs text-[var(--muted-foreground)]">Elevated (Orange+)</div>
-              </div>
-              <div className="rounded-[1.5rem] border border-[color:var(--danger-border)] bg-[var(--danger-soft)] p-4 text-center">
-                <div className="text-2xl font-semibold text-[var(--danger-foreground)]">
-                  {hazardAlerts.redCurrentAlerts}
-                </div>
-                <div className="mt-1 text-xs text-[var(--muted-foreground)]">Critical (Red)</div>
+              <div className="grid grid-cols-3 gap-3">
+                {[
+                  [hazardAlerts.totalCurrentAlerts, "Active alerts"],
+                  [hazardAlerts.elevatedCurrentAlerts, "Orange or Red"],
+                  [hazardAlerts.redCurrentAlerts, "Red"],
+                ].map(([count, label]) => (
+                  <div
+                    key={label}
+                    className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4 text-center"
+                  >
+                    <div className="text-2xl font-semibold text-[var(--foreground)]">{count}</div>
+                    <div className="mt-1 text-xs text-[var(--muted-foreground)]">{label}</div>
+                  </div>
+                ))}
               </div>
             </div>
           )}
 
-          {/* Alert list */}
-          {hazardAlerts.featuredAlerts.length > 0 ? (
+          {hazardAlerts.totalCurrentAlerts === 0 ? (
+            <p className="text-sm leading-6 text-[var(--muted-foreground)]">
+              GDACS lists no active disasters anywhere in the world right now.
+            </p>
+          ) : null}
+
+          {farFeatured.length > 0 ? (
             <div className="space-y-2">
               <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
-                Active events
+                Most serious elsewhere in the world
               </div>
-              {hazardAlerts.featuredAlerts.map((alert) => (
-                <AlertRow
-                  key={`${alert.eventId}-${alert.episodeId}`}
-                  alert={alert}
-                />
+              {farFeatured.map((alert) => (
+                <AlertRow key={`${alert.eventId}-${alert.episodeId}`} alert={alert} />
               ))}
             </div>
-          ) : (
-            <div className="rounded-[1.5rem] border border-[color:var(--success-border)] bg-[var(--success-soft)] p-5">
-              <p className="text-sm leading-6 text-[var(--foreground)]">
-                No active GDACS alerts are present in the current disaster feed. GeoSight monitors
-                GDACS for flood, earthquake, tropical cyclone, drought, and wildfire events at Orange
-                and Red alert levels.
-              </p>
-            </div>
-          )}
+          ) : null}
 
           {/* Nearest alert callout */}
           {hazardAlerts.nearestAlert &&
+            nearby.length === 0 &&
             !hazardAlerts.featuredAlerts.some(
               (a) =>
                 a.eventId === hazardAlerts.nearestAlert!.eventId &&
@@ -286,31 +281,23 @@ export function DisasterAlertsCard({ geodata }: DisasterAlertsCardProps) {
             ) && (
               <div className="space-y-2">
                 <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
-                  Nearest alert to search point
+                  Nearest to this spot
                 </div>
                 <AlertRow alert={hazardAlerts.nearestAlert} />
               </div>
             )}
-
-          {/* NWS weather alerts — US only */}
-          {weatherAlerts && weatherAlerts.totalAlerts > 0 && (
-            <div className="space-y-2">
-              <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
-                US weather alerts (NWS)
-              </div>
-              {weatherAlerts.alerts.map((alert) => (
-                <NwsAlertRow key={alert.id} alert={alert} />
-              ))}
-            </div>
-          )}
-
-          <TrustSummaryPanel
-            summary={trustSummary}
-            sources={sources}
-            note="GDACS (Global Disaster Alert and Coordination System) is a UN/EU joint initiative publishing live alert feeds for earthquakes, floods, tropical cyclones, droughts, and wildfires. GeoSight filters to Orange and Red-level events within the feed."
-          />
         </>
-      ) : null}
+      ) : (
+        <p className="text-sm leading-6 text-[var(--muted-foreground)]">
+          Couldn&apos;t reach the worldwide disaster feed (GDACS) just now.
+        </p>
+      )}
+
+      <TrustSummaryPanel
+        summary={trustSummary}
+        sources={sources}
+        note="Weather alerts come from the US National Weather Service. GDACS (Global Disaster Alert and Coordination System) is a UN and EU feed of earthquakes, floods, cyclones, droughts and wildfires for the whole world."
+      />
     </WorkspaceCardShell>
   );
 }

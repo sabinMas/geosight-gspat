@@ -31,8 +31,11 @@ export function FireHistoryCard({ geodata, lat, lng, appMode = "pro" }: FireHist
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Only whether a brief is loaded matters here. It changes every few minutes as alerts refresh.
+  const hasBrief = Boolean(geodata);
+
   useEffect(() => {
-    if (!geodata || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    if (!hasBrief || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
 
     setLoading(true);
     setError(null);
@@ -56,7 +59,7 @@ export function FireHistoryCard({ geodata, lat, lng, appMode = "pro" }: FireHist
       });
 
     return () => controller.abort();
-  }, [geodata, lat, lng]);
+  }, [hasBrief, lat, lng]);
 
   if (!geodata) {
     return (

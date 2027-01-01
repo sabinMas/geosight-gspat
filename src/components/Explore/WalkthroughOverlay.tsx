@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import type { WalkthroughStep } from "@/lib/demos/walkthrough";
 
 interface WalkthroughOverlayProps {
@@ -11,11 +12,13 @@ interface WalkthroughOverlayProps {
   onClose: () => void;
 }
 
+/** The target that's on screen; some exist twice, one hidden at each width. */
 function findTarget(target: string) {
-  return (
-    document.querySelector<HTMLElement>(`[data-walkthrough="${target}"]`) ??
-    document.getElementById(target)
-  );
+  const candidates = [
+    ...document.querySelectorAll<HTMLElement>(`[data-walkthrough="${target}"]`),
+    document.getElementById(target),
+  ];
+  return candidates.find((element) => element && element.getClientRects().length > 0) ?? null;
 }
 
 export function WalkthroughOverlay({
@@ -27,6 +30,7 @@ export function WalkthroughOverlay({
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
 
   const activeStep = steps[stepIndex] ?? null;
+  const dialogRef = useDialogFocus<HTMLElement>(open, onClose);
 
   useEffect(() => {
     if (!open) {
@@ -113,17 +117,20 @@ export function WalkthroughOverlay({
       )}
 
       <section
-        className="absolute z-10 w-[min(380px,calc(100vw-32px))] rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--background-elevated)] p-5 shadow-[var(--shadow-panel)]"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="absolute z-10 outline-none w-[min(380px,calc(100vw-32px))] rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--background-elevated)] p-5 shadow-[var(--shadow-panel)]"
         style={cardStyle}
         role="dialog"
         aria-modal="true"
         aria-label={`Walkthrough step ${stepIndex + 1}`}
       >
         <div className="flex items-start justify-between gap-4">
-          <div>
+          {/* Next keeps focus, so the new step has to be read out. */}
+          <div aria-live="polite">
             <div className="eyebrow">Guided walkthrough</div>
             <h2 className="mt-1 flex items-center gap-2 text-lg font-semibold text-[var(--foreground)]">
-              <Sparkles className="h-4 w-4 text-[var(--accent)]" />
+              <Sparkles className="h-4 w-4 text-[var(--accent-text)]" />
               {activeStep.title}
             </h2>
             <p className="mt-2 text-sm leading-6 text-[var(--foreground-soft)]">

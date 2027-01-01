@@ -9,6 +9,13 @@ import {
   getAgentConfig,
   isAgentId,
 } from "@/lib/agents/agent-config";
+import {
+  ACTIVE_FIRE_RADIUS_KM,
+  describeHeatSpots,
+  describeNearestHeatSpot,
+  FIRE_SEARCH_KM,
+} from "@/lib/fire-detections";
+import { describeFlood } from "@/lib/flood-risk";
 import { runAgentAnalysis } from "@/lib/groq";
 import { buildFallbackAssessment, formatLocationLabel } from "@/lib/geosight-assistant";
 import { getProfileById } from "@/lib/profiles";
@@ -216,7 +223,7 @@ function buildGeoGuideFallback(message: string, context?: GeoSightContext) {
     normalized.includes("ground") ||
     normalized.includes("provenance")
   ) {
-    return "Open the Source awareness view to inspect live providers, freshness, coverage, and fallback notes for the current place. That is the fastest way to understand what is directly grounded versus still limited in the current analysis.";
+    return "Open the card called Where this comes from. It lists every source for this place, how fresh it is, and what didn't answer.";
   }
 
   if (
@@ -224,11 +231,11 @@ function buildGeoGuideFallback(message: string, context?: GeoSightContext) {
     normalized.includes("factor") ||
     normalized.includes("breakdown")
   ) {
-    return "Use Mission score for the headline fit and Factor breakdown for the weighted reasoning behind it. If those panels are not already open, use Add panel to reveal them one at a time instead of switching the whole workspace into workbench mode.";
+    return "Open the card called Why this score. It shows what raised the score here, what lowered it, and what was left out. You can find it under More cards.";
   }
 
   if (normalized.includes("compare")) {
-    return "Use the Compare panel after you have saved at least two candidate sites from the current mission profile. GeoSight keeps comparison tucked away until you need it so the default workspace stays focused on one place first.";
+    return "Save at least two places, then press Compare in the top bar to see them side by side.";
   }
 
   return `You are currently in ${uiContext?.shellMode ?? "minimal"} mode with ${uiContext?.visiblePrimaryCardId ?? "the main location panel"} as the primary panel and supporting panels ${supportingViews}. Stay in the current shell for one-place reasoning, or open Add panel if you want to reveal a specific supporting panel without cluttering the workbench.`;
@@ -262,7 +269,6 @@ function buildGeoScribeFallback(message: string, context?: GeoSightContext) {
   const d = geo?.demographics ?? null;
   const am = geo?.amenities ?? null;
   const aq = geo?.airQuality ?? null;
-  const fl = geo?.floodZone ?? null;
   const sr = geo?.solarResource ?? null;
 
   const lat = context?.lat ?? geo?.coordinates?.lat;
@@ -302,7 +308,7 @@ function buildGeoScribeFallback(message: string, context?: GeoSightContext) {
     if (c.dailyLowTempC !== null) lines.push(`| Daily low | ${fmt(c.dailyLowTempC, "°C")} |`);
     if (c.precipitationMm !== null) lines.push(`| Precipitation | ${fmt(c.precipitationMm, "mm")} |`);
     if (c.windSpeedKph !== null) lines.push(`| Wind speed | ${fmt(c.windSpeedKph, "km/h")} |`);
-    if (c.coolingDegreeDays !== null) lines.push(`| Cooling degree days | ${fmtInt(c.coolingDegreeDays)} CDD |`);
+    if (c.coolingDegreeDays !== null) lines.push(`| Cooling degree days today | ${c.coolingDegreeDays} |`);
     if (c.weatherRiskSummary) lines.push("", `> ${c.weatherRiskSummary}`);
   }
 
@@ -321,9 +327,14 @@ function buildGeoScribeFallback(message: string, context?: GeoSightContext) {
     if (h.earthquakeCount30d !== null) lines.push(`| Earthquakes (30 d) | ${fmtInt(h.earthquakeCount30d)} |`);
     if (h.strongestEarthquakeMagnitude30d !== null) lines.push(`| Strongest quake | M${fmt(h.strongestEarthquakeMagnitude30d, "")} |`);
     if (h.nearestEarthquakeKm !== null) lines.push(`| Nearest quake | ${fmt(h.nearestEarthquakeKm, "km")} |`);
-    if (h.activeFireCount7d !== null) lines.push(`| Active fires (5 d) | ${fmtInt(h.activeFireCount7d)} |`);
-    if (h.nearestFireKm !== null) lines.push(`| Nearest fire | ${fmt(h.nearestFireKm, "km")} |`);
-    if (fl?.floodZone) lines.push(`| Flood zone | ${fl.label ?? fl.floodZone} |`);
+    const heatSpots = describeHeatSpots(h, "km");
+    if (heatSpots) {
+      lines.push(`| Satellite heat spots within ${ACTIVE_FIRE_RADIUS_KM} km (5 d) | ${heatSpots.value} |`);
+      lines.push(
+        `| Nearest heat spot | ${describeNearestHeatSpot(h, "km") ?? `None within ${FIRE_SEARCH_KM} km`} |`,
+      );
+    }
+    if (geo) lines.push(`| Flood zone | ${describeFlood(geo)} |`);
   }
 
   if (sr) {
@@ -341,7 +352,12 @@ function buildGeoScribeFallback(message: string, context?: GeoSightContext) {
     lines.push(`| Signal | Value |`, `|---|---|`);
     if (d.countyName) lines.push(`| County | ${d.countyName}${d.stateCode ? `, ${d.stateCode}` : ""} |`);
     if (d.population) lines.push(`| Population | ${fmtInt(d.population)} |`);
-    if (d.medianHouseholdIncome) lines.push(`| Median household income | $${fmtInt(d.medianHouseholdIncome)} |`);
+    if (d.medianHouseholdIncome) {
+      const currency = geo?.sources?.demographics?.provider === "Eurostat" ? "€" : "$";
+      const label =
+        d.geographicGranularity === "county" ? "Median household income" : (d.incomeDefinition ?? "Income");
+      lines.push(`| ${label} | ${currency}${fmtInt(d.medianHouseholdIncome)} |`);
+    }
     if (d.medianHomeValue) lines.push(`| Median home value | $${fmtInt(d.medianHomeValue)} |`);
   }
 
@@ -362,7 +378,7 @@ function buildGeoScribeFallback(message: string, context?: GeoSightContext) {
     "- Report mode: **deterministic** — structured from live GeoSight data bundle",
     "- Method: direct synthesis of fetched signals and deterministic scoring",
     "- Use posture: screening and briefing depth, not final engineering or regulatory diligence",
-    "- For source freshness and coverage detail, open the Source awareness card",
+    "- To see how fresh each source is, open the card called Where this comes from",
     "", "---", "",
     "## Limitations",
     "- Proxy heuristics and limited-coverage signals are flagged in the score factor breakdown",

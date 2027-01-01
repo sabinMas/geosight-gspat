@@ -73,6 +73,19 @@ export function describeWayToSpot(fix: UserFix, spot: Coordinates): string {
   return `Spot is ${describeDistance(km)} ${compassPoint(bearingDeg(fix, spot))} of you`;
 }
 
+/** A brief this close to the pin counts as the pin's own. */
+const SAME_BRIEF_M = 50;
+
+/**
+ * Where the brief on screen was made, when that isn't the pin: a saved brief
+ * can come from up to a mile away. Null when it's the pin's own brief.
+ */
+export function describeBriefOffset(briefSpot: Coordinates, pin: Coordinates): string | null {
+  const km = distanceKm(pin, briefSpot);
+  if (km * 1000 <= SAME_BRIEF_M) return null;
+  return `This brief is for a spot ${describeDistance(km)} ${compassPoint(bearingDeg(pin, briefSpot))} of your pin.`;
+}
+
 /** The accuracy circle around the user, for the map. */
 export function accuracyCircle(fix: UserFix): GeoJSON.FeatureCollection {
   if (typeof fix.accuracyM !== "number" || fix.accuracyM <= 0) {

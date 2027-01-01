@@ -5,8 +5,12 @@ import { ChevronDown, ChevronUp, MessageSquareText } from "lucide-react";
 import { AgentPanelProvider, useAgentPanel } from "@/context/AgentPanelContext";
 import { useRightPanel } from "@/context/RightPanelContext";
 import { Button } from "@/components/ui/button";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { cn } from "@/lib/utils";
 import AgentChat from "./AgentChat";
+
+/** The chat covers most of a phone, so it holds focus there. Beside the map it doesn't. */
+const coversScreen = () => window.matchMedia("(max-width: 1023px)").matches;
 
 function AgentPanelDrawer() {
   const { openChat, openDefaultPanel, panelOpen, setPanelOpen, uiContext } = useAgentPanel();
@@ -36,6 +40,12 @@ function AgentPanelDrawer() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [panelOpen, setPanelOpen]);
 
+  const dialogRef = useDialogFocus<HTMLDivElement>(
+    canShowPanel && panelOpen,
+    () => setPanelOpen(false),
+    coversScreen,
+  );
+
   if (!canShowPanel) {
     return null;
   }
@@ -44,15 +54,20 @@ function AgentPanelDrawer() {
     <>
       <div
         id="geosight-agent-panel"
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-label="Ask GeoSight"
         className={cn(
-          "fixed bottom-4 z-40 w-[420px] max-w-[calc(100vw-2rem)] transform-gpu transition-all duration-300 ease-out md:right-6",
-          rightPanelOpen ? "xl:right-[calc(380px+1rem)]" : "xl:right-16",
-          "right-4",
+          "map-frame fixed bottom-4 right-4 z-40 w-[420px] max-w-[calc(100vw-2rem)] transform-gpu transition-all duration-300 ease-out md:right-6 lg:right-[var(--map-right)]",
           panelOpen
             ? "translate-y-0 opacity-100"
             : "pointer-events-none translate-y-4 opacity-0",
+          "outline-none",
         )}
+        data-right-panel={rightPanelOpen ? "open" : "closed"}
         aria-hidden={!panelOpen}
+        inert={!panelOpen}
       >
         <div className="glass-panel h-[480px] max-h-[60vh] rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-overlay-light)] px-4 pb-4 pt-4 md:px-5">
           <div className="flex h-full flex-col gap-4">
@@ -65,7 +80,7 @@ function AgentPanelDrawer() {
                   Ask about the active place
                 </h2>
                 <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-                  Run analysis, ask follow-up questions, or generate a grounded report from the current location context.
+                  Ask about the spot, or have a report written from its readings.
                 </p>
               </div>
 
@@ -91,11 +106,11 @@ function AgentPanelDrawer() {
           type="button"
           variant="secondary"
           className={cn(
-            // Phones use the Ask button in the bottom sheet instead.
-            "fixed bottom-4 z-50 hidden h-12 rounded-full lg:inline-flex border border-[color:var(--border-soft)] bg-[var(--surface-overlay-light)] px-4 shadow-[var(--shadow-panel)] transition-all duration-300 ease-out md:px-5 backdrop-blur-lg",
-            rightPanelOpen ? "xl:right-[calc(380px+1rem)]" : "xl:right-16",
-            "right-4",
+            // Phones use the Ask button in the bottom sheet instead. On a
+            // computer it sits above the location card and under the 2D/3D switch.
+            "map-frame fixed z-50 hidden h-12 lg:bottom-[calc(5rem+var(--map-tour-card))] lg:right-[var(--map-right)] xl:bottom-[calc(6rem+var(--map-tour-card))] rounded-full lg:inline-flex border border-[color:var(--border-soft)] bg-[var(--surface-overlay-light)] px-4 shadow-[var(--shadow-panel)] transition-all duration-300 ease-out md:px-5 backdrop-blur-lg",
           )}
+          data-right-panel={rightPanelOpen ? "open" : "closed"}
           onClick={() => {
             if (panelOpen) setPanelOpen(false);
             openChat();

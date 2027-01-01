@@ -1,6 +1,11 @@
+import { startsLater } from "@/lib/alert-wording";
+import { describeHeatSpots } from "@/lib/fire-detections";
+import { alertLevelRank, nearbyDisasters } from "@/lib/disaster-alerts";
 import { DEFAULT_PROFILE } from "@/lib/profiles";
+import { describeFlood } from "@/lib/flood-risk";
 import { buildRagContext, injectRagIntoMessages } from "@/lib/rag/inject";
 import { CoreMessage } from "@/lib/rag/types";
+import { checkWeatherAlerts } from "@/lib/weather-watch";
 import { formatDistanceKm, getNearestStreamGauge } from "@/lib/stream-gauges";
 import {
   AnalyzeRequestBody,
@@ -533,11 +538,16 @@ function formatAlertTime(value: string | null) {
   return trimmed;
 }
 
-export function describeWeatherAlerts(geodata?: GeodataResult | null) {
+export function describeWeatherAlerts(geodata?: GeodataResult | null, now: Date = new Date()) {
   if (!geodata) return null;
   const summary = geodata.weatherAlerts;
   if (!summary) {
-    return "National Weather Service alerts are currently unavailable for this spot (US only).";
+    return geodata.sources?.weatherAlerts?.status === "unavailable"
+      ? "National Weather Service alerts only cover the US, so official weather alerts were not checked for this spot."
+      : "National Weather Service alerts could not be checked for this spot just now, so there may be some in effect.";
+  }
+  if (!summary.alerts.length && checkWeatherAlerts(geodata, now).state === "unchecked") {
+    return "The latest check of National Weather Service alerts for this spot failed, so there may be some in effect.";
   }
   if (!summary.alerts.length) {
     return "Active weather alerts (National Weather Service, direct live): none in effect for this spot right now.";
@@ -545,10 +555,12 @@ export function describeWeatherAlerts(geodata?: GeodataResult | null) {
   const listed = summary.alerts.slice(0, 4).map((alert) => {
     const ends = formatAlertTime(alert.ends ?? alert.expires);
     const headline = alert.headline?.trim();
-    return `${alert.event} (${alert.severity.toLowerCase()} severity${ends ? `, until ${ends}` : ""})${headline ? `: ${headline}` : ""}`;
+    const later = startsLater(alert, now);
+    return `${alert.event} (${alert.severity.toLowerCase()} severity${later ? `, not started yet, starts ${alert.onset}` : ""}${ends ? `, until ${ends}` : ""})${headline ? `: ${headline}` : ""}`;
   });
+  const checkedAt = geodata.sources?.weatherAlerts?.lastUpdated;
   const more = summary.totalAlerts > listed.length ? `; plus ${summary.totalAlerts - listed.length} more` : "";
-  return `ACTIVE WEATHER ALERTS (National Weather Service, direct live) — ${summary.totalAlerts} in effect for this spot: ${listed.join(" | ")}${more}.`;
+  return `ACTIVE WEATHER ALERTS (National Weather Service${checkedAt ? `, checked ${checkedAt}` : ""}): ${summary.totalAlerts} issued for this spot: ${listed.join(" | ")}${more}.`;
 }
 
 const COMPASS_POINTS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
@@ -558,11 +570,13 @@ function describeSlope(geodata?: GeodataResult | null) {
   if (!geodata) return null;
   if (!terrain || terrain.slopeDegrees === null) return "Slope at this spot is currently unavailable.";
   const source =
-    terrain.source === "usgs_3dep_10m"
-      ? "USGS 3DEP bare-earth 10 m"
-      : terrain.source === "mapzen_30m"
-        ? "global 30 m elevation model"
-        : "elevation model";
+    terrain.source === "usgs_3dep_lidar"
+      ? "USGS 3DEP LiDAR"
+      : terrain.source === "usgs_3dep_10m"
+        ? "USGS 3DEP bare-earth 10 m"
+        : terrain.source === "mapzen_30m"
+          ? "global 30 m elevation model"
+          : "elevation model";
   const faces =
     terrain.aspectDegrees !== null && terrain.slopeDegrees >= 2
       ? `, facing ${COMPASS_POINTS[Math.round(terrain.aspectDegrees / 45) % 8]}`
@@ -574,22 +588,32 @@ function describeSlope(geodata?: GeodataResult | null) {
   return `Slope at this spot (${source}, derived live): about ${Math.round(terrain.slopeDegrees)} degrees${faces}${relief}.`;
 }
 
+/** Who really supplied a reading, as the brief's own source list records it. */
+function sourceName(
+  geodata: GeodataResult | null | undefined,
+  key: "elevation" | "climate",
+  fallback: string,
+) {
+  return geodata?.sources?.[key]?.provider ?? fallback;
+}
+
 function buildSupportedFacts(payload: AnalyzeRequestBody) {
   const topLandCover = pickTopLandCover(payload.geodata);
   const nearestGauge = getNearestStreamGauge(payload.geodata);
+  const heatSpots = payload.geodata?.hazards ? describeHeatSpots(payload.geodata.hazards, "km") : null;
 
   return [
     describeWeatherAlerts(payload.geodata),
     payload.geodata?.elevationMeters !== null && payload.geodata?.elevationMeters !== undefined
-      ? `Elevation is about ${payload.geodata.elevationMeters} m. (Mapbox DEM, direct live)`
+      ? `Elevation is about ${payload.geodata.elevationMeters} m. (${sourceName(payload.geodata, "elevation", "elevation model")}, direct live)`
       : "Elevation is currently unavailable.",
     describeSlope(payload.geodata),
     payload.geodata?.climate?.currentTempC !== null &&
     payload.geodata?.climate?.currentTempC !== undefined
-      ? `Current weather snapshot (Open-Meteo, direct live): ${payload.geodata.climate.currentTempC.toFixed(1)} C now, wind ${payload.geodata.climate.windSpeedKph ?? "unknown"} km/h, AQI ${payload.geodata.climate.airQualityIndex ?? "unknown"}.`
+      ? `Current weather snapshot (${sourceName(payload.geodata, "climate", "weather service")}, direct live): ${payload.geodata.climate.currentTempC.toFixed(1)} C now, wind ${payload.geodata.climate.windSpeedKph ?? "unknown"} km/h, AQI ${payload.geodata.climate.airQualityIndex ?? "unknown"}.`
       : "Current weather snapshot is currently unavailable.",
     payload.geodata?.weatherForecast?.length
-      ? `7-day weather forecast (Open-Meteo, direct live): ${payload.geodata.weatherForecast
+      ? `7-day weather forecast (${sourceName(payload.geodata, "climate", "weather service")}, direct live): ${payload.geodata.weatherForecast
           .slice(0, 7)
           .map(
             (day, i) =>
@@ -597,10 +621,9 @@ function buildSupportedFacts(payload: AnalyzeRequestBody) {
           )
           .join(" | ")}.`
       : "7-day weather forecast is currently unavailable.",
-    payload.geodata?.hazards?.activeFireCount7d !== null &&
-    payload.geodata?.hazards?.activeFireCount7d !== undefined
-      ? `Wildfire proximity (NASA FIRMS, direct live): ${payload.geodata.hazards.activeFireCount7d} active fire detections within range over the last 5 days; nearest fire ${payload.geodata.hazards.nearestFireKm !== null ? `${payload.geodata.hazards.nearestFireKm.toFixed(0)} km away` : "distance unknown"}.`
-      : "NASA FIRMS wildfire proximity data is currently unavailable (fire proximity score defaults to 0).",
+    heatSpots
+      ? `Wildfire proximity (NASA FIRMS, direct live): ${heatSpots.sentence}`
+      : "NASA FIRMS wildfire proximity could not be checked, so it is unknown whether fires are burning nearby.",
     payload.geodata?.nearestWaterBody
       ? `Nearest mapped water feature (OpenStreetMap, derived live): ${payload.geodata.nearestWaterBody.name} (${payload.geodata.nearestWaterBody.distanceKm ?? "unknown"} km).`
       : "Water proximity is currently unavailable.",
@@ -619,12 +642,13 @@ function buildSupportedFacts(payload: AnalyzeRequestBody) {
       ? payload.geodata.floodZone.source === "glofas"
         ? `River discharge context (GloFAS via Open-Meteo, derived live — global): ${payload.geodata.floodZone.dischargeRiskLabel ?? "Unknown"} discharge — peak ${payload.geodata.floodZone.peakDischargeCms?.toFixed(0) ?? "unknown"} m³/s (7-day forecast). Scale: Low <50 / Moderate 50–500 / Significant 500–2,000 / Major >2,000 m³/s.`
         : `FEMA flood zone (FEMA NFHL, derived live — US only): ${payload.geodata.floodZone.label}.`
-      : "Flood-zone or river-discharge context is currently unavailable.",
+      : null,
+    payload.geodata && payload.geodata.floodZone?.source !== "fema" ? `${describeFlood(payload.geodata)}.` : null,
     nearestGauge
       ? `Nearest USGS stream gauge (USGS NWIS, direct live): ${nearestGauge.siteName} (${formatDistanceKm(nearestGauge.distanceKm, "unknown distance")}) reporting ${nearestGauge.dischargeCfs ?? "unknown"} cfs.`
       : "USGS stream-gauge context is currently unavailable.",
     payload.geodata?.airQuality
-      ? `Nearest air-quality station (OpenAQ, direct live): ${payload.geodata.airQuality.stationName} with PM2.5 ${payload.geodata.airQuality.pm25 ?? "unknown"} ug/m3, PM10 ${payload.geodata.airQuality.pm10 ?? "unknown"} ug/m3, category ${payload.geodata.airQuality.aqiCategory}.`
+      ? `Nearest air-quality station (OpenAQ, direct live): ${payload.geodata.airQuality.stationName} with PM2.5 ${payload.geodata.airQuality.pm25 ?? "unknown"} ug/m3, PM10 ${payload.geodata.airQuality.pm10 ?? "unknown"} ug/m3, category ${payload.geodata.airQuality.aqiCategory}${payload.geodata.airQuality.measuredAt ? `, measured ${payload.geodata.airQuality.measuredAt}` : ""}.`
       : payload.geodata?.climate?.airQualityIndex !== null &&
           payload.geodata?.climate?.airQualityIndex !== undefined
         ? `OpenAQ station unavailable; Open-Meteo AQI is ${payload.geodata.climate.airQualityIndex}. (Open-Meteo, derived live)`
@@ -646,7 +670,7 @@ function buildSupportedFacts(payload: AnalyzeRequestBody) {
       ? `Mapped amenities (OpenStreetMap, derived live): ${payload.geodata.amenities.healthcareCount ?? "unknown"} healthcare sites, ${payload.geodata.amenities.transitStopCount ?? "unknown"} transit stops, ${payload.geodata.amenities.commercialCount ?? "unknown"} commercial venues, and ${payload.geodata.amenities.trailheadCount ?? "unknown"} mapped trailheads in the active analysis area.`
       : "Mapped amenity counts are currently unavailable.",
     topLandCover
-      ? `Dominant land cover signal (ML classification, derived live): ${topLandCover.label} (${topLandCover.value}%).`
+      ? `Dominant land cover (a count of land types people have mapped on OpenStreetMap, not a satellite reading): ${topLandCover.label} (${topLandCover.value}%).`
       : "Land cover is currently unavailable.",
     payload.geodata?.soilProfile &&
     Object.values(payload.geodata.soilProfile).some((v) => v !== null)
@@ -672,7 +696,7 @@ function buildSupportedFacts(payload: AnalyzeRequestBody) {
     payload.geodata?.climate?.coolingDegreeDays !== null &&
     payload.geodata?.climate?.coolingDegreeDays !== undefined &&
     payload.geodata?.climate?.averageTempC !== null
-      ? `Thermal load context (Open-Meteo, derived live): average temperature ${payload.geodata.climate.averageTempC?.toFixed(1) ?? "unknown"}°C, cooling degree days ${payload.geodata.climate.coolingDegreeDays}, wind ${payload.geodata.climate.windSpeedKph ?? "unknown"} km/h.`
+      ? `Thermal load context (Open-Meteo, derived live): today's average temperature ${payload.geodata.climate.averageTempC?.toFixed(1) ?? "unknown"}°C, today's cooling degree days ${payload.geodata.climate.coolingDegreeDays}, wind ${payload.geodata.climate.windSpeedKph ?? "unknown"} km/h.`
       : null,
     payload.geodata?.groundwater?.wellCount !== null &&
     payload.geodata?.groundwater?.wellCount !== undefined
@@ -739,17 +763,21 @@ function buildSchoolSummary(payload: AnalyzeRequestBody) {
 
 function buildHazardSummary(payload: AnalyzeRequestBody) {
   const isFloodRisk = payload.geodata?.floodZone?.isSpecialFloodHazard;
-  const contaminationCount = payload.geodata?.epaHazards?.superfundCount ?? 0;
+  // European results are ordinary registered industrial sites, not cleanup sites.
+  const contaminationCount =
+    payload.geodata?.epaHazards?.source === "eea" ? 0 : (payload.geodata?.epaHazards?.superfundCount ?? 0);
   const recentEarthquakes = payload.geodata?.hazards?.earthquakeCount30d ?? 0;
   const aqi = payload.geodata?.climate.airQualityIndex;
-  const elevatedGdacs = payload.geodata?.hazardAlerts?.elevatedCurrentAlerts ?? 0;
-  const redGdacs = payload.geodata?.hazardAlerts?.redCurrentAlerts ?? 0;
+  // GDACS lists the whole world. A cyclone in the Philippines is not a hazard in Kent.
+  const nearbyDisaster = nearbyDisasters(payload.geodata?.hazardAlerts)[0];
+  const nearbyLevel = nearbyDisaster ? alertLevelRank(nearbyDisaster) : 0;
+  const alertCheck = payload.geodata ? checkWeatherAlerts(payload.geodata) : null;
 
-  if (redGdacs > 0 || isFloodRisk || contaminationCount > 0 || (aqi !== null && aqi !== undefined && aqi >= 100)) {
+  if (alertCheck?.state === "active" || nearbyLevel === 3 || isFloodRisk || contaminationCount > 0 || (aqi !== null && aqi !== undefined && aqi >= 100)) {
     return "There are meaningful loaded hazard signals here, so this location should be treated as a review-first site rather than a clean yes/no candidate.";
   }
 
-  if (elevatedGdacs > 0 || recentEarthquakes > 0 || payload.geodata?.floodZone || payload.geodata?.epaHazards) {
+  if (nearbyLevel > 0 || recentEarthquakes > 0 || payload.geodata?.floodZone || payload.geodata?.epaHazards) {
     return "No single loaded hazard dominates yet, but GeoSight does have enough risk context to justify a closer look before making a final decision.";
   }
 
@@ -774,7 +802,7 @@ function buildTerrainSummary(payload: AnalyzeRequestBody) {
 
 function buildDevelopmentSummary(payload: AnalyzeRequestBody) {
   const roadKm = payload.geodata?.nearestRoad.distanceKm;
-  const floodLabel = payload.geodata?.floodZone?.label;
+  const floodLabel = payload.geodata?.floodZone?.source === "fema" ? payload.geodata.floodZone.label : null;
   const broadbandSignal =
     payload.geodata?.broadband?.kind === "regional_household_baseline"
       ? payload.geodata.broadband.fixedBroadbandCoveragePercent
@@ -851,8 +879,8 @@ export function buildFallbackAssessment(
   if (alerts?.alerts.length && responseMode !== "nearby_places") {
     const first = alerts.alerts[0];
     const ends = formatAlertTime(first.ends ?? first.expires);
-    const others = alerts.totalAlerts > 1 ? ` (${alerts.totalAlerts} alerts in effect)` : "";
-    return `Heads up: the National Weather Service has a ${first.event} in effect here${ends ? ` until ${ends}` : ""}${others}. ${answer}`;
+    const others = alerts.totalAlerts > 1 ? ` (${alerts.totalAlerts} alerts in all)` : "";
+    return `Heads up: the National Weather Service has a ${first.event} ${startsLater(first, new Date()) ? `for here, starting ${first.onset}` : "in effect here"}${ends ? ` until ${ends}` : ""}${others}. ${answer}`;
   }
   return answer;
 }

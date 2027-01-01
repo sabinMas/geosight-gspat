@@ -1,7 +1,7 @@
 import type { Coordinates, GeodataResult, TerrainDerivatives } from "@/types";
 import { fetchWithTimeout } from "@/lib/network";
-import { isInsideUs3depBounds } from "@/lib/map-layers";
 import { deriveFromWindow } from "@/lib/terrain-derivatives";
+import { isInOrNearUs } from "@/lib/us-territory";
 
 /**
  * 1 m LiDAR slope for a spot, read from this device.
@@ -240,24 +240,37 @@ export async function fetchElevationGrid(
   size: number,
   spacingM: number,
 ): Promise<(number | null)[] | null> {
-  if (!isInsideUs3depBounds(center.lat, center.lng)) return null;
+  if (!isInOrNearUs(center.lat, center.lng)) return null;
   const image = await get(buildElevationGridUrl(center, size, spacingM), (r) => r.arrayBuffer());
   const grid = image ? parseFloat32Tiff(image) : null;
   return grid && grid.width === size && grid.height === size ? grid.values : null;
 }
 
-/**
- * LiDAR terrain for a spot, or null where 3DEP has no LiDAR or the service
- * doesn't answer.
- */
-export async function fetchLidarTerrain(center: Coordinates): Promise<TerrainDerivatives | null> {
-  if (!isInsideUs3depBounds(center.lat, center.lng)) return null;
+/** What the LiDAR check found. "failed" means USGS didn't answer, which says nothing about the spot. */
+export type LidarResult =
+  | { status: "lidar"; terrain: TerrainDerivatives }
+  | { status: "none" }
+  | { status: "failed" };
+
+/** LiDAR terrain for a spot, keeping "USGS has none here" apart from "USGS didn't answer". */
+export async function fetchLidarTerrain(center: Coordinates): Promise<LidarResult> {
+  if (!isInOrNearUs(center.lat, center.lng)) return { status: "none" };
   const [image, catalog] = await Promise.all([
     get(buildElevationImageUrl(center), (r) => r.arrayBuffer()),
     get(buildCatalogQueryUrl(center), (r) => r.json() as Promise<unknown>),
   ]);
+  // ArcGIS reports its own errors in the body of a 200, without a features list.
+  if (!Array.isArray((catalog as { features?: unknown } | null)?.features)) return { status: "failed" };
+  if (!hasLidar(parseCatalog(catalog))) return { status: "none" };
   const grid = image ? parseFloat32Tiff(image) : null;
-  return lidarTerrainFrom(grid?.width === 3 && grid.height === 3 ? grid.values : null, catalog);
+  // The catalog lists LiDAR here, so a missing image is a failed read, not a "no".
+  if (grid?.width !== 3 || grid.height !== 3) return { status: "failed" };
+  const terrain = lidarTerrainFrom(grid.values, catalog);
+  return terrain ? { status: "lidar", terrain } : { status: "none" };
+}
+
+function hasLidar(survey: LidarSurvey | null): survey is LidarSurvey & { resolutionM: number } {
+  return survey !== null && survey.resolutionM !== null && survey.resolutionM <= MAX_LIDAR_RESOLUTION_M;
 }
 
 export function lidarTerrainFrom(
@@ -266,7 +279,7 @@ export function lidarTerrainFrom(
 ): TerrainDerivatives | null {
   if (!window3x3) return null;
   const survey = parseCatalog(catalog);
-  if (!survey || survey.resolutionM === null || survey.resolutionM > MAX_LIDAR_RESOLUTION_M) return null;
+  if (!hasLidar(survey)) return null;
   const derived = deriveFromWindow(window3x3, LIDAR_SAMPLE_SPACING_M, {
     source: "usgs_3dep_lidar",
     resolutionM: survey.resolutionM,
@@ -276,7 +289,7 @@ export function lidarTerrainFrom(
 }
 
 export function needsLidarTerrain(g: GeodataResult, center: Coordinates): boolean {
-  return g.terrainDerivatives?.source !== "usgs_3dep_lidar" && isInsideUs3depBounds(center.lat, center.lng);
+  return g.terrainDerivatives?.source !== "usgs_3dep_lidar" && isInOrNearUs(center.lat, center.lng);
 }
 
 /** Put LiDAR slope in the brief, keeping 10 m numbers for anything LiDAR lacks. */
@@ -325,10 +338,10 @@ export function formatResolution(resolutionM: number): string {
 
 /**
  * Where the LiDAR check for the selected spot stands: LiDAR found, still
- * checking, checked and none found, or not known (offline, outside the US,
- * or a saved brief).
+ * checking, checked and none found, USGS didn't answer, or not known
+ * (offline, outside the US, or a saved brief).
  */
-export type LidarCheck = "lidar" | "checking" | "none" | "unknown";
+export type LidarCheck = "lidar" | "checking" | "none" | "failed" | "unknown";
 
 /** One line naming the survey year and resolution under the selected spot. */
 export function describeSpotSurvey(
@@ -342,6 +355,7 @@ export function describeSpotSurvey(
       : `${resolution}LiDAR, survey year not listed`;
   }
   if (check === "checking") return "Checking for 1 m LiDAR here";
+  if (check === "failed") return "Couldn't reach USGS to check for LiDAR";
   if (check === "none") {
     return terrain?.resolutionM
       ? `About ${formatResolution(terrain.resolutionM)} elevation, no 1 m LiDAR found here`

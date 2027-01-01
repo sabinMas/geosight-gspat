@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { NEARBY_PLACE_CATEGORY_LABELS } from "@/lib/nearby-places";
-import { fetchNearbyPlaces } from "@/lib/overpass";
+import { fetchNearbyPlaces } from "@/lib/nearby-search";
 import {
   applyRateLimit,
   clampNumber,
@@ -50,10 +50,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       {
         places,
-        source: places.length ? "live" : "unavailable",
-        error: places.length
-          ? null
-          : "No live OpenStreetMap results matched this category near the selected location.",
+        // An empty list is a real answer: OpenStreetMap replied and has nothing mapped here.
+        source: "live",
+        error: null,
       },
       {
         headers: {
@@ -67,11 +66,11 @@ export async function GET(request: NextRequest) {
       {
         places: [],
         source: "unavailable",
-        error: "Live nearby places are temporarily unavailable.",
+        error: "OpenStreetMap didn't answer just now. There may still be places here, so try again in a minute.",
       },
       {
         headers: {
-          "Cache-Control": "s-maxage=300, stale-while-revalidate=600",
+          "Cache-Control": "s-maxage=60",
           ...rateLimitHeaders(rateLimit),
         },
       },

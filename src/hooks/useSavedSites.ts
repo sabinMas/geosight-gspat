@@ -54,9 +54,9 @@ export function useSavedSites(activeProfileId: string) {
     () =>
       allSites
         .filter((site) => site.profileId === normalizedProfileId)
-        .sort((a, b) => b.score.total - a.score.total),
+        .sort((a, b) => (b.score.total ?? -1) - (a.score.total ?? -1)),
     [allSites, normalizedProfileId],
   );
 
-  return { sites, addSite, setSites: setSitesForProfile, isSyncing: false };
+  return { sites, allSites, addSite, setSites: setSitesForProfile, isSyncing: false };
 }

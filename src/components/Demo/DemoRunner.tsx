@@ -4,13 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import type { DemoScenario } from "@/lib/demo-scenarios";
+import { demoStepsFor, type DemoScenario } from "@/lib/demo-scenarios";
 import type { WorkspaceCardId } from "@/types";
 
 interface DemoRunnerProps {
   scenario: DemoScenario;
   dataReady: boolean;
   onOpenCard: (cardId: WorkspaceCardId) => void;
+  /** Turn the map's forest vs bare earth split on or off for the step. */
+  onForestSwipe?: (on: boolean | undefined) => void;
   onStop: () => void;
 }
 
@@ -38,7 +40,9 @@ function useAnchorRect(targetId: string | undefined, stepKey: number) {
 
     const update = () => {
       const el = document.querySelector(`[data-demo-id="${targetId}"]`);
-      setRect(el ? el.getBoundingClientRect() : null);
+      const box = el?.getBoundingClientRect();
+      // Hidden at this width: the step still reads fine without a ring.
+      setRect(box && box.width > 0 && box.height > 0 ? box : null);
     };
 
     const pollInitial = () => {
@@ -201,52 +205,16 @@ function Arrow({ placement }: { placement: Placement }) {
   );
 }
 
-function ProgressBar({ duration, stepKey }: { duration: number; stepKey: number }) {
-  const [pct, setPct] = useState(100);
-  const startRef = useRef<number | null>(null);
-  const rafRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    setPct(100);
-    startRef.current = null;
-    if (duration <= 0) return;
-
-    const tick = (now: number) => {
-      if (startRef.current === null) startRef.current = now;
-      const elapsed = now - startRef.current;
-      const remaining = Math.max(0, 1 - elapsed / duration);
-      setPct(remaining * 100);
-      if (remaining > 0) rafRef.current = requestAnimationFrame(tick);
-    };
-
-    rafRef.current = requestAnimationFrame(tick);
-    return () => {
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-    };
-  }, [stepKey, duration]);
-
-  if (duration <= 0) return null;
-
-  return (
-    <div className="h-0.5 w-full overflow-hidden rounded-full bg-[var(--border-soft)]">
-      <div
-        className="h-full rounded-full bg-[var(--accent)] transition-none"
-        style={{ width: `${pct}%` }}
-      />
-    </div>
-  );
-}
-
-export function DemoRunner({ scenario, dataReady, onOpenCard, onStop }: DemoRunnerProps) {
+export function DemoRunner({ scenario, dataReady, onOpenCard, onForestSwipe, onStop }: DemoRunnerProps) {
   const [stepIndex, setStepIndex] = useState(0);
   const [waitingForData, setWaitingForData] = useState(true);
-  const [viewport, setViewport] = useState(() => ({
-    width: typeof window === "undefined" ? 1280 : window.innerWidth,
-    height: typeof window === "undefined" ? 800 : window.innerHeight,
-  }));
+  const [viewport, setViewport] = useState({ width: 1280, height: 800 });
+  const calloutRef = useRef<HTMLDivElement | null>(null);
 
-  const step = scenario.steps[stepIndex];
-  const isLastStep = stepIndex >= scenario.steps.length - 1;
+  const phone = viewport.width < 1024;
+  const steps = useMemo(() => demoStepsFor(scenario, phone), [scenario, phone]);
+  const step = steps[Math.min(stepIndex, steps.length - 1)];
+  const isLastStep = stepIndex >= steps.length - 1;
   const isFirstStep = stepIndex === 0;
 
   useEffect(() => {
@@ -255,22 +223,39 @@ export function DemoRunner({ scenario, dataReady, onOpenCard, onStop }: DemoRunn
 
   useEffect(() => {
     const onResize = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
+    onResize();
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  const rect = useAnchorRect(step.targetId, stepIndex);
+  const rect = useAnchorRect(phone ? undefined : step.targetId, stepIndex);
+
+  // On a phone the card sits on top of the brief sheet, so lift the map's
+  // buttons above it.
+  useEffect(() => {
+    const callout = calloutRef.current;
+    if (!phone || !callout || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => {
+      root.style.setProperty("--phone-tour-card", `${Math.round(callout.offsetHeight) + 12}px`);
+    });
+    observer.observe(callout);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--phone-tour-card");
+    };
+  }, [phone]);
 
   // Auto-scroll spotlighted element into view if off-screen.
   useEffect(() => {
-    if (!step.targetId || waitingForData) return;
+    if (phone || !step.targetId || waitingForData) return;
     const el = document.querySelector(`[data-demo-id="${step.targetId}"]`);
     if (!el) return;
     const r = el.getBoundingClientRect();
     if (r.top < 80 || r.bottom > viewport.height - 80) {
       (el as HTMLElement).scrollIntoView({ block: "center", behavior: "smooth" });
     }
-  }, [stepIndex, step.targetId, waitingForData, viewport.height]);
+  }, [stepIndex, step.targetId, waitingForData, viewport.height, phone]);
 
   const advance = useCallback(() => {
     if (isLastStep) {
@@ -284,41 +269,42 @@ export function DemoRunner({ scenario, dataReady, onOpenCard, onStop }: DemoRunn
     setStepIndex((i) => Math.max(0, i - 1));
   }, []);
 
+  // Once per step; the parent's handlers change on every render.
+  const handlersRef = useRef({ onOpenCard, onForestSwipe });
   useEffect(() => {
-    if (!waitingForData && step.cardId) {
-      onOpenCard(step.cardId);
-    }
-  }, [stepIndex, waitingForData, step.cardId, onOpenCard]);
-
+    handlersRef.current = { onOpenCard, onForestSwipe };
+  });
   useEffect(() => {
-    if (waitingForData || step.duration <= 0) return;
-    const t = setTimeout(advance, step.duration);
-    return () => clearTimeout(t);
-  }, [stepIndex, waitingForData, step.duration, advance]);
+    if (waitingForData) return;
+    if (step.cardId) handlersRef.current.onOpenCard(step.cardId);
+    handlersRef.current.onForestSwipe?.(step.forestSwipe ?? false);
+  }, [waitingForData, step.cardId, step.forestSwipe, stepIndex]);
+  useEffect(() => () => handlersRef.current.onForestSwipe?.(undefined), []);
 
-  const { placement, style } = useMemo(
-    () => computePlacement(step.targetId ? rect : null, viewport.width, viewport.height),
-    [rect, viewport.width, viewport.height, step.targetId],
+  const { placement, style } = useMemo<ReturnType<typeof computePlacement>>(
+    () =>
+      phone
+        ? {
+            placement: "center",
+            style: { bottom: "calc(var(--phone-sheet-peek) + 0.5rem)", left: "0.75rem", right: "0.75rem" },
+          }
+        : computePlacement(step.targetId ? rect : null, viewport.width, viewport.height),
+    [phone, rect, viewport.width, viewport.height, step.targetId],
   );
 
   return (
     <>
-      {/* Backdrop — click outside to stop */}
-      <div
-        aria-hidden
-        onClick={onStop}
-        className="fixed inset-0 z-[86] bg-[rgba(4,10,18,0.4)]"
-      />
-
       {/* Spotlight ring */}
       {step.targetId && !waitingForData && <SpotlightRing rect={rect} />}
 
       {/* Callout */}
       <div
+        ref={calloutRef}
         role="dialog"
         aria-live="polite"
         aria-label={`${scenario.label} demo step ${stepIndex + 1}`}
-        className="fixed z-[89]"
+        // Under the phone's sheet, so opening the brief isn't blocked by the tour.
+        className={cn("fixed", phone ? "z-[31]" : "z-[89]")}
         style={{ ...style, maxHeight: "auto", overflow: "visible" }}
       >
         <div className="relative flex flex-col overflow-hidden rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--background-elevated)] shadow-[var(--shadow-panel)]">
@@ -329,8 +315,8 @@ export function DemoRunner({ scenario, dataReady, onOpenCard, onStop }: DemoRunn
             <div className="flex min-w-0 items-center gap-2">
               <span className="shrink-0 text-base">{scenario.icon}</span>
               <span className="eyebrow truncate">{scenario.label} tour</span>
-              <span className="shrink-0 rounded-full bg-[var(--surface-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--muted-foreground)]">
-                {stepIndex + 1}/{scenario.steps.length}
+              <span className="shrink-0 rounded-full bg-[var(--surface-soft)] px-2 py-0.5 text-xs font-medium text-[var(--muted-foreground)]">
+                {stepIndex + 1}/{steps.length}
               </span>
             </div>
             <Button
@@ -369,7 +355,7 @@ export function DemoRunner({ scenario, dataReady, onOpenCard, onStop }: DemoRunn
             <div className="flex items-center justify-between gap-3 border-t border-[color:var(--border-soft)] px-4 py-3">
               {/* Step dots */}
               <div className="flex items-center gap-1.5">
-                {scenario.steps.map((_, i) => (
+                {steps.map((_, i) => (
                   <button
                     key={i}
                     type="button"
@@ -410,8 +396,6 @@ export function DemoRunner({ scenario, dataReady, onOpenCard, onStop }: DemoRunn
               </div>
             </div>
           )}
-
-          {!waitingForData && <ProgressBar duration={step.duration} stepKey={stepIndex} />}
         </div>
       </div>
     </>

@@ -1,3 +1,6 @@
+import { alertLevelRank, NEARBY_DISASTER_KM, nearbyDisasters } from "@/lib/disaster-alerts";
+import { describeHeatSpots } from "@/lib/fire-detections";
+import { describeFlood, floodLevel } from "@/lib/flood-risk";
 import { GeodataResult, GdacsAlertSummary } from "@/types";
 
 export interface ResilienceDomain {
@@ -25,7 +28,7 @@ function scoreFlood(geodata: GeodataResult): ResilienceDomain {
       score: 50,
       weight,
       status: "unknown",
-      detail: "Flood zone data unavailable",
+      detail: describeFlood(geodata),
     };
   }
 
@@ -40,14 +43,14 @@ function scoreFlood(geodata: GeodataResult): ResilienceDomain {
     };
   }
 
-  if (floodZone.floodZone === "X") {
+  if (floodLevel(floodZone) === "low") {
     return {
       key: "flood",
       label: "Flood",
       score: 90,
       weight,
       status: "good",
-      detail: "Minimal flood hazard (Zone X)",
+      detail: `Outside FEMA's high-risk areas (Zone ${floodZone.floodZone})`,
     };
   }
 
@@ -57,7 +60,7 @@ function scoreFlood(geodata: GeodataResult): ResilienceDomain {
     score: 50,
     weight,
     status: "caution",
-    detail: "Moderate flood hazard zone",
+    detail: floodZone.label,
   };
 }
 
@@ -90,10 +93,10 @@ function scoreSeismic(geodata: GeodataResult): ResilienceDomain {
 
 function scoreFire(geodata: GeodataResult): ResilienceDomain {
   const weight = 0.20;
-  const activeFireCount7d = geodata.hazards?.activeFireCount7d;
+  const heatSpots = geodata.hazards ? describeHeatSpots(geodata.hazards, "km") : null;
   const nearestFireKm = geodata.hazards?.nearestFireKm;
 
-  if (activeFireCount7d == null) {
+  if (heatSpots === null) {
     return {
       key: "fire",
       label: "Wildfire",
@@ -104,25 +107,25 @@ function scoreFire(geodata: GeodataResult): ResilienceDomain {
     };
   }
 
-  if (activeFireCount7d > 0 && nearestFireKm != null && nearestFireKm < 25) {
+  if (heatSpots.count > 0 && nearestFireKm != null && nearestFireKm < 25) {
     return {
       key: "fire",
       label: "Wildfire",
       score: 15,
       weight,
       status: "risk",
-      detail: `Active fire within ${nearestFireKm.toFixed(0)} km`,
+      detail: heatSpots.sentence,
     };
   }
 
-  if (activeFireCount7d > 0) {
+  if (heatSpots.count > 0) {
     return {
       key: "fire",
       label: "Wildfire",
       score: 45,
       weight,
       status: "caution",
-      detail: "Active fires detected in region",
+      detail: heatSpots.sentence,
     };
   }
 
@@ -132,7 +135,7 @@ function scoreFire(geodata: GeodataResult): ResilienceDomain {
     score: 85,
     weight,
     status: "good",
-    detail: "No active fires detected in 5-day window",
+    detail: heatSpots.sentence,
   };
 }
 
@@ -164,6 +167,7 @@ function scoreContamination(geodata: GeodataResult): ResilienceDomain {
   }
 
   const { nearestSuperfundDistanceKm, superfundCount, triCount } = hazards;
+  const siteLabel = hazards.source === "eea" ? "Registered industrial site" : "Superfund site";
 
   if (nearestSuperfundDistanceKm !== null && nearestSuperfundDistanceKm <= 5) {
     return {
@@ -172,7 +176,7 @@ function scoreContamination(geodata: GeodataResult): ResilienceDomain {
       score: 15,
       weight,
       status: "risk",
-      detail: `Superfund site within ${nearestSuperfundDistanceKm.toFixed(1)} km`,
+      detail: `${siteLabel} within ${nearestSuperfundDistanceKm.toFixed(1)} km`,
     };
   }
 
@@ -183,7 +187,7 @@ function scoreContamination(geodata: GeodataResult): ResilienceDomain {
       score: 50,
       weight,
       status: "caution",
-      detail: `Superfund site ${nearestSuperfundDistanceKm.toFixed(1)} km away`,
+      detail: `${siteLabel} ${nearestSuperfundDistanceKm.toFixed(1)} km away`,
     };
   }
 
@@ -194,7 +198,7 @@ function scoreContamination(geodata: GeodataResult): ResilienceDomain {
       score: 90,
       weight,
       status: "good",
-      detail: "No EPA sites in search area",
+      detail: hazards.source === "eea" ? "No registered industrial sites in search area" : "No EPA sites in search area",
     };
   }
 
@@ -263,36 +267,41 @@ function scoreAlerts(hazardAlerts: GdacsAlertSummary | null): ResilienceDomain {
     };
   }
 
-  if (hazardAlerts.redCurrentAlerts > 0) {
+  // The feed covers the whole world, so only disasters near the spot count against it.
+  const nearby = nearbyDisasters(hazardAlerts);
+  const worst = nearby[0];
+  const place = worst ? `${worst.alertLevel} ${worst.eventLabel.toLowerCase()} alert ${Math.round(worst.distanceKm ?? 0)} km away` : "";
+
+  if (worst && alertLevelRank(worst) === 3) {
     return {
       key: "alerts",
       label: "Disaster alerts",
       score: 25,
       weight,
       status: "risk",
-      detail: `${hazardAlerts.redCurrentAlerts} Red-level GDACS alert${hazardAlerts.redCurrentAlerts > 1 ? "s" : ""} active`,
+      detail: place,
     };
   }
 
-  if (hazardAlerts.elevatedCurrentAlerts > 0) {
+  if (worst && alertLevelRank(worst) === 2) {
     return {
       key: "alerts",
       label: "Disaster alerts",
       score: 50,
       weight,
       status: "caution",
-      detail: `${hazardAlerts.elevatedCurrentAlerts} elevated GDACS alert${hazardAlerts.elevatedCurrentAlerts > 1 ? "s" : ""} (Orange/Red)`,
+      detail: place,
     };
   }
 
-  if (hazardAlerts.totalCurrentAlerts > 10) {
+  if (worst) {
     return {
       key: "alerts",
       label: "Disaster alerts",
       score: 65,
       weight,
       status: "caution",
-      detail: `${hazardAlerts.totalCurrentAlerts} active GDACS alerts in feed`,
+      detail: place,
     };
   }
 
@@ -302,7 +311,7 @@ function scoreAlerts(hazardAlerts: GdacsAlertSummary | null): ResilienceDomain {
     score: 85,
     weight,
     status: "good",
-    detail: "No elevated disaster alerts in GDACS feed",
+    detail: `No GDACS disaster alerts within ${NEARBY_DISASTER_KM} km`,
   };
 }
 

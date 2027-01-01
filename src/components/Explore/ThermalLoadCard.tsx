@@ -112,16 +112,16 @@ function scoreCoolingDegreeDays(cdd: number | null): DriverScore {
       available: false,
     };
   }
-  // Lower CDD = better (less annual cooling energy needed). 0 pts at CDD ≥ 600.
-  const pts = Math.round(Math.max(0, Math.min(max, ((600 - cdd) / 600) * max)));
+  // Lower = better (less cooling needed today). 0 pts once today averages about 33 C.
+  const pts = Math.round(Math.max(0, Math.min(max, ((15 - cdd) / 15) * max)));
   const label =
-    cdd <= 100
-      ? `~${cdd} CDD/yr — very low cooling energy requirement`
-      : cdd <= 300
-        ? `~${cdd} CDD/yr — moderate cooling energy requirement`
-        : cdd <= 540
-          ? `~${cdd} CDD/yr — significant cooling energy requirement`
-          : `~${cdd} CDD/yr — high annual cooling energy demand`;
+    cdd === 0
+      ? "0 today: no cooling needed at today's average temperature"
+      : cdd <= 5
+        ? `${cdd} today: a little cooling needed`
+        : cdd <= 10
+          ? `${cdd} today: a fair amount of cooling needed`
+          : `${cdd} today: a lot of cooling needed`;
   return { label: "Cooling degree days", points: pts, maxPoints: max, detail: label, available: true };
 }
 
@@ -289,11 +289,11 @@ export function ThermalLoadCard({ geodata }: ThermalLoadCardProps) {
           <div className="mt-1 text-xs text-[var(--muted-foreground)]">Current</div>
         </div>
         <div className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4 text-center">
-          <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">Cooling days</div>
+          <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">Cooling degree days</div>
           <div className="mt-2 text-xl font-semibold text-[var(--foreground)]">
             {assessment.coolingDegreeDays !== null ? assessment.coolingDegreeDays : "—"}
           </div>
-          <div className="mt-1 text-xs text-[var(--muted-foreground)]">CDD proxy</div>
+          <div className="mt-1 text-xs text-[var(--muted-foreground)]">Today</div>
         </div>
         <div className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4 text-center">
           <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">Wind speed</div>

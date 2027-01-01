@@ -88,27 +88,26 @@ export function WorkspaceToolRail({
     <section
       className="space-y-4 rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--surface-panel)] p-4 shadow-[var(--shadow-panel)] backdrop-blur-lg"
       role="region"
-      aria-label="Analyst workbench tools"
+      aria-label="Tools"
     >
       <div className="space-y-1">
-        <SectionTitle>Workbench</SectionTitle>
-        <div className="text-sm font-semibold text-[var(--foreground)]">Analyst workbench</div>
+        <div className="text-sm font-semibold text-[var(--foreground)]">Tools</div>
         <p className="text-xs leading-5 text-[var(--muted-foreground)]">
-          Keep the map central, define the area of interest, and export handoff-ready geospatial outputs.
+          Choose which cards show on the right, and save or export what you found.
         </p>
       </div>
 
       <div className="space-y-2">
-        <SectionTitle>Shell</SectionTitle>
+        <SectionTitle>View</SectionTitle>
         <div className="grid grid-cols-2 gap-2">
           <Button
             type="button"
             size="sm"
             variant={shellMode !== "board" ? "default" : "secondary"}
             className="justify-start rounded-2xl"
-            aria-label="Focus mode — AI-guided exploration with core insights"
+            aria-label="Focus: one card at a time"
             aria-pressed={shellMode !== "board"}
-            title="Focus mode — AI-guided exploration"
+            title="One card at a time"
             onClick={onOpenFocused}
           >
             <Sparkles className="mr-1.5 h-3.5 w-3.5" />
@@ -119,27 +118,27 @@ export function WorkspaceToolRail({
             size="sm"
             variant={shellMode === "board" && viewMode === "board" ? "default" : "secondary"}
             className="justify-start rounded-2xl"
-            aria-label="Evidence board — compare analyses side-by-side"
+            aria-label="Cards: all your cards together"
             aria-pressed={shellMode === "board" && viewMode === "board"}
-            title="Evidence board — compare multiple locations"
+            title="All your cards together"
             onClick={onOpenWorkspace}
           >
             <Layers3 className="mr-1.5 h-3.5 w-3.5" />
-            Evidence
+            Cards
           </Button>
           <Button
             type="button"
             size="sm"
             variant={shellMode === "board" && viewMode === "library" ? "default" : "secondary"}
             className="col-span-2 justify-start rounded-2xl"
-            aria-label="Panels library — browse all available insight cards"
+            aria-label="More cards: see every card you can add"
             aria-pressed={shellMode === "board" && viewMode === "library"}
-            title="Panels library — all available cards"
+            title="Every card you can add"
             data-walkthrough="card-library"
             onClick={onOpenLibrary}
           >
             <Grid2x2 className="mr-1.5 h-3.5 w-3.5" />
-            Panels
+            More cards
           </Button>
         </div>
       </div>
@@ -147,7 +146,7 @@ export function WorkspaceToolRail({
       {/* Spatial tools moved to floating toolbar */}
 
       <div className="space-y-2">
-        <SectionTitle>Capture & export</SectionTitle>
+        <SectionTitle>Save & export</SectionTitle>
         <div className="space-y-2">
           <div className="grid grid-cols-2 gap-2">
             <Button
@@ -179,12 +178,12 @@ export function WorkspaceToolRail({
             size="sm"
             variant={captureMode ? "default" : "secondary"}
             className="w-full justify-start rounded-2xl"
-            aria-label={captureMode ? "Exit topographic capture mode" : "Enter topographic capture mode"}
+            aria-label={captureMode ? "Stop framing the map picture" : "Frame a map picture with a title and scale"}
             aria-pressed={captureMode}
             onClick={onToggleCaptureMode}
           >
             <Camera className="mr-1.5 h-3.5 w-3.5" />
-            {captureMode ? "Exit capture mode" : "Topographic capture"}
+            {captureMode ? "Done framing" : "Frame a map picture"}
           </Button>
 
           {captureMode ? (
@@ -192,19 +191,19 @@ export function WorkspaceToolRail({
               <Input
                 value={figureTitle}
                 onChange={(event) => onFigureTitleChange(event.target.value)}
-                placeholder="Figure title"
-                aria-label="Capture figure title"
+                placeholder="Title"
+                aria-label="Map picture title"
                 className="h-10 rounded-xl bg-[var(--surface-panel)] px-3"
               />
               <Input
                 value={figureSubtitle}
                 onChange={(event) => onFigureSubtitleChange(event.target.value)}
-                placeholder="Figure subtitle"
-                aria-label="Capture figure subtitle"
+                placeholder="Second line"
+                aria-label="Map picture second line"
                 className="h-10 rounded-xl bg-[var(--surface-panel)] px-3"
               />
               <p className="text-xs leading-5 text-[var(--muted-foreground)]">
-                Leave these blank to use the active location and mission profile automatically.
+                Leave these blank to use the place and the lens.
               </p>
             </div>
           ) : null}
@@ -227,7 +226,7 @@ export function WorkspaceToolRail({
               size="sm"
               variant="secondary"
               className="justify-start rounded-2xl"
-              aria-label="Export area of interest as GeoJSON"
+              aria-label="Download what you drew as GeoJSON"
               onClick={onExportGeoJson}
               disabled={exportBusy}
             >
@@ -239,7 +238,7 @@ export function WorkspaceToolRail({
               size="sm"
               variant="secondary"
               className="justify-start rounded-2xl"
-              aria-label="Export analysis tables"
+              aria-label="Download tables (CSV)"
               onClick={onExportCsv}
               disabled={exportBusy}
             >
@@ -251,7 +250,7 @@ export function WorkspaceToolRail({
               size="sm"
               variant="secondary"
               className="justify-start rounded-2xl"
-              aria-label="Capture map as PNG"
+              aria-label="Download the map as a PNG picture"
               onClick={onCapturePng}
               disabled={exportBusy}
             >
@@ -263,12 +262,12 @@ export function WorkspaceToolRail({
               size="sm"
               variant="secondary"
               className={cn("col-span-2 justify-start rounded-2xl", exportBusy && "opacity-80")}
-              aria-label="Export analyst ZIP bundle"
+              aria-label="Download everything as a ZIP"
               onClick={onExportBundle}
               disabled={exportBusy}
             >
               <FileArchive className="mr-1.5 h-3.5 w-3.5" />
-              {exportBusy ? "Bundling..." : "Analyst ZIP"}
+              {exportBusy ? "Packing..." : "Everything (ZIP)"}
             </Button>
           </div>
         </div>

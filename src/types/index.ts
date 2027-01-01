@@ -416,6 +416,8 @@ export interface GdacsAlertSummary {
   orangeCurrentAlerts: number;
   nearestAlert: GdacsAlertSummaryItem | null;
   featuredAlerts: GdacsAlertSummaryItem[];
+  /** Within 500 km of the spot, worst first. Missing on older saved briefs. */
+  nearbyAlerts?: GdacsAlertSummaryItem[];
 }
 
 export interface NwsAlertItem {
@@ -425,7 +427,10 @@ export interface NwsAlertItem {
   urgency: string;
   areaDesc: string;
   headline: string | null;
+  /** When the message was issued. */
   effective: string | null;
+  /** When the hazard itself starts, which can be a day or more later. */
+  onset?: string | null;
   expires: string | null;
   /** When the hazard itself is expected to end. `expires` is only when this message lapses. */
   ends?: string | null;
@@ -554,6 +559,12 @@ export interface RegionalBroadbandBaselineResult extends BroadbandResultBase {
 
 export type BroadbandResult = AddressBroadbandResult | RegionalBroadbandBaselineResult;
 
+/**
+ * How the FEMA flood zone lookup went: a zone came back, FEMA answered with no
+ * zone here, FEMA couldn't be reached, or the spot is outside the US.
+ */
+export type FemaFloodCheck = "mapped" | "unmapped" | "failed" | "outside";
+
 export interface FloodZoneResult {
   floodZone: string;
   isSpecialFloodHazard: boolean;
@@ -564,7 +575,7 @@ export interface FloodZoneResult {
   peakDischargeCms?: number | null;
   /** GloFAS only: qualitative tier — "Low" | "Moderate" | "Significant" | "Major" */
   dischargeRiskLabel?: string | null;
-  /** FEMA SFHA only: Base Flood Elevation in feet above NAVD88 (from NFHL layer 17) */
+  /** FEMA SFHA only: elevation in feet on the nearest Base Flood Elevation line within about 500 m (NFHL layer 16) */
   baseFloodElevationFt?: number | null;
 }
 
@@ -588,6 +599,8 @@ export interface AirQualityResult {
     | "Very Unhealthy"
     | "Hazardous";
   distanceKm: number;
+  /** When the station took the reading. Missing on older saved briefs. */
+  measuredAt?: string;
 }
 
 export interface EPAHazardResult {
@@ -647,8 +660,13 @@ export interface GeodataResult {
     earthquakeCount30d: number | null;
     strongestEarthquakeMagnitude30d: number | null;
     nearestEarthquakeKm: number | null;
+    /** Satellite heat spots within activeFireRadiusKm over the last 5 days. Read it through lib/fire-detections. */
     activeFireCount7d: number | null;
+    /** Missing on briefs saved when the count covered a much wider box. */
+    activeFireRadiusKm?: number;
+    /** Can be farther out than the counting radius. */
     nearestFireKm: number | null;
+    nearestFireBearingDeg?: number | null;
   };
   demographics: {
     countyName: string | null;
@@ -672,6 +690,7 @@ export interface GeodataResult {
   };
   broadband: BroadbandResult | null;
   floodZone: FloodZoneResult | null;
+  femaFloodCheck?: FemaFloodCheck;
   streamGauges: StreamGaugeResult[];
   groundwater: GroundwaterSummary;
   soilProfile: SoilProfile | null;
@@ -732,6 +751,8 @@ export interface TerrainDerivatives {
   aspectDegrees: number | null;
   terrainRuggednessIndex: number | null;
   relativeReliefM: number | null;
+  /** Elevation at the spot itself, the middle of the 3x3 window. */
+  centerElevationM?: number | null;
   /** Which elevation model the 3x3 window came from. */
   source?: "usgs_3dep_10m" | "mapzen_30m" | "usgs_3dep_lidar";
   /** Native resolution of the elevation data at the center, in meters, when known. */
@@ -836,7 +857,8 @@ export interface ElevationProfileSummary {
 export interface SiteFactorScore {
   key: SiteFactorKey;
   label: string;
-  score: number;
+  /** Null when the data for this factor didn't come back. */
+  score: number | null;
   weight: number;
   detail: string;
   evidenceKind?: ScoreEvidenceKind;
@@ -863,8 +885,12 @@ export interface BroadbandScoreSummary {
 }
 
 export interface SiteScore {
-  total: number;
+  /** Null when too little came back to give a number. */
+  total: number | null;
   recommendation: string;
+  /** How many of the profile's checks had data. Absent on scores saved before this was counted. */
+  checksKnown?: number;
+  checksTotal?: number;
   factors: SiteFactorScore[];
   broadband: BroadbandScoreSummary | null;
 }
@@ -926,6 +952,8 @@ export interface EarthquakeHistorySummary {
   countByYear: Record<string, number>;
   maxMag: number | null;
   totalCount: number;
+  /** True when USGS had more than one answer holds, so the counts are "at least". */
+  capped?: boolean;
   yearsSearched: number;
 }
 

@@ -5,6 +5,7 @@ import { WorkspaceCardShell } from "@/components/Explore/WorkspaceCardShell";
 import { TrustSummaryPanel } from "@/components/Source/TrustSummaryPanel";
 import { StatePanel } from "@/components/Status/StatePanel";
 import { summarizeSourceTrust } from "@/lib/source-trust";
+import { formatRain, formatWind, unitsFor, type UnitSystem } from "@/lib/units";
 import { GeodataResult, WeatherForecastDay } from "@/types";
 
 interface WeatherForecastCardProps {
@@ -20,27 +21,27 @@ function formatTempF(value: number | null) {
   return `${Math.round((value * 9) / 5 + 32)}\u00b0`;
 }
 
-function formatPrecip(mm: number | null) {
+function formatPrecip(mm: number | null, units: UnitSystem) {
   if (mm === null) return null;
   if (mm < 1) return "Trace";
-  return `${mm.toFixed(1)} mm`;
+  return formatRain(mm, units);
 }
 
 function getPrecipProbabilityTone(prob: number | null) {
   if (prob === null) return "text-[var(--muted-foreground)]";
-  if (prob >= 70) return "text-cyan-400";
-  if (prob >= 40) return "text-sky-400";
+  if (prob >= 70) return "font-semibold text-[var(--accent-text)]";
+  if (prob >= 40) return "text-[var(--accent-text)]";
   return "text-[var(--muted-foreground)]";
 }
 
 function getConditionTone(code: number | null) {
   if (code === null) return "text-[var(--muted-foreground)]";
-  if (code === 0 || code <= 2) return "text-amber-400";
-  if (code === 3) return "text-slate-400";
-  if (code <= 48) return "text-slate-400";
-  if (code <= 67 || (code >= 80 && code <= 82)) return "text-sky-400";
-  if (code <= 77 || (code >= 85 && code <= 86)) return "text-cyan-300";
-  if (code >= 95) return "text-orange-400";
+  if (code === 0 || code <= 2) return "text-[var(--warning-foreground)]";
+  if (code === 3) return "text-[var(--muted-foreground)]";
+  if (code <= 48) return "text-[var(--muted-foreground)]";
+  if (code <= 67 || (code >= 80 && code <= 82)) return "text-[var(--accent-text)]";
+  if (code <= 77 || (code >= 85 && code <= 86)) return "text-[var(--accent-text)]";
+  if (code >= 95) return "text-[var(--danger-foreground)]";
   return "text-[var(--muted-foreground)]";
 }
 
@@ -81,7 +82,10 @@ function ForecastRow({
 }
 
 export function WeatherForecastCard({ geodata }: WeatherForecastCardProps) {
-  const [useFahrenheit, setUseFahrenheit] = useState(false);
+  const units = unitsFor(geodata?.coordinates);
+  /** Set once the visitor picks; until then it goes by where the place is. */
+  const [pickedFahrenheit, setPickedFahrenheit] = useState<boolean | null>(null);
+  const useFahrenheit = pickedFahrenheit ?? units === "us";
 
   if (!geodata) {
     return (
@@ -98,10 +102,10 @@ export function WeatherForecastCard({ geodata }: WeatherForecastCardProps) {
       title="7-day forecast"
       headerExtra={
         <button
-          onClick={() => setUseFahrenheit((prev) => !prev)}
+          onClick={() => setPickedFahrenheit(!useFahrenheit)}
           className="self-start rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-raised)] px-3 py-1 text-xs text-[var(--muted-foreground)] transition hover:text-[var(--foreground)]"
         >
-          {useFahrenheit ? "°C" : "°F"}
+          {useFahrenheit ? "Show °C" : "Show °F"}
         </button>
       }
     >
@@ -148,7 +152,7 @@ export function WeatherForecastCard({ geodata }: WeatherForecastCardProps) {
                       {index === 0 ? "Today" : day.dayLabel}
                     </div>
                     <div className="text-[var(--muted-foreground)]">
-                      {day.windSpeedKph !== null ? `Wind ${Math.round(day.windSpeedKph)} km/h` : "—"}
+                      {day.windSpeedKph !== null ? `Wind ${formatWind(day.windSpeedKph, units)}` : "—"}
                     </div>
                     <div className="text-right text-[var(--muted-foreground)]">
                       {day.uvIndex !== null ? `UV ${day.uvIndex.toFixed(0)}` : "—"}
@@ -168,7 +172,7 @@ export function WeatherForecastCard({ geodata }: WeatherForecastCardProps) {
                         {index === 0 ? "Today" : day.dayLabel}
                       </div>
                       <div className="text-[var(--muted-foreground)]">
-                        {formatPrecip(day.precipitationMm) ?? "—"}
+                        {formatPrecip(day.precipitationMm, units) ?? "—"}
                       </div>
                     </div>
                   ))}

@@ -28,7 +28,7 @@ export function OldFeaturesBox({ coords }: { coords: Coordinates }) {
 
   return (
     <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
-      <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">Old features nearby</div>
+      <div className="text-xs uppercase tracking-wide text-[var(--muted-foreground)]">Old features nearby</div>
       {check === "idle" ? (
         <button
           type="button"
@@ -64,7 +64,7 @@ export function OldFeaturesBox({ coords }: { coords: Coordinates }) {
           ))}
         </ul>
       )}
-      <p className="mt-1 text-[11px] leading-4 text-[var(--muted-foreground)]">
+      <p className="mt-1 text-xs leading-4 text-[var(--muted-foreground)]">
         Mapped by people on OpenStreetMap, within about {radiusMi} mi. Turn on the bare-earth hillshade to look for
         their shapes. Many are on private land or protected: look, don&apos;t dig.
       </p>

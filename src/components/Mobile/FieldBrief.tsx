@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import type { GeodataResult } from "@/types";
+import { useState } from "react";
+import type { Coordinates, GeodataResult } from "@/types";
 import { OldFeaturesBox } from "@/components/Mobile/OldFeaturesBox";
+import { describeAlertLine } from "@/lib/alert-wording";
 import { describeSavedAge } from "@/lib/offline-briefs";
 import { formatResolution } from "@/lib/lidar-terrain";
+import { describeHeatSpots } from "@/lib/fire-detections";
 import { cn } from "@/lib/utils";
-import { BRIEF_TABS, defaultBriefTab, type BriefTab } from "@/lib/brief-tabs";
+import { BRIEF_TABS, type BriefTab } from "@/lib/brief-tabs";
+import { formatDistance, formatHeight, formatTemp, formatWind } from "@/lib/units";
 import { describeLandStatus, type LandCheck, type LandUse } from "@/lib/land-status";
 import { describeDaylight } from "@/lib/daylight";
 import { useSaddles, type SaddleCheck } from "@/hooks/useSaddles";
@@ -16,6 +19,7 @@ import type { Viewshed } from "@/lib/viewshed";
 import { spotFormats } from "@/lib/spot-formats";
 import { buildGpx, gpxFilename, spotLink, spotShareText } from "@/lib/gpx";
 import { downloadTextFile } from "@/lib/export";
+import { describeBriefOffset } from "@/lib/way-back";
 
 interface FieldBriefProps {
   geodata: GeodataResult | null;
@@ -23,7 +27,10 @@ interface FieldBriefProps {
   savedBriefAt: number | null;
   fieldAccessFailed?: boolean;
   landCheck?: LandCheck;
-  lensId?: string | null;
+  tab: BriefTab;
+  onTabChange: (tab: BriefTab) => void;
+  /** The pin itself. The brief's own coordinates are rounded, and a saved brief can be for another spot. */
+  spot?: Coordinates | null;
   /** The place name, for sharing the spot and naming its GPX waypoint. */
   spotName?: string | null;
 }
@@ -31,11 +38,11 @@ interface FieldBriefProps {
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 
 function fahrenheit(celsius: number | null | undefined): string | null {
-  return typeof celsius === "number" ? `${Math.round((celsius * 9) / 5 + 32)}°F` : null;
+  return typeof celsius === "number" ? formatTemp(celsius, "us") : null;
 }
 
 function feet(meters: number | null | undefined): string {
-  return typeof meters === "number" ? `${Math.round(meters * 3.28084).toLocaleString()} ft` : "";
+  return typeof meters === "number" ? formatHeight(meters, "us") : "";
 }
 
 function feetOrNull(meters: number | null | undefined): string | null {
@@ -43,7 +50,7 @@ function feetOrNull(meters: number | null | undefined): string | null {
 }
 
 function mph(kph: number | null | undefined): string | null {
-  return typeof kph === "number" ? `${Math.round(kph * 0.621371)} mph` : null;
+  return typeof kph === "number" ? formatWind(kph, "us") : null;
 }
 
 /** Why a reading is missing, in plain words, from the brief's own source notes. */
@@ -97,9 +104,7 @@ const KIND_LABELS: Record<string, string> = {
 };
 
 function miles(km: number): string {
-  const mi = km * 0.621371;
-  if (mi < 0.1) return `${Math.round(km * 3280.84 / 10) * 10} ft`;
-  return `${mi < 10 ? mi.toFixed(1) : Math.round(mi)} mi`;
+  return formatDistance(km, "us");
 }
 
 function accessLine(
@@ -140,15 +145,18 @@ function Stat({
   value,
   detail,
   missing,
+  wrapDetail = false,
 }: {
   label: string;
   value: string | null;
   detail?: string;
   missing?: string;
+  /** Show the whole detail instead of cutting it to one line. */
+  wrapDetail?: boolean;
 }) {
   return (
     <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
-      <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
+      <div className="text-xs uppercase tracking-wide text-[var(--muted-foreground)]">
         {label}
       </div>
       {value !== null ? (
@@ -157,7 +165,7 @@ function Stat({
             {value}
           </div>
           {detail ? (
-            <div className="truncate text-xs text-[var(--muted-foreground)]">{detail}</div>
+            <div className={cn("text-xs text-[var(--muted-foreground)]", wrapDetail ? "leading-4" : "truncate")}>{detail}</div>
           ) : null}
         </>
       ) : (
@@ -189,7 +197,7 @@ function AccessBox({
     if (fallback.length > 0) {
       return (
         <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
-          <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">Getting in</div>
+          <div className="text-xs uppercase tracking-wide text-[var(--muted-foreground)]">Getting in</div>
           <dl className="mt-1 grid grid-cols-[4.5rem_1fr] gap-x-2 gap-y-1 text-sm text-[var(--foreground)]">
             {fallback.map(([label, value]) => (
               <div key={label} className="contents">
@@ -198,7 +206,7 @@ function AccessBox({
               </div>
             ))}
           </dl>
-          <div className="mt-1 text-[11px] text-[var(--muted-foreground)]">
+          <div className="mt-1 text-xs text-[var(--muted-foreground)]">
             From a wider OpenStreetMap search. Trails couldn&apos;t be checked from this phone just now. Mapped is not
             the same as open to the public.
           </div>
@@ -224,7 +232,7 @@ function AccessBox({
   }
   return (
     <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
-      <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">Getting in</div>
+      <div className="text-xs uppercase tracking-wide text-[var(--muted-foreground)]">Getting in</div>
       <dl className="mt-1 grid grid-cols-[4.5rem_1fr] gap-x-2 gap-y-1 text-sm text-[var(--foreground)]">
         {rows.map(([label, value]) => (
           <div key={label} className="contents">
@@ -233,7 +241,7 @@ function AccessBox({
           </div>
         ))}
       </dl>
-      <div className="mt-1 text-[11px] text-[var(--muted-foreground)]">
+      <div className="mt-1 text-xs text-[var(--muted-foreground)]">
         Straight-line distances from OpenStreetMap. Mapped is not the same as open to the public.
       </div>
     </div>
@@ -264,13 +272,13 @@ function Forecast({ geodata, saved }: { geodata: GeodataResult; saved: boolean }
               <div className="text-sm tabular-nums text-[var(--foreground)]">
                 {fahrenheit(day.highTempC) ?? "–"} / {fahrenheit(day.lowTempC) ?? "–"}
               </div>
-              <div className="truncate text-[11px] text-[var(--muted-foreground)]">
+              <div className="truncate text-xs text-[var(--muted-foreground)]">
                 {[day.conditionLabel, typeof day.precipitationProbability === "number" && day.precipitationProbability >= 10 ? `${day.precipitationProbability}%` : null]
                   .filter(Boolean)
                   .join(", ")}
               </div>
               {typeof day.windSpeedKph === "number" ? (
-                <div className="text-[11px] text-[var(--muted-foreground)]">Wind to {mph(day.windSpeedKph)}</div>
+                <div className="text-xs text-[var(--muted-foreground)]">Wind to {mph(day.windSpeedKph)}</div>
               ) : null}
             </div>
           ))}
@@ -283,7 +291,7 @@ function Forecast({ geodata, saved }: { geodata: GeodataResult; saved: boolean }
         </p>
       ) : null}
       {fromNws ? (
-        <p className="text-[11px] leading-4 text-[var(--muted-foreground)]">
+        <p className="text-xs leading-4 text-[var(--muted-foreground)]">
           Forecast from the National Weather Service, because Open-Meteo didn&apos;t answer.
         </p>
       ) : null}
@@ -294,31 +302,34 @@ function Forecast({ geodata, saved }: { geodata: GeodataResult; saved: boolean }
 /** What PAD-US maps under the spot. Never says the land is legal to use. */
 function LandBox({ geodata, check, use = "hunt" }: { geodata: GeodataResult; check: LandCheck; use?: LandUse }) {
   const status = geodata.landStatus;
+  const outside = check === "outside";
   const rulesNote = use === "hunt" ? " and the state's hunting rules" : "";
-  if (!status) {
-    const reason =
-      check === "outside"
-        ? "Land status isn't checked outside the US yet."
-        : check === "failed"
-          ? "Couldn't reach PAD-US just now."
-          : check === "checking"
-            ? "Checking PAD-US for land status…"
-            : "Land status wasn't saved with this brief.";
+  // Older saved briefs can hold an empty PAD-US answer for a spot abroad, so "outside" wins.
+  if (!status || outside) {
+    const reason = outside
+      ? "Land status comes from PAD-US, which covers the US only."
+      : check === "failed"
+        ? "Couldn't reach PAD-US just now."
+        : check === "checking"
+          ? "Checking PAD-US for land status…"
+          : "Land status wasn't saved with this brief.";
     return (
       <p className="text-sm text-[var(--muted-foreground)]">
         {reason}{" "}
-        {use === "hunt"
-          ? "Confirm the ground is mapped as public and read the state's hunting rules before you go."
-          : "Check signs on the ground for who owns it before you go."}
+        {outside
+          ? "Check local maps and rules for who owns it before you go."
+          : use === "hunt"
+            ? "Confirm the ground is mapped as public and read the state's hunting rules before you go."
+            : "Check signs on the ground for who owns it before you go."}
       </p>
     );
   }
-  const { headline, detail } = describeLandStatus(status, use);
+  const { headline, detail } = describeLandStatus(status, use, geodata.coordinates);
   return (
     <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
       <p className="text-sm font-semibold text-[var(--foreground)]">{headline}</p>
       {detail ? <p className="text-sm text-[var(--muted-foreground)]">{detail}</p> : null}
-      <p className="mt-1 text-[11px] leading-4 text-[var(--muted-foreground)]">
+      <p className="mt-1 text-xs leading-4 text-[var(--muted-foreground)]">
         {status.source}. Boundaries can be off by tens of meters, so check signs on the ground{rulesNote} before you go.
       </p>
     </div>
@@ -327,20 +338,22 @@ function LandBox({ geodata, check, use = "hunt" }: { geodata: GeodataResult; che
 
 /** Low passes in nearby ridges, from bare-earth elevation. */
 function SaddleBox({ check, saddles }: { check: SaddleCheck; saddles: Saddle[] }) {
-  if (check === "idle" || check === "outside") return null;
+  if (check === "idle") return null;
   const status =
     check === "checking"
       ? "Looking for saddles in the ridges nearby…"
       : check === "offline"
         ? "Saddles need signal to look up."
-        : check === "failed"
-          ? "Couldn't read the elevation data for saddles just now."
-          : saddles.length === 0
-            ? "No clear saddles within about half a mile."
-            : null;
+        : check === "outside"
+          ? "Saddles come from USGS 3DEP elevation, which covers the US only."
+          : check === "failed"
+            ? "Couldn't read the elevation data for saddles just now."
+            : saddles.length === 0
+              ? "No clear saddles within about half a mile."
+              : null;
   return (
     <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
-      <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">Saddles nearby</div>
+      <div className="text-xs uppercase tracking-wide text-[var(--muted-foreground)]">Saddles nearby</div>
       {status ? (
         <p className="mt-1 text-sm text-[var(--muted-foreground)]">{status}</p>
       ) : (
@@ -355,7 +368,7 @@ function SaddleBox({ check, saddles }: { check: SaddleCheck; saddles: Saddle[] }
           ))}
         </ul>
       )}
-      <p className="mt-1 text-[11px] leading-4 text-[var(--muted-foreground)]">
+      <p className="mt-1 text-xs leading-4 text-[var(--muted-foreground)]">
         Low passes in a ridge, where animals and people often cross. Straight-line, from USGS 3DEP bare-earth elevation. A
         terrain shape, not a sighting.
       </p>
@@ -371,7 +384,7 @@ function ViewBox({ check, view, onRun }: { check: ViewCheck; view: Viewshed | nu
       : check === "offline"
         ? "The view check needs signal."
         : check === "outside"
-          ? "The view check uses USGS 3DEP elevation, which covers the US."
+          ? "The view check uses USGS 3DEP elevation, which covers the US only."
           : check === "failed"
             ? "Couldn't read the elevation data for the view just now."
             : null;
@@ -379,7 +392,7 @@ function ViewBox({ check, view, onRun }: { check: ViewCheck; view: Viewshed | nu
   const blocked = view?.sectors.filter((s) => s.farthestM < 150) ?? [];
   return (
     <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
-      <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">View from here</div>
+      <div className="text-xs uppercase tracking-wide text-[var(--muted-foreground)]">View from here</div>
       {check === "idle" ? (
         <button
           type="button"
@@ -409,7 +422,7 @@ function ViewBox({ check, view, onRun }: { check: ViewCheck; view: Viewshed | nu
           ) : null}
         </ul>
       ) : null}
-      <p className="mt-1 text-[11px] leading-4 text-[var(--muted-foreground)]">
+      <p className="mt-1 text-xs leading-4 text-[var(--muted-foreground)]">
         From USGS 3DEP bare-earth elevation at eye height. Trees and buildings aren&apos;t in this data, so the real view
         is often smaller.
       </p>
@@ -418,10 +431,18 @@ function ViewBox({ check, view, onRun }: { check: ViewCheck; view: Viewshed | nu
 }
 
 /** The spot's coordinates in the formats a GPS unit or paper map takes, each easy to copy. */
-function SpotBox({ geodata, spotName = null }: { geodata: GeodataResult; spotName?: string | null }) {
+function SpotBox({
+  spot,
+  elevationM,
+  spotName = null,
+}: {
+  spot: Coordinates;
+  elevationM: number | null;
+  spotName?: string | null;
+}) {
   const [copied, setCopied] = useState<string | null>(null);
   const [shareNote, setShareNote] = useState<string | null>(null);
-  const formats = spotFormats(geodata.coordinates);
+  const formats = spotFormats(spot);
   // "My location" means nothing to the person receiving the spot.
   const trimmedName = spotName?.trim() || null;
   const name = trimmedName && trimmedName !== "My location" ? trimmedName : null;
@@ -432,8 +453,8 @@ function SpotBox({ geodata, spotName = null }: { geodata: GeodataResult; spotNam
   };
 
   const shareSpot = async () => {
-    const url = spotLink(window.location.origin, geodata.coordinates, name);
-    const text = spotShareText(geodata.coordinates, name);
+    const url = spotLink(window.location.origin, spot, name);
+    const text = spotShareText(spot, name);
     try {
       if (typeof navigator.share === "function") {
         await navigator.share({ title: name ?? "GeoSight spot", text, url });
@@ -449,13 +470,13 @@ function SpotBox({ geodata, spotName = null }: { geodata: GeodataResult; spotNam
   };
 
   const saveWaypoint = async () => {
-    const waypointName = name ?? spotShareText(geodata.coordinates);
+    const waypointName = name ?? spotShareText(spot);
     const gpx = buildGpx(
       [
         {
-          ...geodata.coordinates,
+          ...spot,
           name: waypointName,
-          elevationM: geodata.elevationMeters,
+          elevationM,
           description: "Saved from GeoSight",
         },
       ],
@@ -504,7 +525,7 @@ function SpotBox({ geodata, spotName = null }: { geodata: GeodataResult; spotNam
               type="button"
               onClick={() => copy(format.label, format.value)}
               aria-label={`Copy ${format.label}`}
-              className="min-h-11 shrink-0 rounded-full px-3 text-xs font-medium text-[var(--accent)]"
+              className="min-h-11 shrink-0 rounded-full px-3 text-xs font-medium text-[var(--accent-text)]"
             >
               {copied === format.label ? "Copied" : "Copy"}
             </button>
@@ -528,11 +549,11 @@ function SpotBox({ geodata, spotName = null }: { geodata: GeodataResult; spotNam
         </button>
       </div>
       {shareNote ? (
-        <p role="status" className="pb-1 text-xs text-[var(--accent)]">
+        <p role="status" className="pb-1 text-xs text-[var(--accent-text)]">
           {shareNote}
         </p>
       ) : null}
-      <p className="text-[11px] leading-4 text-[var(--muted-foreground)]">
+      <p className="text-xs leading-4 text-[var(--muted-foreground)]">
         WGS 84. UTM and MGRS to the nearest meter. GPX opens in Gaia, onX, CalTopo and Garmin apps.
       </p>
     </details>
@@ -546,17 +567,16 @@ export function FieldBrief({
   savedBriefAt,
   fieldAccessFailed = false,
   landCheck = "unknown",
-  lensId = null,
+  tab,
+  onTabChange,
+  spot = null,
   spotName = null,
 }: FieldBriefProps) {
-  const [tab, setTab] = useState<BriefTab>(() => defaultBriefTab(lensId));
-  useEffect(() => {
-    setTab(defaultBriefTab(lensId));
-  }, [lensId]);
-  const saddleState = useSaddles(geodata?.coordinates ?? null, tab === "hunt");
-  const viewState = useViewshed(geodata?.coordinates ?? null);
+  const pin = geodata ? (spot ?? geodata.coordinates) : null;
+  const saddleState = useSaddles(pin, tab === "hunt");
+  const viewState = useViewshed(pin);
 
-  if (!geodata) {
+  if (!geodata || !pin) {
     return (
       <p className="text-sm text-[var(--muted-foreground)]">
         {loading ? "Loading the brief for this spot…" : "Drop a pin or use your location to see the brief."}
@@ -566,18 +586,11 @@ export function FieldBrief({
 
   const today = geodata.weatherForecast?.[0];
   const terrain = geodata.terrainDerivatives;
-  const alerts = geodata.weatherAlerts?.alerts ?? [];
-  // A US spot where the alert check failed (as opposed to "no alerts").
-  const alertsUnchecked =
-    !geodata.weatherAlerts && geodata.sources?.weatherAlerts?.status === "limited";
-  const fires = geodata.hazards?.activeFireCount7d ?? null;
+  const alertLine = describeAlertLine(geodata);
+  const heatSpots = geodata.hazards ? describeHeatSpots(geodata.hazards, "mi") : null;
   const gauge = geodata.streamGauges?.[0];
-  const alertEnd = alerts[0] ? (alerts[0].ends ?? alerts[0].expires) : null;
-  const alertEndLabel = alertEnd
-    ? new Date(alertEnd).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })
-    : null;
-
   const saved = savedBriefAt !== null;
+  const elsewhere = describeBriefOffset(geodata.coordinates, pin);
   const nowStat = (
     <Stat
       label="Now"
@@ -609,8 +622,9 @@ export function FieldBrief({
   const firesStat = (
     <Stat
       label="Fires nearby"
-      value={fires === null ? null : String(fires)}
-      detail="Satellite detections, last 5 days"
+      value={heatSpots?.value ?? null}
+      detail={heatSpots ? `${heatSpots.detail}${heatSpots.count > 0 ? " Not always a fire." : ""}` : undefined}
+      wrapDetail
       missing={missingReason(geodata, "hazardFire", saved)}
     />
   );
@@ -623,15 +637,31 @@ export function FieldBrief({
 
   return (
     <div className="space-y-3">
-      {alerts.length > 0 ? (
+      {elsewhere ? (
+        <p
+          role="status"
+          className="rounded-2xl border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-sm text-[var(--foreground)]"
+        >
+          <span className="font-semibold">{elsewhere}</span> Elevation, slope, weather and land status are for that
+          spot. The GPS coordinates, Share and GPX use your pin.
+        </p>
+      ) : null}
+
+      {alertLine?.kind === "active" ? (
         <div role="status" className="rounded-2xl border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-sm text-[var(--foreground)]">
-          <span className="font-semibold">{alerts[0].event}</span>
-          {alerts.length > 1 ? ` and ${alerts.length - 1} more weather alerts` : ""} in effect here
-          {alertEndLabel ? ` until ${alertEndLabel}` : ""}.
+          <span className="font-semibold">{alertLine.event}</span> {alertLine.timing}.
+          {alertLine.others ? <div>{alertLine.others}</div> : null}
+          <div className="text-xs text-[var(--muted-foreground)]">{alertLine.checked}</div>
         </div>
-      ) : alertsUnchecked ? (
-        <p role="status" className="rounded-2xl border border-[color:var(--border-soft)] px-3 py-2 text-sm text-[var(--muted-foreground)]">
-          Couldn&apos;t check National Weather Service alerts just now. Check weather.gov before you head out.
+      ) : alertLine ? (
+        <p
+          role="status"
+          className={cn(
+            "text-sm text-[var(--muted-foreground)]",
+            alertLine.kind === "unchecked" && "rounded-2xl border border-[color:var(--border-soft)] px-3 py-2",
+          )}
+        >
+          {alertLine.text}
         </p>
       ) : null}
 
@@ -644,11 +674,11 @@ export function FieldBrief({
             id={`brief-tab-${item.id}`}
             aria-selected={tab === item.id}
             aria-controls="brief-tabpanel"
-            onClick={() => setTab(item.id)}
+            onClick={() => onTabChange(item.id)}
             className={cn(
               "min-h-11 rounded-full text-sm font-medium transition",
               tab === item.id
-                ? "bg-[var(--accent)] text-[var(--accent-foreground)] shadow-[var(--shadow-soft)]"
+                ? "bg-[var(--accent)] text-[var(--on-accent)] shadow-[var(--shadow-soft)]"
                 : "text-[var(--muted-foreground)]",
             )}
           >
@@ -667,7 +697,7 @@ export function FieldBrief({
               {firesStat}
             </div>
             <ViewBox check={viewState.check} view={viewState.view} onRun={viewState.run} />
-            <OldFeaturesBox coords={geodata.coordinates} />
+            <OldFeaturesBox coords={pin} />
             {gaugeLine}
             <p className="text-sm text-[var(--muted-foreground)]">
               Shapes on the LiDAR layers are terrain features, not confirmed sites. Look, don&apos;t dig.
@@ -684,7 +714,7 @@ export function FieldBrief({
             <Forecast geodata={geodata} saved={saved} />
             <AccessBox geodata={geodata} failed={fieldAccessFailed} saved={saved} show={["trail", "trailheads", "road", "water"]} />
             <LandBox geodata={geodata} check={landCheck} use="trail" />
-            {fires ? firesStat : null}
+            {heatSpots && heatSpots.count > 0 ? firesStat : null}
           </>
         ) : null}
 
@@ -702,9 +732,14 @@ export function FieldBrief({
         ) : null}
       </div>
 
-      <SpotBox geodata={geodata} spotName={spotName} />
+      <SpotBox
+        spot={pin}
+        // Another spot's elevation doesn't belong in this pin's waypoint.
+        elevationM={elsewhere ? null : geodata.elevationMeters}
+        spotName={spotName}
+      />
 
-      <p className="text-[11px] leading-4 text-[var(--muted-foreground)]">
+      <p className="text-xs leading-4 text-[var(--muted-foreground)]">
         {savedBriefAt
           ? `Saved on this phone ${describeSavedAge(savedBriefAt)}. It will refresh when you have signal. `
           : "Live data while you have signal, and saved on this phone for when you don't. "}

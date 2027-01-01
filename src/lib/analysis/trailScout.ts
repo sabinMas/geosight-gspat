@@ -1,4 +1,5 @@
 import { buildElevationTransect } from "@/lib/geospatial";
+import { describeHeatSpots, FIRE_SEARCH_KM } from "@/lib/fire-detections";
 import { fetchFireHazardSummary } from "@/lib/nasa-firms";
 import { fetchClimateSnapshot } from "@/lib/open-meteo";
 import {
@@ -114,6 +115,7 @@ export async function analyzeTrailScout(
     climateSnapshot.climate.airQualityIndex !== null
       ? `AQI ${Math.round(climateSnapshot.climate.airQualityIndex)}`
       : "AQI unavailable";
+  const heatSpots = describeHeatSpots(fireSummary, "km");
   const fireSmokeRisk =
     fireSummary.nearestFireKm !== null && fireSummary.nearestFireKm <= 25
       ? "high"
@@ -123,7 +125,9 @@ export async function analyzeTrailScout(
           ? "moderate"
           : climateSnapshot.climate.airQualityIndex !== null && climateSnapshot.climate.airQualityIndex >= 60
             ? "moderate"
-            : "low";
+            : fireSummary.activeFireCount7d === null
+              ? undefined
+              : "low";
 
   const fallbackNarrative = [
     `${locationName} shapes up as a ${difficulty.toLowerCase()} trail outing at about ${lengthMiles.toFixed(1)} miles.`,
@@ -131,8 +135,8 @@ export async function analyzeTrailScout(
     usedEstimatedRoute
       ? "Because the active AOI was not a drawn route, the elevation profile was estimated across the area rather than along a specific trail line."
       : "The profile is based on the drawn or recorded route geometry.",
-    fireSummary.nearestFireKm !== null
-      ? `NASA FIRMS places the nearest recent fire detection about ${formatDistanceKm(fireSummary.nearestFireKm)} away, and current air context is ${smokeSummary.toLowerCase()}.`
+    heatSpots
+      ? `${heatSpots.sentence} The current air signal reads ${smokeSummary.toLowerCase()}.`
       : `Fire context is temporarily unavailable, but the current air signal reads ${smokeSummary.toLowerCase()}.`,
   ].join(" ");
 
@@ -185,13 +189,13 @@ export async function analyzeTrailScout(
         label: "Fire / smoke context",
         value:
           fireSummary.nearestFireKm !== null
-            ? `${formatDistanceKm(fireSummary.nearestFireKm)} fire proximity, ${smokeSummary}`
-            : `Fire data unavailable, ${smokeSummary}`,
+            ? `${formatDistanceKm(fireSummary.nearestFireKm)} to nearest heat spot, ${smokeSummary}`
+            : heatSpots
+              ? `No heat spots within ${FIRE_SEARCH_KM} km, ${smokeSummary}`
+              : `Fire data unavailable, ${smokeSummary}`,
         icon: "fire",
         detail:
-          fireSummary.activeFireCount7d !== null
-            ? `${fireSummary.activeFireCount7d} detections in the last 5 days near the route region.`
-            : "NASA FIRMS detections unavailable for this request.",
+          heatSpots?.sentence ?? "NASA FIRMS detections unavailable for this request.",
         riskLevel: fireSmokeRisk,
       }),
     ],

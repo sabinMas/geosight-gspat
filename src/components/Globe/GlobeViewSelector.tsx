@@ -19,7 +19,6 @@ interface GlobeViewSelectorProps {
   globeViewMode: GlobeViewMode;
   onChange: (mode: GlobeViewMode) => void;
   subsurfaceRenderMode: SubsurfaceRenderMode;
-  sidebarOpen?: boolean;
 }
 
 function isTypingContext() {
@@ -38,7 +37,6 @@ export function GlobeViewSelector({
   globeViewMode,
   onChange,
   subsurfaceRenderMode,
-  sidebarOpen = false,
 }: GlobeViewSelectorProps) {
   const [globeViewOpen, setGlobeViewOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -63,6 +61,7 @@ export function GlobeViewSelector({
         return;
       }
 
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (!isTypingContext() && event.key.toLowerCase() === "m") {
         event.preventDefault();
         setGlobeViewOpen((current) => !current);
@@ -81,7 +80,7 @@ export function GlobeViewSelector({
   }, [globeViewOpen]);
 
   return (
-    <div ref={rootRef} className={`absolute top-4 z-40 transition-all duration-300 ease-out ${sidebarOpen ? "xl:left-[21rem]" : "xl:left-16"}`}>
+    <div ref={rootRef} className="absolute top-4 z-40 transition-all duration-300 ease-out lg:left-[var(--map-left)]">
       {globeViewOpen ? (
         <button
           type="button"
@@ -116,7 +115,7 @@ export function GlobeViewSelector({
               <div>
                 <div className="text-sm font-semibold text-[var(--foreground)]">Map Style</div>
                 <div className="mt-1 text-sm text-[var(--foreground-soft)]">
-                  Change the Earth view without resetting overlays or workspace state.
+                  Change how the map looks. Your layers stay on.
                 </div>
               </div>
               <div className="flex items-center gap-2">

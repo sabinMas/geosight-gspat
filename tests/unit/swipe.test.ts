@@ -22,6 +22,14 @@ describe("forest vs bare-earth swipe", () => {
     expect(swipePercentFromPointer(50, { left: 0, width: 0 })).toBe(SWIPE_DEFAULT);
   });
 
+  it("stops at the edge of a side panel, where the handle can still be reached", () => {
+    const map = { left: 0, width: 1440 };
+    const open = { left: 336, width: 708 };
+    expect(swipePercentFromPointer(1300, map, open)).toBe(72.5);
+    expect(swipePercentFromPointer(40, map, open)).toBeCloseTo(23.33, 1);
+    expect(swipePercentFromPointer(720, map, open)).toBe(50);
+  });
+
   it("clips the forest map to the left of the divider", () => {
     expect(forestClipPath(30)).toBe("inset(0 70% 0 0)");
   });

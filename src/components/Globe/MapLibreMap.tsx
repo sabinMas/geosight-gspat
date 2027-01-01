@@ -12,7 +12,6 @@ import {
   US_3DEP_BOUNDS,
   USGS_ATTRIBUTION,
   basemapStyle,
-  isInsideUs3depBounds,
   lidarSourceId,
   lidarTileUrl,
   overlayTileUrl,
@@ -44,7 +43,10 @@ import {
   describeWalkingPace,
   walkingRingLabels,
 } from "@/lib/walking-rings";
-import { USER_ACCURACY_SOURCE_ID, accuracyCircle, type UserFix } from "@/lib/way-back";
+import { isInOrNearUs } from "@/lib/us-territory";
+import { phoneMapPadding, phoneSpotLift } from "@/lib/phone-sheet";
+import { cn } from "@/lib/utils";
+import { USER_ACCURACY_SOURCE_ID, accuracyCircle, distanceKm, type UserFix } from "@/lib/way-back";
 
 interface MapLibreMapProps {
   selectedPoint: Coordinates;
@@ -52,10 +54,14 @@ interface MapLibreMapProps {
   globeViewMode: GlobeViewMode;
   /** Survey year and resolution under the selected spot, when known. */
   spotSurvey?: string | null;
+  /** Set when USGS didn't answer the LiDAR check, to ask it again. */
+  onRetrySurvey?: () => void;
   /** Ground slope at the selected spot, for walking-time rings. */
   spotSlopeDegrees?: number | null;
   /** Live GPS fix while the phone is following the user, drawn as a blue dot. */
   userFix?: UserFix | null;
+  /** A demo step turns the forest vs bare earth split on or off. */
+  forestSwipe?: boolean;
   onPointSelect: (coords: Coordinates) => void;
 }
 
@@ -327,8 +333,10 @@ export function MapLibreMap({
   selectedRegion,
   globeViewMode,
   spotSurvey = null,
+  onRetrySurvey,
   spotSlopeDegrees = null,
   userFix = null,
+  forestSwipe,
   onPointSelect,
 }: MapLibreMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -336,6 +344,8 @@ export function MapLibreMap({
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
   const userFixRef = useRef<UserFix | null>(null);
+  const selectedPointRef = useRef(selectedPoint);
+  selectedPointRef.current = selectedPoint;
   const onPointSelectRef = useRef(onPointSelect);
   const overlaysRef = useRef<LidarOverlayId[]>(DEFAULT_OVERLAYS);
   const regionRef = useRef(selectedRegion);
@@ -343,6 +353,8 @@ export function MapLibreMap({
   const swipeContainerRef = useRef<HTMLDivElement | null>(null);
   const swipeMapRef = useRef<maplibregl.Map | null>(null);
   const swipeOnRef = useRef(false);
+  /** The part of the map the side panels leave open. */
+  const openMapRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
   const swipePercentRef = useRef(SWIPE_DEFAULT);
   const publicLandOnRef = useRef(false);
@@ -611,10 +623,19 @@ export function MapLibreMap({
     }
   }, [swipePercent]);
 
+  useEffect(() => {
+    if (forestSwipe === undefined) return;
+    setSwipeOn(forestSwipe);
+    if (forestSwipe) {
+      setTerrainOn(false);
+      setPanelOpen(false);
+    }
+  }, [forestSwipe]);
+
   const moveDivider = useCallback((clientX: number) => {
     const rect = containerRef.current?.getBoundingClientRect();
     if (!rect) return;
-    setSwipePercent(swipePercentFromPointer(clientX, rect));
+    setSwipePercent(swipePercentFromPointer(clientX, rect, openMapRef.current?.getBoundingClientRect()));
   }, []);
 
   // Sync selected point marker.
@@ -637,7 +658,13 @@ export function MapLibreMap({
     markerRef.current = new maplibregl.Marker({ element: el })
       .setLngLat([selectedPoint.lng, selectedPoint.lat])
       .addTo(map);
-    map.easeTo({ center: [selectedPoint.lng, selectedPoint.lat], duration: 400 });
+    // The phone's sheet covers the lower half when it opens, so aim higher there.
+    const phone = window.matchMedia?.("(max-width: 1023px)").matches === true;
+    map.easeTo({
+      center: [selectedPoint.lng, selectedPoint.lat],
+      offset: [0, phone ? -phoneSpotLift(map.getContainer().clientHeight) : 0],
+      duration: 400,
+    });
   }, [selectedPoint.lat, selectedPoint.lng]);
 
   // Live position dot and accuracy circle while the phone follows the user.
@@ -659,6 +686,18 @@ export function MapLibreMap({
       userMarkerRef.current = new maplibregl.Marker({ element: el })
         .setLngLat([userFix.lng, userFix.lat])
         .addTo(map);
+      // Following starts: if the person is off the map, zoom out until both
+      // they and their spot are on it.
+      const spot = selectedPointRef.current;
+      const here: [number, number] = [userFix.lng, userFix.lat];
+      if (distanceKm(userFix, spot) > 0.03 && !map.getBounds().contains(here)) {
+        map.fitBounds(new maplibregl.LngLatBounds([spot.lng, spot.lat], [spot.lng, spot.lat]).extend(here), {
+          padding: phoneMapPadding(map.getContainer().clientHeight),
+          bearing: map.getBearing(),
+          maxZoom: map.getZoom(),
+          duration: 600,
+        });
+      }
     } else {
       userMarkerRef.current.setLngLat([userFix.lng, userFix.lat]);
     }
@@ -686,7 +725,7 @@ export function MapLibreMap({
     );
   }, []);
 
-  const insideUs = isInsideUs3depBounds(selectedPoint.lat, selectedPoint.lng);
+  const insideUs = isInOrNearUs(selectedPoint.lat, selectedPoint.lng);
   const swipeNeedsZoom = swipeOn && zoom < 6;
   const anyOverlay = overlays.length > 0;
   const layerCount =
@@ -751,11 +790,11 @@ export function MapLibreMap({
               <span aria-hidden="true">⇆</span>
             </div>
           </div>
-          <div className="pointer-events-none absolute inset-x-3 top-20 z-[3] flex justify-between text-xs font-semibold text-white">
+          <div ref={openMapRef} className="pointer-events-none absolute inset-x-3 top-20 z-[3] flex justify-between lg:left-[var(--map-left)] lg:right-[var(--map-right)] lg:top-32 lg:pl-40 text-xs font-semibold text-white">
             <span className="rounded-full bg-black/60 px-3 py-1">Forest (satellite)</span>
             <span className="rounded-full bg-black/60 px-3 py-1">Bare earth (3DEP LiDAR)</span>
           </div>
-          <div className="absolute inset-x-0 top-28 z-[3] flex justify-center px-3">
+          <div className="absolute inset-x-0 top-28 z-[3] flex justify-center px-3 lg:left-[var(--map-left)] lg:right-[var(--map-right)] lg:top-40 lg:pl-40 lg:pr-0">
             <div className="flex items-center gap-2 rounded-full bg-black/65 py-1 pl-3 pr-1 text-xs text-white">
               <span>
                 {swipeNeedsZoom
@@ -766,6 +805,15 @@ export function MapLibreMap({
                       ? `Your spot: ${spotSurvey}.`
                       : "1 m LiDAR where flown, otherwise about 10 m."}
               </span>
+              {onRetrySurvey && insideUs && !swipeNeedsZoom ? (
+                <button
+                  type="button"
+                  onClick={onRetrySurvey}
+                  className="min-h-11 rounded-full bg-white/15 px-4 font-semibold"
+                >
+                  Try again
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => setSwipeOn(false)}
@@ -778,7 +826,12 @@ export function MapLibreMap({
         </>
       ) : null}
 
-      <div className="pointer-events-none absolute right-3 top-32 z-20 flex flex-col items-end gap-2">
+      <div
+        className={cn(
+          "pointer-events-none absolute right-3 top-32 z-20 flex flex-col items-end gap-2 lg:right-[var(--map-right)] lg:top-16",
+          panelOpen && "lg:z-[31]",
+        )}
+      >
         <button
           type="button"
           onClick={() => setPanelOpen((open) => !open)}
@@ -788,7 +841,7 @@ export function MapLibreMap({
         >
           Map layers
           {layerCount > 0 ? (
-            <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs text-[var(--accent)]">
+            <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs text-[var(--accent-text)]">
               {layerCount}
             </span>
           ) : null}
@@ -797,7 +850,7 @@ export function MapLibreMap({
         {panelOpen ? (
           <div
             id="lidar-layer-panel"
-            className="pointer-events-auto max-h-[calc(100dvh-12rem)] w-[min(18rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-panel)] p-3 text-sm text-[var(--foreground)] shadow-xl backdrop-blur"
+            className="pointer-events-auto max-h-[calc(100dvh-12rem)] lg:max-h-[calc(100dvh-20rem-var(--map-tour-card))] w-[min(18rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-panel)] p-3 text-sm text-[var(--foreground)] shadow-xl backdrop-blur"
           >
             <ul className="space-y-1">
               {LIDAR_OVERLAYS.map((overlay) => (
@@ -805,7 +858,7 @@ export function MapLibreMap({
                   <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl px-2 py-2 hover:bg-[var(--surface-soft)]">
                     <input
                       type="checkbox"
-                      className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent)]"
+                      className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent-text)]"
                       checked={overlays.includes(overlay.id)}
                       onChange={() => toggleOverlay(overlay.id)}
                     />
@@ -836,7 +889,7 @@ export function MapLibreMap({
                   Drag a divider between satellite imagery and the ground under the trees.
                 </span>
               </span>
-              <span className="shrink-0 text-xs font-semibold text-[var(--accent)]">
+              <span className="shrink-0 text-xs font-semibold text-[var(--accent-text)]">
                 {swipeOn ? "On" : "Off"}
               </span>
             </button>
@@ -856,7 +909,7 @@ export function MapLibreMap({
                   Tilt the map to see ridges and valleys in 3D. Drag with two fingers, or right-drag, to look around.
                 </span>
               </span>
-              <span className="shrink-0 text-xs font-semibold text-[var(--accent)]">
+              <span className="shrink-0 text-xs font-semibold text-[var(--accent-text)]">
                 {terrainOn ? "On" : "Off"}
               </span>
             </button>
@@ -866,13 +919,22 @@ export function MapLibreMap({
                   Your spot: {spotSurvey}.
                 </span>
               ) : null}
+              {onRetrySurvey && insideUs ? (
+                <button
+                  type="button"
+                  onClick={onRetrySurvey}
+                  className="mb-1 block min-h-11 rounded-full border border-[color:var(--border-soft)] px-4 font-semibold text-[var(--foreground)]"
+                >
+                  Try again
+                </button>
+              ) : null}
               {LIDAR_SOURCE_NOTE} They show once you zoom in past county level.
             </p>
             <div className="mt-2 border-t border-[color:var(--border-soft)] pt-2">
               <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl px-2 py-2 hover:bg-[var(--surface-soft)]">
                 <input
                   type="checkbox"
-                  className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent)]"
+                  className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent-text)]"
                   checked={publicLandOn}
                   onChange={() => setPublicLandOn((on) => !on)}
                 />
@@ -910,7 +972,7 @@ export function MapLibreMap({
               <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl px-2 py-2 hover:bg-[var(--surface-soft)]">
                 <input
                   type="checkbox"
-                  className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent)]"
+                  className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent-text)]"
                   checked={walkingOn}
                   onChange={() => setWalkingOn((on) => !on)}
                 />
@@ -937,8 +999,8 @@ export function MapLibreMap({
         ) : null}
       </div>
 
-      <div className="geosight-map-footer pointer-events-none absolute inset-x-0 bottom-9 z-10 flex justify-center px-20">
-        <p className="rounded-full bg-black/55 px-3 py-1 text-center text-[11px] leading-tight text-white/90">
+      <div className="geosight-map-footer pointer-events-none absolute inset-x-0 bottom-9 z-10 flex justify-center px-20 lg:bottom-[calc(var(--map-floor)+7.5rem)] lg:left-[var(--map-left)] lg:right-[var(--map-right)] lg:pl-0 lg:pr-16">
+        <p className="rounded-full bg-black/70 px-3 py-1 text-center text-xs leading-tight text-white">
           {anyOverlay && !insideUs ? "LiDAR layers cover the US for now. " : null}
           {anyOverlay && insideUs && spotSurvey ? `${spotSurvey}. ` : null}
           {NOT_FOR_NAVIGATION_NOTE}
@@ -948,7 +1010,7 @@ export function MapLibreMap({
       {locateError ? (
         <div
           role="alert"
-          className="absolute inset-x-3 top-20 z-30 mx-auto max-w-sm rounded-xl bg-[var(--surface-panel)] p-3 text-sm text-[var(--foreground)] shadow-xl"
+          className="absolute inset-x-3 top-20 z-30 lg:left-[var(--map-left)] lg:right-[var(--map-right)] mx-auto max-w-sm rounded-xl bg-[var(--surface-panel)] p-3 text-sm text-[var(--foreground)] shadow-xl"
         >
           <div className="flex items-start gap-3">
             <p className="flex-1">{locateError}</p>

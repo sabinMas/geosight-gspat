@@ -3,6 +3,7 @@
 import { CheckCircle2, HelpCircle, XCircle, AlertTriangle } from "lucide-react";
 import { WorkspaceCardShell } from "@/components/Explore/WorkspaceCardShell";
 import { TrustSummaryPanel } from "@/components/Source/TrustSummaryPanel";
+import { FEMA_GAP_TEXT, femaFloodCheck, floodLevel } from "@/lib/flood-risk";
 import { summarizeSourceTrust } from "@/lib/source-trust";
 import { GeodataResult } from "@/types";
 
@@ -151,28 +152,43 @@ function buildSignals(geodata: GeodataResult): ReadinessSignal[] {
   }
 
   // Flood exposure
-  const fz = geodata.floodZone;
+  const level = floodLevel(geodata.floodZone);
+  const check = femaFloodCheck(geodata);
+  const zoneLabel = geodata.floodZone?.label ?? "";
   signals.push(
-    !fz
+    level === null
       ? {
           label: "Flood exposure",
-          verdict: "No FEMA data",
-          detail: "FEMA flood zone data is only available for US locations. Verify local flood risk through regional authorities.",
+          verdict: check === "unmapped" || check === "failed" ? FEMA_GAP_TEXT[check] : "No FEMA data",
+          detail:
+            check === "unmapped" || check === "failed"
+              ? "That doesn't mean it can't flood. Check FEMA's Flood Map Service Center and the local floodplain office."
+              : "FEMA flood zone data is only available for US locations. Verify local flood risk through regional authorities.",
           tone: "unavailable",
         }
-      : fz.isSpecialFloodHazard
+      : level === "high"
         ? {
             label: "Flood exposure",
-            verdict: `${fz.label} — special flood hazard area`,
+            verdict: `${zoneLabel}: special flood hazard area`,
             detail: "This location is in a FEMA-designated Special Flood Hazard Area. Flood insurance, elevation certificates, and mitigation measures may be required.",
             tone: "risk",
           }
-        : {
-            label: "Flood exposure",
-            verdict: `${fz.label} — outside SFHA`,
-            detail: "Not in a FEMA Special Flood Hazard Area. Standard drainage planning still recommended.",
-            tone: "go",
-          },
+        : level === "low"
+          ? {
+              label: "Flood exposure",
+              verdict: zoneLabel,
+              detail: "Not in a FEMA Special Flood Hazard Area. Standard drainage planning still recommended.",
+              tone: "go",
+            }
+          : {
+              label: "Flood exposure",
+              verdict: zoneLabel,
+              detail:
+                level === "undetermined"
+                  ? "FEMA hasn't worked out the flood risk here. Ask the local floodplain office."
+                  : "Outside the high-risk area, but FEMA still maps some flood risk here.",
+              tone: "caution",
+            },
   );
 
   // Soil drainage
@@ -186,14 +202,18 @@ function buildSignals(geodata: GeodataResult): ReadinessSignal[] {
     });
   } else {
     const dc = soil.drainageClass.toLowerCase();
+    // Sandy or gravelly ground: water runs straight through, the opposite of poorly drained.
+    const isFast = dc.includes("excessively");
     const isWell = dc.includes("well") && !dc.includes("mod");
     const isMod = dc.includes("moderately") || dc.includes("somewhat");
     signals.push(
-      isWell
+      isFast || isWell
         ? {
             label: "Soil drainage",
-            verdict: `${soil.drainageClass} — favorable`,
-            detail: `${soil.mapUnitName ?? "Mapped soil unit"} drains well. Good baseline for foundation design.`,
+            verdict: isFast ? `${soil.drainageClass}: water drains fast` : `${soil.drainageClass} — favorable`,
+            detail: isFast
+              ? `${soil.mapUnitName ?? "Mapped soil unit"} lets water straight through, as sand and gravel do, and holds little of it.`
+              : `${soil.mapUnitName ?? "Mapped soil unit"} drains well. Good baseline for foundation design.`,
             tone: "go",
           }
         : isMod
@@ -299,11 +319,11 @@ export function SiteReadinessCard({ geodata }: { geodata: GeodataResult | null }
           >
             <ToneIcon tone={signal.tone} />
             <div className="min-w-0 space-y-0.5">
-              <div className="text-xs font-semibold uppercase tracking-[0.16em] opacity-70">
+              <div className="text-xs font-semibold uppercase tracking-[0.16em]">
                 {signal.label}
               </div>
               <div className="text-sm font-semibold leading-5">{signal.verdict}</div>
-              <div className="text-xs leading-5 opacity-80">{signal.detail}</div>
+              <div className="text-xs leading-5">{signal.detail}</div>
             </div>
           </div>
         ))}

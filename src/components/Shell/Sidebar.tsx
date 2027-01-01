@@ -1,12 +1,17 @@
 import { MapPin } from "lucide-react";
 import { ThemeToggle } from "@/components/Theme/ThemeToggle";
 import { MissionProfile, RegionSelection } from "@/types";
-import { ProfileSelector } from "./ProfileSelector";
+import type { ExplorerLens } from "@/lib/explorer-lenses";
+import { LensPicker } from "./LensPicker";
 
 interface SidebarProps {
   activeProfile: MissionProfile;
-  profiles: MissionProfile[];
-  onSelectProfile: (profile: MissionProfile) => void;
+  lenses: ExplorerLens[];
+  activeLensId: string | null;
+  onSelectLens: (lensId: string) => void;
+  olderLenses: MissionProfile[];
+  activeOlderId: string | null;
+  onSelectOlder: (profile: MissionProfile) => void;
   onSelectRegion: (region: RegionSelection) => void;
   quickRegions: RegionSelection[];
   quickRegionsLoading: boolean;
@@ -15,8 +20,12 @@ interface SidebarProps {
 
 export function Sidebar({
   activeProfile,
-  profiles,
-  onSelectProfile,
+  lenses,
+  activeLensId,
+  onSelectLens,
+  olderLenses,
+  activeOlderId,
+  onSelectOlder,
   onSelectRegion,
   quickRegions,
   quickRegionsLoading,
@@ -39,11 +48,13 @@ export function Sidebar({
             Lens
           </h2>
           <div className="px-2 pb-3">
-            <ProfileSelector
-              activeProfileId={activeProfile.id}
-              profiles={profiles}
-              onSelectProfile={onSelectProfile}
-              variant="sidebar-carousel"
+            <LensPicker
+              lenses={lenses}
+              activeLensId={activeLensId}
+              onSelectLens={onSelectLens}
+              olderLenses={olderLenses}
+              activeOlderId={activeOlderId}
+              onSelectOlder={onSelectOlder}
             />
           </div>
         </div>

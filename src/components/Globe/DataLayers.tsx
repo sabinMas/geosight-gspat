@@ -32,7 +32,7 @@ function OpacitySlider({ value, onChange, disabled }: { value: number; onChange:
     <div className="flex items-center gap-2">
       <input type="range" min={10} max={100} step={1} value={Math.round(value * 100)} disabled={disabled}
         onChange={(e) => onChange(Number(e.currentTarget.value) / 100)}
-        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-[var(--surface-soft)] accent-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
+        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-[var(--surface-soft)] accent-[var(--accent-text)] disabled:cursor-not-allowed disabled:opacity-40"
         aria-label="Layer opacity" />
       <span className="w-8 text-right text-xs tabular-nums text-[var(--muted-foreground)]">{Math.round(value * 100)}%</span>
     </div>
@@ -62,7 +62,7 @@ function CustomLayerRow({ layer, onToggle, onOpacityChange, onRemove, onMoveUp, 
           <button type="button" onClick={onMoveUp} disabled={isFirst} className="text-[var(--muted-foreground)] disabled:opacity-20" aria-label="Move layer up"><ChevronUp className="h-3 w-3" /></button>
           <button type="button" onClick={onMoveDown} disabled={isLast} className="text-[var(--muted-foreground)] disabled:opacity-20" aria-label="Move layer down"><ChevronDown className="h-3 w-3" /></button>
         </div>
-        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-panel)] text-[var(--accent)]">
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-panel)] text-[var(--accent-text)]">
           <Globe className="h-3.5 w-3.5" />
         </div>
         <div className="min-w-0 flex-1">
@@ -70,7 +70,7 @@ function CustomLayerRow({ layer, onToggle, onOpacityChange, onRemove, onMoveUp, 
           <span className="block truncate text-xs text-[var(--muted-foreground)]">{layer.type.toUpperCase()}{layer.wmsLayers ? ` · ${layer.wmsLayers}` : ""}</span>
         </div>
         <button type="button" onClick={onToggle}
-          className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition", layer.visible ? "text-[var(--accent)]" : "text-[var(--muted-foreground)] opacity-50")}
+          className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition", layer.visible ? "text-[var(--accent-text)]" : "text-[var(--muted-foreground)]")}
           aria-label={layer.visible ? `Hide ${layer.name}` : `Show ${layer.name}`}>
           {layer.visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
         </button>
@@ -124,7 +124,7 @@ function AddCustomLayerForm({ onAdd, onCancel }: { onAdd: (layer: Omit<CustomLay
         {LAYER_TYPE_OPTIONS.map((opt) => (
           <button key={opt.value} type="button" onClick={() => setLayerType(opt.value)}
             className={cn("rounded-full px-2.5 py-0.5 text-xs transition cursor-pointer",
-              layerType === opt.value ? "bg-[var(--accent)] text-[var(--accent-foreground)]" : "bg-[var(--surface-panel)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]")}>
+              layerType === opt.value ? "bg-[var(--accent)] text-[var(--on-accent)]" : "bg-[var(--surface-panel)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]")}>
             {opt.label}
           </button>
         ))}
@@ -148,7 +148,6 @@ interface DataLayersProps {
   onChange: (layers: LayerState) => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  rightPanelOpen?: boolean;
   importedLayers?: ImportedLayer[];
   activeImportedLayerId?: string | null;
   onToggleImportedLayerVisibility?: (id: string) => void;
@@ -177,7 +176,6 @@ export function DataLayers({
   onChange,
   open: controlledOpen,
   onOpenChange,
-  rightPanelOpen = false,
   importedLayers = [],
   activeImportedLayerId = null,
   onToggleImportedLayerVisibility,
@@ -275,7 +273,7 @@ export function DataLayers({
     try {
       const result = await validateWmsEndpoint(customWmsUrl);
       if (!result.valid || result.layers.length === 0) {
-        setCustomWmsError("That endpoint did not return a usable WMS capabilities document.");
+        setCustomWmsError("That address didn't answer as a WMS map service.");
         return;
       }
 
@@ -298,12 +296,12 @@ export function DataLayers({
         opacity: 0.82,
       });
 
-      setCustomWmsHint(`Added ${inferredName} using the first advertised layer (${firstLayer}).`);
+      setCustomWmsHint(`Added ${inferredName}.`);
       setCustomWmsUrl("");
       setCustomWmsOpen(false);
     } catch (error) {
       setCustomWmsError(
-        error instanceof Error ? error.message : "That WMS endpoint could not be validated.",
+        error instanceof Error ? error.message : "Couldn't check that address just now.",
       );
     } finally {
       setCustomWmsBusy(false);
@@ -311,21 +309,21 @@ export function DataLayers({
   };
 
   return (
-    <div ref={rootRef} className={`absolute top-4 z-40 transition-all duration-300 ease-out ${rightPanelOpen ? "xl:right-[calc(380px+1rem)]" : "xl:right-16"}`}>
+    <div ref={rootRef} className="absolute top-4 z-40 transition-all duration-300 ease-out lg:right-[var(--map-right)]">
       <div className="relative">
         {open ? (
           <div
-            className="absolute right-0 top-14 z-30 max-h-[70vh] w-[320px] overflow-y-auto rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--surface-overlay-light)] p-4 shadow-[var(--shadow-panel)] backdrop-blur-lg scrollbar-thin animate-in fade-in slide-in-from-top-2 duration-200"
+            className="absolute right-0 top-14 z-30 max-h-[min(70vh,calc(100dvh-17.5rem-var(--map-tour-card)))] w-[320px] overflow-y-auto rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--surface-overlay-light)] p-4 shadow-[var(--shadow-panel)] backdrop-blur-lg scrollbar-thin animate-in fade-in slide-in-from-top-2 duration-200"
             role="region"
             aria-label="Map layer controls"
           >
             <div className="mb-3 flex items-start justify-between gap-3">
               <div>
                 <div className="text-sm font-semibold text-[var(--foreground)]">
-                  Active Layers
+                  Layers
                 </div>
                 <div className="mt-1 text-sm text-[var(--foreground-soft)]">
-                  Toggle map overlays without resetting the active place.
+                  Turn things on the globe on or off. Your spot stays where it is.
                 </div>
               </div>
               <Button
@@ -334,7 +332,7 @@ export function DataLayers({
                 variant="ghost"
                 className="h-8 w-8 rounded-full"
                 onClick={() => setOpen(false)}
-                aria-label="Close active layers panel"
+                aria-label="Close the layers"
               >
                 <X className="h-4 w-4" />
               </Button>
@@ -382,10 +380,10 @@ export function DataLayers({
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="text-sm font-semibold text-[var(--foreground)]">
-                    Map Services
+                    More maps
                   </div>
                   <div className="mt-1 text-xs text-[var(--muted-foreground)]">
-                    Add live WMS overlays on top of the current basemap.
+                    Maps from USGS, FEMA and NOAA to lay over the globe.
                   </div>
                 </div>
                 <Button
@@ -393,7 +391,7 @@ export function DataLayers({
                   size="sm"
                   variant="secondary"
                   className="rounded-full"
-                  aria-label="Add a custom WMS endpoint"
+                  aria-label="Add your own map service"
                   onClick={() => {
                     setCustomWmsOpen((current) => !current);
                     setCustomWmsError(null);
@@ -401,7 +399,7 @@ export function DataLayers({
                   }}
                 >
                   <Plus className="mr-1.5 h-3.5 w-3.5" />
-                  Custom
+                  Add your own
                 </Button>
               </div>
 
@@ -411,7 +409,7 @@ export function DataLayers({
                     value={customWmsUrl}
                     onChange={(event) => setCustomWmsUrl(event.target.value)}
                     placeholder="https://example.com/wms"
-                    aria-label="Custom WMS endpoint URL"
+                    aria-label="Web address of a WMS map service"
                     className="h-10 rounded-xl bg-[var(--surface-panel)] px-3"
                   />
                   <div className="flex items-center justify-end gap-2">
@@ -420,7 +418,7 @@ export function DataLayers({
                       size="sm"
                       variant="secondary"
                       className="rounded-full"
-                      aria-label="Cancel adding a custom WMS endpoint"
+                      aria-label="Cancel adding a map service"
                       onClick={() => {
                         setCustomWmsOpen(false);
                         setCustomWmsError(null);
@@ -434,17 +432,17 @@ export function DataLayers({
                       size="sm"
                       variant="default"
                       className="rounded-full"
-                      aria-label="Validate and add this WMS endpoint"
+                      aria-label="Add this map service"
                       onClick={() => {
                         void handleAddCustomWms();
                       }}
                       disabled={customWmsBusy || customWmsUrl.trim().length === 0}
                     >
-                      {customWmsBusy ? "Checking..." : "Add WMS"}
+                      {customWmsBusy ? "Checking..." : "Add"}
                     </Button>
                   </div>
                   <p className="text-xs leading-5 text-[var(--muted-foreground)]">
-                    GeoSight validates GetCapabilities and adds the first advertised layer.
+                    Give the web address of a WMS map service. GeoSight adds the first layer it finds there.
                   </p>
                   {customWmsError ? (
                     <p className="text-xs text-[var(--danger-foreground)]">{customWmsError}</p>
@@ -491,7 +489,7 @@ export function DataLayers({
               {wmsLayers.length > 0 ? (
                 <div className="space-y-2">
                   <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
-                    Active services
+                    Maps you turned on
                   </div>
                   {wmsLayers.map((layer) => (
                     <div
@@ -578,7 +576,7 @@ export function DataLayers({
                             onChange={(event) =>
                               onSetWmsLayerOpacity?.(layer.id, Number.parseFloat(event.target.value))
                             }
-                            className="h-2 w-full cursor-pointer accent-[var(--accent)]"
+                            className="h-2 w-full cursor-pointer accent-[var(--accent-text)]"
                             aria-label={`Set opacity for ${layer.name}`}
                           />
                         </div>
@@ -593,10 +591,10 @@ export function DataLayers({
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="text-sm font-semibold text-[var(--foreground)]">
-                    Imported Layers
+                    Your files
                   </div>
                   <div className="mt-1 text-xs text-[var(--muted-foreground)]">
-                    User-uploaded data overlays rendered on the globe.
+                    Files you added to the globe.
                   </div>
                 </div>
                 <span className="rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-2 py-0.5 text-xs text-[var(--muted-foreground)]">
@@ -736,24 +734,24 @@ export function DataLayers({
                 </div>
               ) : (
                 <div className="rounded-2xl border border-dashed border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-3 py-4 text-sm text-[var(--muted-foreground)]">
-                  Import GeoJSON, KML, CSV, or GPX to add your own data overlays.
+                  Add a GeoJSON, KML, CSV or GPX file to see it on the globe.
                 </div>
               )}
 
               {hasRadiusShape ? (
                 <div className="rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-3 py-3 text-xs leading-5 text-[var(--muted-foreground)]">
-                  Circle tools show proximity zones — use the GeoSight analysis panel to query what falls within this area.
+                  The circle shows how far that distance reaches. Ask GeoSight about what&apos;s inside it.
                 </div>
               ) : null}
 
               {/* Custom layers section */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">Custom Layers</span>
+                  <span className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">Layers by web address</span>
                   {!showAddCustomLayer && (
                     <button type="button" onClick={() => setShowAddCustomLayer(true)}
                       className="flex items-center gap-1 rounded-full px-2 py-0.5 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer"
-                      aria-label="Add custom layer">
+                      aria-label="Add a layer by web address">
                       <Plus className="h-3 w-3" /> Add
                     </button>
                   )}
@@ -780,7 +778,7 @@ export function DataLayers({
                   </div>
                 ) : !showAddCustomLayer ? (
                   <div className="rounded-2xl border border-dashed border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-3 py-4 text-xs text-[var(--muted-foreground)]">
-                    Add WMS, WMTS, or XYZ tile layers from any public endpoint.
+                    Add a map layer by its web address: WMS, WMTS or XYZ tiles.
                   </div>
                 ) : null}
               </div>

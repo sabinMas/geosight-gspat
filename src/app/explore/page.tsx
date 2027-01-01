@@ -1,13 +1,31 @@
+import type { Metadata } from "next";
 import { ExploreProvider } from "@/components/Explore/ExploreProvider";
 import { ExploreWorkspace } from "@/components/Explore/ExploreWorkspace";
 import { parseAppMode } from "@/lib/app-mode";
-import { getExplorerLensById, resolveLensId } from "@/lib/explorer-lenses";
+import { explorePageTitle } from "@/lib/page-title";
+import { OLDER_LENS_PARAM, openingLens } from "@/lib/explorer-lenses";
 import { ExploreInitState } from "@/types";
+import { parseCoordinate } from "@/lib/request-guards";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
 function firstValue(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
+}
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams?: Promise<SearchParams>;
+}): Promise<Metadata> {
+  const params = (await searchParams) ?? {};
+  return {
+    title: explorePageTitle({
+      location: firstValue(params.location),
+      lat: firstValue(params.lat),
+      lng: firstValue(params.lng),
+    }),
+  };
 }
 
 export default async function ExplorePage({
@@ -20,22 +38,21 @@ export default async function ExplorePage({
   const rawLat = firstValue(params.lat);
   const rawLng = firstValue(params.lng);
 
-  const lensId = resolveLensId(firstValue(params.lens));
-  // If no explicit profile= param, resolve profile from the lens ID so explorer
-  // lenses (e.g. trail-scout → hiking) initialise the correct profile and
-  // evidence tray signals on first load.
-  const profileId =
-    firstValue(params.profile) ??
-    (lensId ? getExplorerLensById(lensId)?.profileId : undefined);
+  const appMode = parseAppMode(firstValue(params.mode) ?? null);
+  const { lensId, profileId } = openingLens({
+    lens: firstValue(params.lens),
+    profile: firstValue(params.profile),
+    keepProfile: appMode !== "explorer" || firstValue(params[OLDER_LENS_PARAM]) === "1",
+  });
 
   const initialState: ExploreInitState = {
     demoScenarioId: firstValue(params.demo),
     profileId,
     locationQuery: firstValue(params.location),
-    lat: rawLat !== undefined ? Number(rawLat) : undefined,
-    lng: rawLng !== undefined ? Number(rawLng) : undefined,
+    lat: parseCoordinate(rawLat ?? null) ?? undefined,
+    lng: parseCoordinate(rawLng ?? null) ?? undefined,
     entrySource: (firstValue(params.entrySource) as ExploreInitState["entrySource"]) ?? "direct",
-    appMode: parseAppMode(firstValue(params.mode) ?? null),
+    appMode,
     lensId,
     mapView: parseMapView(firstValue(params.view)),
   };

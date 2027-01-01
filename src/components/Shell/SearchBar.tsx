@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, KeyboardEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Crosshair, Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,7 +11,12 @@ import {
   resolveLocationFromQuery,
   reverseGeocodeCoordinates,
 } from "@/lib/location-search";
-import { ExternalRequestTimeoutError } from "@/lib/network";
+import {
+  describeLookupFailure,
+  MATCHES_FAILED_MESSAGE,
+  NO_MATCHES_MESSAGE,
+  PlaceNotFoundError,
+} from "@/lib/place-lookup";
 import { cn } from "@/lib/utils";
 import { LocationSearchResult } from "@/types";
 
@@ -25,8 +30,12 @@ interface SearchBarProps {
   leadingControl?: React.ReactNode;
   locationButtonLabel?: string;
   onLocate: (result: LocationSearchResult) => void;
+  /** Called when the person changes the text, so an old "not found" can clear. */
+  onEdit?: () => void;
   onSearchFallback?: (query: string) => Promise<{ handled: boolean; error?: string }>;
   placeholder?: string;
+  /** Goes up with each picked spot, so a slow search can't replace one picked while it ran. */
+  pickCount?: number;
   submitLabel?: string;
   syncValue?: string;
 }
@@ -37,19 +46,28 @@ export function SearchBar({
   leadingControl,
   locationButtonLabel = "Use my location",
   onLocate,
+  onEdit,
   onSearchFallback,
   placeholder = "Search a place",
+  pickCount = 0,
   submitLabel = "Explore",
   syncValue,
 }: SearchBarProps) {
+  // The phone and computer bars are both on the page, so each needs its own ids.
+  const listId = useId();
   const [value, setValue] = useState("");
   const [loading, setLoading] = useState(false);
   const [locating, setLocating] = useState(false);
   const [suggestions, setSuggestions] = useState<LocationSearchResult[]>([]);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+  const [suggestionsNote, setSuggestionsNote] = useState<string | null>(null);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [error, setError] = useState<string | null>(null);
+  const pickCountRef = useRef(pickCount);
+  useEffect(() => {
+    pickCountRef.current = pickCount;
+  }, [pickCount]);
 
   useEffect(() => {
     if (syncValue === undefined) return;
@@ -59,6 +77,7 @@ export function SearchBar({
   useEffect(() => {
     const query = value.trim();
     setActiveIndex(-1);
+    setSuggestionsNote(null);
 
     if (parseCoordinates(query) || query.length < MIN_LOCATION_SUGGESTION_LENGTH) {
       setSuggestions([]);
@@ -74,8 +93,13 @@ export function SearchBar({
         if (!controller.signal.aborted) setSuggestions(results);
       } catch (suggestionError) {
         if (!controller.signal.aborted) {
-          console.warn("[search-bar] suggestion lookup failed", suggestionError);
+          if (!(suggestionError instanceof PlaceNotFoundError)) {
+            console.warn("[search-bar] suggestion lookup failed", suggestionError);
+          }
           setSuggestions([]);
+          setSuggestionsNote(
+            suggestionError instanceof PlaceNotFoundError ? NO_MATCHES_MESSAGE : MATCHES_FAILED_MESSAGE,
+          );
         }
       } finally {
         if (!controller.signal.aborted) setSuggestionsLoading(false);
@@ -99,7 +123,7 @@ export function SearchBar({
 
   const validateCoordinateInput = useCallback((query: string): boolean => {
     if (BARE_NUMBER_RE.test(query)) {
-      setError("Enter coordinates as lat, lng — e.g. 47.61, -122.33");
+      setError("Type both numbers, lat then long, like 47.61, -122.33.");
       return false;
     }
 
@@ -128,7 +152,7 @@ export function SearchBar({
     const trimmed = value.trim();
 
     if (!trimmed) {
-      setError("Enter a place, ZIP code, address, country, or coordinates to continue.");
+      setError("Type a place, an address or lat, long.");
       return;
     }
 
@@ -142,26 +166,30 @@ export function SearchBar({
     }
 
     setLoading(true);
+    const picksBefore = pickCountRef.current;
+    const pickedAnother = () => pickCountRef.current !== picksBefore;
     try {
       const resolved = await resolveLocationFromQuery(trimmed);
+      if (pickedAnother()) return;
       handleSelectSuggestion(resolved);
     } catch (err) {
+      if (pickedAnother()) return;
       if (onSearchFallback) {
         const fallbackResult = await onSearchFallback(trimmed);
         if (fallbackResult.handled) { setError(null); return; }
         if (fallbackResult.error) { setError(fallbackResult.error); return; }
       }
-      setError(
-        err instanceof ExternalRequestTimeoutError
-          ? "Place lookup timed out. Try a shorter query or retry in a moment."
-          : err instanceof Error
-            ? err.message
-            : "Unable to search this place.",
-      );
+      setError(describeLookupFailure(trimmed, err, navigator.onLine !== false));
     } finally {
       setLoading(false);
     }
   }, [handleSelectSuggestion, onLocate, onSearchFallback, validateCoordinateInput, value]);
+
+  // Say "no matches" about what the person typed, not about a name we filled in.
+  const note = value !== syncValue ? suggestionsNote : null;
+  const dropdownOpen =
+    showSuggestions && !error && (suggestionsLoading || suggestions.length > 0 || note !== null);
+  const listOpen = dropdownOpen && !suggestionsLoading && suggestions.length > 0;
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -172,8 +200,14 @@ export function SearchBar({
     await executeSearch();
   };
 
+  const handleEdit = (next: string) => {
+    setValue(next);
+    setError(null);
+    setShowSuggestions(true);
+    onEdit?.();
+  };
+
   const handleInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    const dropdownOpen = showSuggestions && (suggestionsLoading || suggestions.length > 0);
     if (!dropdownOpen) return;
 
     if (event.key === "ArrowDown") {
@@ -218,24 +252,26 @@ export function SearchBar({
     }
   };
 
-  const dropdownOpen = showSuggestions && (suggestionsLoading || suggestions.length > 0);
-
   const suggestionsList = (
     <>
-      <div className="mb-2 text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
-        Suggested matches
-      </div>
+      {listOpen ? (
+        <div className="mb-2 text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
+          Suggested matches
+        </div>
+      ) : null}
       {suggestionsLoading ? (
         <div className="flex items-center gap-2 text-sm text-[var(--muted-foreground)]">
           <Loader2 className="h-4 w-4 animate-spin" />
           Finding place matches...
         </div>
+      ) : note ? (
+        <p className="text-sm text-[var(--foreground)]">{note}</p>
       ) : (
-        <div className="space-y-1">
+        <div id={listId} role="listbox" aria-label="Location suggestions" className="space-y-1">
           {suggestions.map((suggestion, index) => (
             <button
               key={`${suggestion.name}-${suggestion.coordinates.lat}-${suggestion.coordinates.lng}`}
-              id={`lsug-${index}`}
+              id={`${listId}-${index}`}
               type="button"
               role="option"
               aria-selected={index === activeIndex}
@@ -265,6 +301,14 @@ export function SearchBar({
     </>
   );
 
+  const resultsStatus = (
+    <span role="status" className="sr-only">
+      {!dropdownOpen || suggestionsLoading
+        ? ""
+        : note ?? `${suggestions.length} ${suggestions.length === 1 ? "match" : "matches"}`}
+    </span>
+  );
+
   if (compact) {
     return (
       <div className={cn("relative", className)}>
@@ -274,7 +318,7 @@ export function SearchBar({
             <div className="relative min-w-0 flex-1">
               <Input
                 value={value}
-                onChange={(event) => { setValue(event.target.value); setError(null); }}
+                onChange={(event) => handleEdit(event.target.value)}
                 onFocus={() => setShowSuggestions(true)}
                 onBlur={() => { window.setTimeout(() => setShowSuggestions(false), 120); }}
                 onKeyDown={handleInputKeyDown}
@@ -282,21 +326,11 @@ export function SearchBar({
                 role="combobox"
                 aria-label="Search for a place, address, or coordinates"
                 aria-autocomplete="list"
-                aria-expanded={dropdownOpen}
-                aria-controls="location-search-suggestions"
-                aria-activedescendant={activeIndex >= 0 ? `lsug-${activeIndex}` : undefined}
-                className="h-9 pointer-coarse:h-11 rounded-full border-[color:var(--border-soft)] bg-[var(--background-elevated)] text-sm"
+                aria-expanded={listOpen}
+                aria-controls={listId}
+                aria-activedescendant={activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
+                className="h-9 pointer-coarse:h-11 rounded-full border-[color:var(--border-control)] bg-[var(--background-elevated)] text-base lg:text-sm"
               />
-              {dropdownOpen && (
-                <div
-                  id="location-search-suggestions"
-                  className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 rounded-2xl border border-[color:var(--border-soft)] bg-[var(--background-elevated)] p-3 shadow-[var(--shadow-panel)]"
-                  role="listbox"
-                  aria-label="Location suggestions"
-                >
-                  {suggestionsList}
-                </div>
-              )}
             </div>
             <Button
               type="button"
@@ -323,10 +357,22 @@ export function SearchBar({
               <span className="hidden sm:inline">{locationButtonLabel}</span>
             </Button>
           </div>
-          {error && (
-            <p className="mt-1 px-1 text-xs text-[var(--danger-foreground)]">{error}</p>
-          )}
         </form>
+        {/* Hangs from the whole bar, so names and errors get its full width. */}
+        {dropdownOpen ? (
+          <div className="absolute inset-x-0 top-[calc(100%+6px)] z-50 max-h-[50dvh] overflow-y-auto rounded-2xl border border-[color:var(--border-soft)] bg-[var(--background-elevated)] p-3 shadow-[var(--shadow-panel)]">
+            {suggestionsList}
+          </div>
+        ) : null}
+        {error ? (
+          <p
+            role="alert"
+            className="absolute inset-x-0 top-[calc(100%+6px)] z-50 rounded-2xl border border-[color:var(--danger-border)] bg-[var(--background-elevated)] px-4 py-3 text-sm text-[var(--foreground)] shadow-[var(--shadow-panel)]"
+          >
+            {error}
+          </p>
+        ) : null}
+        {resultsStatus}
       </div>
     );
   }
@@ -345,7 +391,7 @@ export function SearchBar({
         <div className="relative min-w-0 flex-1">
           <Input
             value={value}
-            onChange={(event) => { setValue(event.target.value); setError(null); }}
+            onChange={(event) => handleEdit(event.target.value)}
             onFocus={() => setShowSuggestions(true)}
             onBlur={() => { window.setTimeout(() => setShowSuggestions(false), 120); }}
             onKeyDown={handleInputKeyDown}
@@ -353,26 +399,24 @@ export function SearchBar({
             role="combobox"
             aria-label="Search for a place, address, or coordinates"
             aria-autocomplete="list"
-            aria-expanded={dropdownOpen}
-            aria-controls="location-search-suggestions"
-            aria-activedescendant={activeIndex >= 0 ? `lsug-${activeIndex}` : undefined}
-            className="h-12 rounded-2xl border-[color:var(--border-soft)] bg-[var(--background)]/50 text-sm"
+            aria-expanded={listOpen}
+            aria-controls={listId}
+            aria-activedescendant={activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
+            className="h-12 rounded-2xl border-[color:var(--border-control)] bg-[var(--background)]/50 text-base lg:text-sm"
           />
           {error && (
-            <p className="mt-1 px-1 text-xs text-[var(--danger-foreground)]">{error}</p>
+            <p role="alert" className="mt-1 px-1 text-xs text-[var(--danger-foreground)]">{error}</p>
           )}
 
           {/* Autocomplete dropdown — absolute so it overlays globe/panel content */}
           {dropdownOpen && (
             <div
-              id="location-search-suggestions"
               className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-panel)] p-3 shadow-[var(--shadow-panel)]"
-              role="listbox"
-              aria-label="Location suggestions"
             >
               {suggestionsList}
             </div>
           )}
+          {resultsStatus}
         </div>
 
         <div className="flex flex-col gap-3 sm:flex-row">

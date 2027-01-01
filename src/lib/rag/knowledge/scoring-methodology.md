@@ -2,16 +2,13 @@
 
 ## Deterministic scoring pipeline
 
-GeoSight computes a deterministic mission score from live or derived geodata before any LLM interpretation happens. Every profile contains weighted factors in `src/lib/profiles.ts`, and `src/lib/scoring.ts` turns each factor into a `0-100` score. The final mission score is the rounded weighted sum of those factor scores. Factor rows also carry an evidence label so users can tell whether the score came from a direct live signal, a derived live analysis, or a proxy heuristic.
+GeoSight computes a deterministic mission score from live or derived geodata before any LLM interpretation happens. Every profile contains weighted factors in `src/lib/profiles.ts`, and `src/lib/scoring.ts` turns each factor into a `0-100` score. The final mission score is the weighted average of the factors whose data came back. Factors without data are left out, and no score is given when less than 70% of the weight is known. Factor rows also carry an evidence label so users can tell whether the score came from a direct live signal, a derived live analysis, or a proxy heuristic.
 
 ## How missing data behaves
 
-GeoSight does not fabricate score inputs when providers are missing. Most functions degrade toward neutral values rather than zero so unsupported regions do not look falsely terrible. Typical null behavior is:
+GeoSight does not make up score inputs. A factor whose data didn't come back gets no score and is left out, and the rest are averaged by their own weights. No total is given when less than 70% of the weight is known. The app then says how many checks came back, for example "based on 4 of 5 checks" or "No score yet: only 2 of 5 checks came back for this spot". Never treat a missing factor as an average one.
 
-- distance factors return `50`
-- climate factors return about `60`
-- elevation factors return about `55`
-- broadband, contamination, flood, groundwater, soil, and seismic helpers return near-neutral values when their source is unsupported or unavailable
+When the map was searched and has no road or water, the nearest is taken to be at least as far away as the search reached. That is different from the map lookup failing, which leaves the factor out.
 
 ## Data Center Cooling profile weights
 
@@ -32,15 +29,16 @@ This profile favors live infrastructure readiness, hydrology, and buildability. 
 
 ## Hiking and Recreation profile weights
 
-- Terrain variety `0.23`
+- Hills and high ground `0.23`
 - Vegetation density `0.18`
 - Water features nearby `0.19`
 - Distance from urban areas `0.15`
-- Trail access and road proximity `0.08`
-- Climate and weather `0.09`
+- Slope `0.15`
+- Trail access `0.08`
+- Weather today `0.09`
 - Air quality `0.08`
 
-This profile emphasizes terrain character and scenic context. Terrain variety and remoteness still contain heuristic logic, so their evidence labels matter.
+The weights add up to more than 1, and the total is divided by their sum. This profile emphasizes terrain character and scenic context. Hills and high ground goes by elevation alone, and slope says how steep the spot itself is. Both are about interest, not how easy the walk is. Remoteness still contains heuristic logic, so its evidence label matters.
 
 ## Residential Development profile weights
 
@@ -76,7 +74,7 @@ This profile remains intentionally more heuristic because GeoSight does not yet 
 - **Soil buildability**: translates soil drainage class and hydrologic group into a coarse foundation and drainage score
 - **Seismic risk**: uses USGS peak ground acceleration as an inverse structural-risk score
 
-These factors are only strong where the relevant US sources are supported. Outside those regions, they degrade toward neutral values rather than inventing global certainty.
+These factors are only strong where the relevant US sources are supported. Elsewhere they are left out of the score.
 
 ## Deterministic scores versus LLM interpretation
 

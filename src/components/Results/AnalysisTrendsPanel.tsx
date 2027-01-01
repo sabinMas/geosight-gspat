@@ -12,9 +12,9 @@ interface AnalysisTrendsPanelProps {
 }
 
 const EVIDENCE_LABEL: Record<ScoreEvidenceKind, string> = {
-  direct_live: "direct",
-  derived_live: "derived",
-  proxy: "proxy",
+  direct_live: "live",
+  derived_live: "worked out",
+  proxy: "estimated",
 };
 
 const EVIDENCE_CLS: Record<ScoreEvidenceKind, string> = {
@@ -63,7 +63,7 @@ function TrendSignalCard({
       </div>
       <div className="mt-1.5 flex items-center gap-1.5 text-xs">
         <span
-          className="flex-1 truncate text-[var(--muted-foreground)] opacity-70"
+          className="flex-1 truncate text-[var(--muted-foreground)]"
           title={trend.source.provider}
         >
           {trend.source.provider}

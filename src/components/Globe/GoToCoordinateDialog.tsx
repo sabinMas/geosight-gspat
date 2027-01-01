@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MapPin, Navigation, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 
 /* ------------------------------------------------------------------ */
 /*  Coordinate parsing                                                 */
@@ -181,13 +182,10 @@ export function GoToCoordinateDialog({
         e.preventDefault();
         handleSubmit();
       }
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
     },
-    [handleSubmit, onClose],
+    [handleSubmit],
   );
+  const dialogRef = useDialogFocus<HTMLDivElement>(open, onClose);
 
   if (!open) return null;
 
@@ -200,11 +198,18 @@ export function GoToCoordinateDialog({
       />
 
       {/* Dialog */}
-      <div className="relative w-[min(28rem,calc(100vw-2rem))] rounded-2xl border border-[color:var(--border-soft)] bg-[var(--background)] shadow-[var(--shadow-panel)]">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Go to coordinates"
+        className="relative outline-none w-[min(28rem,calc(100vw-2rem))] rounded-2xl border border-[color:var(--border-soft)] bg-[var(--background)] shadow-[var(--shadow-panel)]"
+      >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[color:var(--border-soft)] px-4 py-3">
           <div className="flex items-center gap-2">
-            <Navigation className="h-4 w-4 text-[var(--accent)]" />
+            <Navigation className="h-4 w-4 text-[var(--accent-text)]" />
             <span className="text-sm font-semibold text-[var(--foreground)]">
               Go to coordinates
             </span>
@@ -229,17 +234,18 @@ export function GoToCoordinateDialog({
           <input
             ref={inputRef}
             type="text"
+            aria-label="Coordinates"
             placeholder="47.6062, -122.3321 or 47°36′22″N 122°19′56″W"
             value={input}
             onChange={(e) => handleInputChange(e.target.value)}
             onKeyDown={handleKeyDown}
-            className="w-full rounded-xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-4 py-3 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:border-[color:var(--accent)] focus:outline-none"
+            className="w-full rounded-xl border border-[color:var(--border-control)] bg-[var(--surface-soft)] px-4 py-3 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:border-[color:var(--accent)] focus:outline-none"
           />
 
           {/* Live preview */}
           {preview && (
             <div className="mt-2 flex items-center gap-2 rounded-lg bg-[var(--success-soft)] px-3 py-2 text-xs text-[var(--foreground)]">
-              <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
               <span className="tabular-nums">
                 {preview.lat.toFixed(6)}, {preview.lng.toFixed(6)}
               </span>
@@ -285,7 +291,7 @@ export function GoToCoordinateDialog({
                   onGoTo(loc, loc.label);
                   onClose();
                 }}
-                className="rounded-full border border-[color:var(--border-soft)] px-2.5 py-1 text-xs text-[var(--foreground-soft)] transition hover:border-[color:var(--accent)] hover:text-[var(--accent)]"
+                className="rounded-full border border-[color:var(--border-soft)] px-2.5 py-1 text-xs text-[var(--foreground-soft)] transition hover:border-[color:var(--accent)] hover:text-[var(--accent-text)]"
               >
                 {loc.label}
               </button>

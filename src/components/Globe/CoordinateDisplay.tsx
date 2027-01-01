@@ -8,8 +8,6 @@ import {
   Viewer as CesiumViewer,
 } from "cesium";
 import { toMgrsString, toUtmCoordinate } from "@/lib/geospatial";
-import { useLeftSidebar } from "@/context/LeftSidebarContext";
-import { cn } from "@/lib/utils";
 import type { Coordinates } from "@/types";
 
 interface CoordinateDisplayProps {
@@ -51,7 +49,6 @@ export function CoordinateDisplay({
   viewerRef,
   viewerReady,
 }: CoordinateDisplayProps) {
-  const { desktopSidebarOpen } = useLeftSidebar();
   const [cursorCoordinates, setCursorCoordinates] = useState<Coordinates | null>(null);
   const [cameraAltitude, setCameraAltitude] = useState<number | null>(null);
 
@@ -112,12 +109,7 @@ export function CoordinateDisplay({
   const zoomLevel = getApproxZoomLevel(cameraAltitude);
 
   return (
-    <div className={cn(
-      "absolute bottom-4 z-40 hidden lg:block transition-all duration-300 ease-out rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--surface-overlay-light)] px-3 py-2 text-xs leading-5 text-[var(--foreground)] shadow-[var(--shadow-panel)] backdrop-blur-lg [font-family:var(--font-jetbrains-mono)] left-4",
-      desktopSidebarOpen
-        ? "xl:left-[21rem] opacity-100 pointer-events-auto"
-        : "xl:left-16 opacity-100 pointer-events-auto"
-    )}>
+    <div className="absolute bottom-[var(--map-floor)] z-40 hidden lg:block transition-all duration-300 ease-out rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--surface-overlay-light)] px-3 py-2 text-xs leading-5 text-[var(--foreground)] shadow-[var(--shadow-panel)] backdrop-blur-lg [font-family:var(--font-jetbrains-mono)] left-[var(--map-left)] pointer-events-auto">
       <div>
         WGS84{" "}
         {cursorCoordinates

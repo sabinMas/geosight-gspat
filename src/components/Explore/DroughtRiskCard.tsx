@@ -195,7 +195,7 @@ function PrecipChart({ summaries }: { summaries: ClimateYearSummary[] }) {
                 }}
               />
             ) : null}
-            <Bar dataKey="precip" fill="var(--accent)" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="precip" fill="var(--accent-text)" radius={[4, 4, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>

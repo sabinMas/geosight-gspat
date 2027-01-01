@@ -1,6 +1,9 @@
+import { describeHeatSpots } from "@/lib/fire-detections";
 import { buildSourceMeta } from "@/lib/source-metadata";
-import { formatDistanceKm, getNearestStreamGauge } from "@/lib/stream-gauges";
-import { DataTrend, GeodataResult } from "@/types";
+import { describeFlood, floodLevel } from "@/lib/flood-risk";
+import { getNearestStreamGauge } from "@/lib/stream-gauges";
+import { formatDistance, formatHeight, formatRain, formatTemp, formatWind, unitsFor, type UnitSystem } from "@/lib/units";
+import { DataTrend, EPAHazardResult, GeodataResult } from "@/types";
 
 function dominantLandCover(geodata: GeodataResult | null) {
   if (!geodata?.landClassification.length) {
@@ -10,12 +13,57 @@ function dominantLandCover(geodata: GeodataResult | null) {
   return [...geodata.landClassification].sort((a, b) => b.value - a.value)[0];
 }
 
-function formatNumber(value: number | null, suffix: string) {
-  return value === null ? "Unavailable" : `${value}${suffix}`;
+/** In the units of the place, or "Unavailable" when it wasn't measured. */
+function reading(
+  value: number | null,
+  format: (value: number, units: UnitSystem) => string,
+  units: UnitSystem,
+  missing = "Unavailable",
+) {
+  return value === null ? missing : format(value, units);
 }
 
-function formatSignedNumber(value: number | null, suffix: string) {
-  return value === null ? "Unavailable" : `${value.toFixed(1)}${suffix}`;
+/**
+ * In Europe the same fields hold ordinary registered industrial sites, which
+ * are not the US Superfund cleanup sites they would otherwise be called.
+ */
+export function describeIndustrialSites(
+  hazards: EPAHazardResult | null,
+  units: UnitSystem,
+): { value: string; detail: string } {
+  if (hazards === null) {
+    return { value: "Unavailable", detail: "Contamination screening is not available for this point." };
+  }
+  const { superfundCount, triCount, nearestSuperfundName, nearestSuperfundDistanceKm } = hazards;
+  const nearest = (label: string) =>
+    `${label} ${nearestSuperfundName ?? "(no name listed)"} at ${reading(nearestSuperfundDistanceKm, formatDistance, units, "an unknown distance")}.`;
+  const searched = formatDistance(50, units);
+
+  if (hazards.source === "eea") {
+    return {
+      value: `${superfundCount} industrial site${superfundCount === 1 ? "" : "s"}`,
+      detail:
+        nearestSuperfundDistanceKm === null
+          ? `No site on the European industrial register was returned within roughly ${searched}.`
+          : `${nearest("Nearest registered industrial site")} Being registered doesn't mean it is contaminated.`,
+    };
+  }
+
+  const triPart = `${triCount} ${triCount === 1 ? "facility that reports" : "facilities that report"} toxic releases (TRI)`;
+  return {
+    value: `${superfundCount} Superfund / ${triCount} TRI`,
+    detail:
+      nearestSuperfundDistanceKm !== null
+        ? nearest("Nearest Superfund site")
+        : triCount > 0
+          ? `No Superfund site within roughly ${searched}, but ${triPart}.`
+          : `No Superfund or TRI site was returned within roughly ${searched}.`,
+  };
+}
+
+/** Income in the currency it was reported in: euros from Eurostat, dollars from the Census and World Bank. */
+function formatIncome(value: number, provider: string) {
+  return `${provider === "Eurostat" ? "€" : "$"}${value.toLocaleString("en-US")}`;
 }
 
 export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] {
@@ -42,6 +90,7 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
     ];
   }
 
+  const units = unitsFor(geodata.coordinates);
   const topLandCover = dominantLandCover(geodata);
   const waterDistance = geodata.nearestWaterBody.distanceKm;
   const roadDistance = geodata.nearestRoad.distanceKm;
@@ -56,8 +105,7 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
   const earthquakes = geodata.hazards.earthquakeCount30d;
   const strongestEarthquake = geodata.hazards.strongestEarthquakeMagnitude30d;
   const nearestEarthquake = geodata.hazards.nearestEarthquakeKm;
-  const activeFireCount = geodata.hazards.activeFireCount7d;
-  const nearestFireKm = geodata.hazards.nearestFireKm;
+  const heatSpots = describeHeatSpots(geodata.hazards, units === "us" ? "mi" : "km");
   const amenities = geodata.amenities;
   const broadband = geodata.broadband;
   const floodZone = geodata.floodZone;
@@ -75,7 +123,7 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
     {
       id: "trend-terrain",
       label: "Terrain profile",
-      value: formatNumber(geodata.elevationMeters, " m"),
+      value: reading(geodata.elevationMeters, formatHeight, units),
       detail:
         geodata.elevationMeters === null
           ? "Elevation data is not yet available for this point."
@@ -88,7 +136,7 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
     {
       id: "trend-water",
       label: "Water access",
-      value: formatNumber(waterDistance, " km"),
+      value: reading(waterDistance, formatDistance, units),
       detail: `Nearest mapped water feature: ${geodata.nearestWaterBody.name}.`,
       direction: waterDistance !== null && waterDistance < 2 ? "positive" : "neutral",
       source: geodata.sources.infrastructure,
@@ -106,7 +154,7 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
       detail:
         !nearestGauge
           ? "No nearby live USGS discharge gauge was returned within the current search radius."
-          : `${nearestGauge.siteName} is ${formatDistanceKm(nearestGauge.distanceKm)} away${
+          : `${nearestGauge.siteName} is ${formatDistance(nearestGauge.distanceKm, units)} away${
               nearestGauge.drainageAreaSqMi === null
                 ? "."
                 : ` with ${nearestGauge.drainageAreaSqMi.toLocaleString()} sq mi drainage area.`
@@ -123,7 +171,7 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
     {
       id: "trend-access",
       label: "Road access",
-      value: formatNumber(roadDistance, " km"),
+      value: reading(roadDistance, formatDistance, units),
       detail: `Nearest mapped road corridor: ${geodata.nearestRoad.name}.`,
       direction: roadDistance !== null && roadDistance < 3 ? "positive" : "neutral",
       source: geodata.sources.infrastructure,
@@ -132,17 +180,21 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
     {
       id: "trend-climate",
       label: "Weather snapshot",
-      value: currentTemp === null ? "Unavailable" : `${currentTemp.toFixed(1)} C now`,
+      value: currentTemp === null ? "Unavailable" : `${formatTemp(currentTemp, units)} now`,
       detail:
         averageTemp === null
           ? "Current and forecast weather details are unavailable."
-          : `Daily mean ${averageTemp.toFixed(1)} C, range ${formatSignedNumber(
-              lowTemp,
-              " C",
-            )} to ${formatSignedNumber(highTemp, " C")}, wind ${formatSignedNumber(
-              windSpeed,
-              " km/h",
-            )}, precipitation ${geodata.climate.precipitationMm ?? "unknown"} mm.`,
+          : `Daily mean ${formatTemp(averageTemp, units)}, range ${reading(lowTemp, formatTemp, units, "unknown")} to ${reading(
+              highTemp,
+              formatTemp,
+              units,
+              "unknown",
+            )}, wind ${reading(windSpeed, formatWind, units, "unknown")}, rain or snow ${reading(
+              geodata.climate.precipitationMm,
+              formatRain,
+              units,
+              "unknown",
+            )}.`,
       direction:
         currentTemp !== null && currentTemp >= 8 && currentTemp <= 24 ? "positive" : "neutral",
       source: geodata.sources.climate,
@@ -237,12 +289,12 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
     {
       id: "trend-flood",
       label: "Flood zone",
-      value: floodZone?.floodZone ?? "Unavailable",
-      detail: floodZone?.label ?? "FEMA flood-zone data is not available for this point.",
+      value: floodZone?.source === "fema" ? floodZone.floodZone : "Unavailable",
+      detail: `${describeFlood(geodata)}.`,
       direction:
         floodZone?.isSpecialFloodHazard
           ? "watch"
-          : floodZone?.floodZone === "X"
+          : floodLevel(floodZone) === "low"
             ? "positive"
             : "neutral",
       source: geodata.sources.floodZone,
@@ -251,17 +303,9 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
     {
       id: "trend-contamination",
       label: "Contamination screening",
-      value:
-        epaHazards === null
-          ? "Unavailable"
-          : `${epaHazards.superfundCount} Superfund / ${epaHazards.triCount} TRI`,
-      detail:
-        epaHazards === null
-          ? "EPA contamination screening is not available for this point."
-          : epaHazards.nearestSuperfundDistanceKm === null
-            ? "No EPA-screened Superfund or TRI site was returned within roughly 50 km."
-            : `Nearest Superfund site ${epaHazards.nearestSuperfundName ?? "unknown"} at ${formatDistanceKm(epaHazards.nearestSuperfundDistanceKm)}.`,
+      ...describeIndustrialSites(epaHazards, units),
       direction:
+        epaHazards?.source !== "eea" &&
         epaHazards?.nearestSuperfundDistanceKm !== null &&
         (epaHazards?.nearestSuperfundDistanceKm ?? Number.POSITIVE_INFINITY) <= 10
           ? "watch"
@@ -286,7 +330,7 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
     {
       id: "trend-power",
       label: "Infrastructure",
-      value: formatNumber(powerDistance, " km"),
+      value: reading(powerDistance, formatDistance, units),
       detail: `Nearest mapped power infrastructure: ${geodata.nearestPower.name}.`,
       direction: powerDistance !== null && powerDistance < 5 ? "positive" : "neutral",
       source: geodata.sources.infrastructure,
@@ -300,10 +344,10 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
         earthquakes === null
           ? "Recent earthquake context is unavailable for this point."
           : earthquakes === 0
-            ? "No mapped USGS earthquake events were recorded within 250 km over the last 30 days."
-            : `Recent earthquakes within 250 km over the last 30 days. Strongest event M${
+            ? `No mapped USGS earthquake events were recorded within ${formatDistance(250, units)} over the last 30 days.`
+            : `Recent earthquakes within ${formatDistance(250, units)} over the last 30 days. Strongest event M${
                 strongestEarthquake?.toFixed(1) ?? "?"
-              }; nearest event ${nearestEarthquake ?? "unknown"} km away.`,
+              }; nearest event ${reading(nearestEarthquake, formatDistance, units, "an unknown distance")} away.`,
       direction:
         strongestEarthquake !== null && strongestEarthquake >= 4.5
           ? "watch"
@@ -315,22 +359,10 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
     },
     {
       id: "trend-fire",
-      label: "Active fires (5d)",
-      value:
-        activeFireCount === null
-          ? "Unavailable"
-          : activeFireCount === 0
-            ? "None detected"
-            : `${activeFireCount} detections`,
-      detail:
-        activeFireCount === null
-          ? "NASA FIRMS VIIRS fire detections are unavailable for this point."
-          : activeFireCount === 0
-            ? "No VIIRS fire detections were returned within the active analysis region over the last 5 days."
-            : `VIIRS satellite fire detections in the last 5 days. Nearest detection ${
-                nearestFireKm === null ? "distance unavailable" : `${nearestFireKm.toFixed(1)} km away`
-              }.`,
-      direction: activeFireCount !== null && activeFireCount > 10 ? "watch" : "neutral",
+      label: "Fire heat spots (5d)",
+      value: heatSpots?.value ?? "Unavailable",
+      detail: heatSpots?.sentence ?? "NASA FIRMS VIIRS fire detections are unavailable for this point.",
+      direction: heatSpots !== null && heatSpots.count > 10 ? "watch" : "neutral",
       source: geodata.sources.hazardFire,
       evidenceKind: "direct_live",
     },
@@ -339,7 +371,9 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
       label:
         demographics.geographicGranularity === "country"
           ? "Country population"
-          : "County population",
+          : demographics.geographicGranularity === "nuts2_region"
+            ? "Regional population"
+            : "County population",
       value:
         demographics.population === null
           ? "Unavailable"
@@ -347,7 +381,7 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
       detail:
         demographics.countyName === null
           ? "Demographic coverage is not available for this point yet."
-          : demographics.geographicGranularity === "country"
+          : demographics.geographicGranularity !== "county"
             ? `${demographics.countyName} population from ${
                 geodata.sources.demographics.provider
               }${demographics.populationReferenceYear ? ` (${demographics.populationReferenceYear})` : ""}.`
@@ -375,15 +409,15 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
     {
       id: "trend-income",
       label:
-        demographics.geographicGranularity === "country"
+        demographics.geographicGranularity !== "county"
           ? "Income context"
           : "Median income",
       value:
         demographics.medianHouseholdIncome === null
           ? "Unavailable"
-          : `$${demographics.medianHouseholdIncome.toLocaleString()}`,
+          : formatIncome(demographics.medianHouseholdIncome, geodata.sources.demographics.provider),
       detail:
-        demographics.geographicGranularity === "country"
+        demographics.geographicGranularity !== "county"
           ? `${demographics.incomeDefinition ?? "Country-level income context"}${
               demographics.incomeReferenceYear ? ` (${demographics.incomeReferenceYear})` : ""
             }.`

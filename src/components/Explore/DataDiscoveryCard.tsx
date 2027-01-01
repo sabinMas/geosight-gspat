@@ -154,7 +154,7 @@ export function DataDiscoveryCard() {
           )}
 
           {queryState.error && (
-            <div className="flex gap-2 p-3 rounded-lg bg-[color:var(--surface-warning)] text-[color:var(--foreground-warning)]">
+            <div className="flex gap-2 p-3 rounded-lg bg-[color:var(--warning-soft)] text-[color:var(--warning-foreground)]">
               <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
               <div className="flex-1">
                 <p className="text-sm font-medium">Error loading features</p>

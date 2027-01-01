@@ -1,5 +1,6 @@
 import { TrustSummaryPanel } from "@/components/Source/TrustSummaryPanel";
 import { StatePanel } from "@/components/Status/StatePanel";
+import { formatReadingTime } from "@/lib/reading-time";
 import { summarizeSourceTrust } from "@/lib/source-trust";
 import { WorkspaceCardShell } from "./WorkspaceCardShell";
 import { formatDistanceKm } from "@/lib/stream-gauges";
@@ -37,8 +38,10 @@ export function AirQualityCard({ geodata }: AirQualityCardProps) {
 
   const trustSummary = summarizeSourceTrust(
     [geodata.sources.airQuality, geodata.sources.climate],
-    "Air-quality screening",
+    "Air quality",
   );
+
+  const readingTime = formatReadingTime(geodata.airQuality?.measuredAt);
 
   return (
     <WorkspaceCardShell eyebrow="Environmental quality" title="Air quality">
@@ -53,7 +56,7 @@ export function AirQualityCard({ geodata }: AirQualityCardProps) {
                 {geodata.airQuality.aqiCategory}
               </div>
               <div className="mt-2 text-sm leading-6 text-[var(--muted-foreground)]">
-                Nearest monitoring station: {geodata.airQuality.stationName}. {formatDistanceKm(geodata.airQuality.distanceKm, "Distance unavailable")} from the selected point.
+                {readingTime ? `Measured at ${readingTime}` : "Reading time not recorded"} at {geodata.airQuality.stationName}, {formatDistanceKm(geodata.airQuality.distanceKm, "an unknown distance")} from this spot. One reading, not a full-day average.
               </div>
             </div>
 
@@ -87,10 +90,11 @@ export function AirQualityCard({ geodata }: AirQualityCardProps) {
                 : "Station data is missing, so GeoSight is using a broader AQI estimate"
             }
             description={
-              geodata.sources.airQuality.note ??
-              (geodata.climate.airQualityIndex === null
-                ? "Neither a nearby OpenAQ station nor a usable atmospheric AQI estimate is available for this point."
-                : `OpenAQ station data is unavailable, but Open-Meteo currently reports AQI ${geodata.climate.airQualityIndex}.`)
+              `${geodata.sources.airQuality.note ?? geodata.sources.airQuality.confidence} ${
+                geodata.climate.airQualityIndex === null
+                  ? "No area estimate came back either."
+                  : `Open-Meteo's estimate for the area is AQI ${geodata.climate.airQualityIndex}.`
+              }`
             }
             compact
           />

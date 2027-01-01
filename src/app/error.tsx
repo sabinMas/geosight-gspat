@@ -17,27 +17,27 @@ export default function AppError({
   return (
     <main className="flex min-h-screen items-center justify-center bg-[var(--background)] px-6 py-16 text-[var(--foreground)]">
       <div className="w-full max-w-xl rounded-[2rem] border border-[color:var(--border-soft)] bg-[var(--surface-raised)] p-8 shadow-[0_24px_80px_rgba(0,0,0,0.28)]">
-        <div className="eyebrow">Application recovery</div>
+        <div className="eyebrow">Something went wrong</div>
         <h1 className="mt-3 text-3xl font-semibold tracking-tight">
-          GeoSight hit an unexpected application error.
+          This page didn&apos;t load.
         </h1>
         <p className="mt-4 text-sm leading-7 text-[var(--muted-foreground)]">
-          The current page did not finish loading cleanly. You can retry this route or head back
-          to the home page without refreshing the entire site manually.
+          Something broke on our side. Try again. If it keeps happening, go home and start from
+          there.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <button
             type="button"
             onClick={() => reset()}
-            className="inline-flex items-center justify-center rounded-full bg-[var(--accent)] px-5 py-2.5 text-sm font-medium text-[var(--accent-foreground)] transition-opacity hover:opacity-90"
+            className="inline-flex items-center justify-center rounded-full bg-[var(--accent)] px-5 py-2.5 text-sm font-medium text-[var(--on-accent)] transition-opacity hover:opacity-90"
           >
-            Retry page
+            Try again
           </button>
           <Link
             href="/"
             className="inline-flex items-center justify-center rounded-full border border-[color:var(--border-soft)] px-5 py-2.5 text-sm font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--surface-soft)]"
           >
-            Go home
+            Back home
           </Link>
         </div>
       </div>

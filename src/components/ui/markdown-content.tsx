@@ -86,7 +86,7 @@ export function MarkdownContent({ content, className }: MarkdownContentProps) {
           a: ({ className: markdownClassName, ...props }) => (
             <a
               className={cn(
-                "font-medium text-[var(--accent)] underline underline-offset-4",
+                "font-medium text-[var(--accent-text)] underline underline-offset-4",
                 markdownClassName,
               )}
               target="_blank"

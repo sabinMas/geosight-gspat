@@ -114,7 +114,7 @@ function WaypointInput({
 
   return (
     <div ref={wrapperRef} className="relative">
-      <div className="flex items-center gap-2 rounded-xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-3 py-2">
+      <div className="flex items-center gap-2 rounded-xl border border-[color:var(--border-control)] bg-[var(--surface-soft)] px-3 py-2">
         <MapPin
           className="h-4 w-4 shrink-0"
           style={{ color: pinColor }}
@@ -313,7 +313,7 @@ export function RoutePlannerCard({
         type="button"
         onClick={() => void handleGetRoute()}
         disabled={!canRoute || loading}
-        className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--accent-foreground)] transition hover:opacity-90 disabled:cursor-default disabled:opacity-40"
+        className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] transition hover:opacity-90 disabled:cursor-default disabled:opacity-40"
       >
         {loading ? (
           <Loader2 className="h-4 w-4 animate-spin" />

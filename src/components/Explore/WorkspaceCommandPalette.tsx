@@ -3,13 +3,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, LucideIcon, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { cn } from "@/lib/utils";
 
 export interface WorkspaceCommandItem {
   id: string;
   label: string;
   description: string;
-  section: "Actions" | "Quick regions" | "Panels" | "Lenses";
+  section: "Actions" | "Quick regions" | "Cards" | "Lenses";
   Icon: LucideIcon;
   keywords?: string;
 }
@@ -24,7 +25,7 @@ interface WorkspaceCommandPaletteProps {
 const SECTION_ORDER: WorkspaceCommandItem["section"][] = [
   "Actions",
   "Quick regions",
-  "Panels",
+  "Cards",
   "Lenses",
 ];
 
@@ -60,6 +61,8 @@ export function WorkspaceCommandPalette({
       })).filter((group) => group.items.length > 0),
     [filteredItems],
   );
+
+  const dialogRef = useDialogFocus<HTMLDivElement>(open, onClose);
 
   useEffect(() => {
     if (!open) {
@@ -103,7 +106,9 @@ export function WorkspaceCommandPalette({
       />
 
       <div
-        className="relative z-10 flex w-full max-w-2xl flex-col overflow-hidden rounded-[28px] border border-[color:var(--border-soft)] bg-[var(--surface-panel)] shadow-[var(--shadow-panel)]"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative z-10 outline-none flex w-full max-w-2xl flex-col overflow-hidden rounded-[28px] border border-[color:var(--border-soft)] bg-[var(--surface-panel)] shadow-[var(--shadow-panel)]"
         role="dialog"
         aria-modal="true"
         aria-label="Workspace command palette"
@@ -119,12 +124,6 @@ export function WorkspaceCommandPalette({
                 setSelectedIndex(0);
               }}
               onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  event.preventDefault();
-                  onClose();
-                  return;
-                }
-
                 if (event.key === "ArrowDown") {
                   event.preventDefault();
                   setSelectedIndex((current) =>
@@ -153,7 +152,7 @@ export function WorkspaceCommandPalette({
                   handleSelect(item);
                 }
               }}
-              placeholder="Search actions, tools, quick regions, and panels"
+              placeholder="Search actions, places and cards"
               className="h-auto border-0 bg-transparent px-0 py-0 shadow-none focus:bg-transparent"
             />
           </div>

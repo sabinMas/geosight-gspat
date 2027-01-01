@@ -1,5 +1,16 @@
+import { countNearbyHeatSpots, describeHeatSpots } from "@/lib/fire-detections";
+import { NEARBY_DISASTER_KM, alertLevelRank, nearbyDisasters } from "@/lib/disaster-alerts";
 import { DEFAULT_PROFILE } from "@/lib/profiles";
+import { describeFlood, floodLevel } from "@/lib/flood-risk";
 import { formatDistanceKm, getNearestStreamGauge } from "@/lib/stream-gauges";
+import {
+  formatDistance,
+  formatHeight,
+  formatRain,
+  formatTemp,
+  unitsFor,
+  type UnitSystem,
+} from "@/lib/units";
 import { clamp } from "@/lib/utils";
 import {
   GdacsAlertSummary,
@@ -16,13 +27,33 @@ import {
 
 type DistanceSource = "water" | "power" | "road";
 
+/** Below this share of known weight, a total would mostly be guesswork, so none is given. */
+export const MIN_KNOWN_WEIGHT = 0.7;
+
+/** How far around the spot the server looks for mapped roads, water and power lines. */
+const MAP_SEARCH_RADIUS_KM = 12;
+
+/**
+ * A weighted average of the parts that are known. Null when less than half of
+ * the weight is known, so one small part can't stand for the whole.
+ */
+function blend(parts: Array<[score: number | null, weight: number]>): number | null {
+  const known = parts.filter((part): part is [number, number] => part[0] !== null);
+  const weight = known.reduce((sum, [, w]) => sum + w, 0);
+  const all = parts.reduce((sum, [, w]) => sum + w, 0);
+  if (weight === 0 || weight < all / 2) return null;
+  return Math.round(known.reduce((sum, [score, w]) => sum + score * w, 0) / weight);
+}
+
+export function scoreCountSignal(count: number, idealCount: number, maxUsefulCount?: number): number;
+export function scoreCountSignal(count: number | null, idealCount: number, maxUsefulCount?: number): number | null;
 export function scoreCountSignal(
   count: number | null,
   idealCount: number,
   maxUsefulCount: number = idealCount * 2,
 ) {
   if (count === null) {
-    return 50;
+    return null;
   }
 
   if (count <= 0) {
@@ -46,13 +77,25 @@ export function scoreCountSignal(
 }
 
 export function scoreFromDistance(
+  distanceKm: number,
+  idealKm: number,
+  cutoffKm: number,
+  direction?: "near" | "far",
+): number;
+export function scoreFromDistance(
+  distanceKm: number | null,
+  idealKm: number,
+  cutoffKm: number,
+  direction?: "near" | "far",
+): number | null;
+export function scoreFromDistance(
   distanceKm: number | null,
   idealKm: number,
   cutoffKm: number,
   direction: "near" | "far" = "near",
 ) {
   if (distanceKm === null) {
-    return 50;
+    return null;
   }
 
   if (direction === "far") {
@@ -80,9 +123,11 @@ export function scoreFromDistance(
   return clamp(Math.round(ratio * 100), 15, 100);
 }
 
-export function scoreTerrain(elevation: number | null, mode: string = "cooling") {
+export function scoreTerrain(elevation: number, mode?: string): number;
+export function scoreTerrain(elevation: number | null, mode?: string): number | null;
+export function scoreTerrain(elevation: number | null, mode: string = "cooling"): number | null {
   if (elevation === null) {
-    return 55;
+    return null;
   }
 
   if (mode === "buildability") {
@@ -105,13 +150,8 @@ export function scoreTerrain(elevation: number | null, mode: string = "cooling")
     if (elevation < 220) {
       return 70;
     }
-    if (elevation < 550) {
-      return 88;
-    }
-    if (elevation < 900) {
-      return 76;
-    }
-    return 55;
+    // Higher ground isn't a worse place to hike, so the score levels off here.
+    return 88;
   }
 
   if (elevation < 120) {
@@ -131,7 +171,7 @@ export function scoreTerrain(elevation: number | null, mode: string = "cooling")
 
 function scoreDischargeVolume(dischargeCfs: number | null) {
   if (dischargeCfs === null) {
-    return 60;
+    return null;
   }
 
   if (dischargeCfs >= 10_000) {
@@ -153,25 +193,28 @@ function scoreDischargeVolume(dischargeCfs: number | null) {
   return 28;
 }
 
+/** Every input is today's: mean temperature, cooling degree days and rain or snow. */
 export function scoreClimate(
   tempC: number | null,
   coolingDegreeDays: number | null,
   precipitationMm: number | null,
   mode: string = "cooling",
 ) {
-  if (tempC === null || coolingDegreeDays === null) {
-    return 60;
+  if (mode === "outdoor") {
+    if (tempC === null) return null;
+    const tempScore = clamp(100 - Math.abs(tempC - 15) * 7, 30, 100);
+    // 5 mm is a wet day and 15 mm a washout.
+    const precipitationScore =
+      precipitationMm === null ? null : clamp(100 - precipitationMm * 5, 25, 100);
+    return blend([[tempScore, 0.6], [precipitationScore, 0.4]]);
   }
 
-  if (mode === "outdoor") {
-    const tempScore = clamp(100 - Math.abs(tempC - 15) * 7, 30, 100);
-    const precipitationScore =
-      precipitationMm === null ? 65 : clamp(100 - precipitationMm / 12, 25, 100);
-    return Math.round(tempScore * 0.6 + precipitationScore * 0.4);
+  if (tempC === null || coolingDegreeDays === null) {
+    return null;
   }
 
   const tempScore = clamp(100 - Math.abs(tempC - 12) * 8, 25, 100);
-  const cddScore = clamp(100 - coolingDegreeDays / 4, 20, 100);
+  const cddScore = clamp(100 - coolingDegreeDays * 6, 20, 100);
   return Math.round(tempScore * 0.55 + cddScore * 0.45);
 }
 
@@ -186,10 +229,22 @@ export function scoreLandCover(
   mode: string = "developed",
 ) {
   if (!classification.length) {
-    return 50;
+    return null;
   }
 
   const lookup = landCoverLookup(classification);
+
+  if (mode === "natural") {
+    const natural =
+      (lookup["vegetation"] ?? 0) +
+      (lookup["forest"] ?? 0) +
+      (lookup["water"] ?? 0) * 0.8 +
+      (lookup["barren"] ?? 0) * 0.6 +
+      (lookup["agricultural"] ?? 0) * 0.4 +
+      // Bare rock and beaches share this bucket with factories and quarries.
+      (lookup["barren/industrial"] ?? 0) * 0.2;
+    return clamp(Math.round(20 + natural * 0.8 - (lookup["urban"] ?? 0) * 0.2), 15, 100);
+  }
 
   if (mode === "vegetation") {
     const vegetation =
@@ -240,6 +295,29 @@ export function scoreLandCover(
   return clamp(Math.round(60 + preferred * 0.8 - constrained * 0.45), 10, 100);
 }
 
+/** True when the server's OpenStreetMap lookup answered, so a missing feature means "none mapped". */
+function mapLookupAnswered(geodata: GeodataResult) {
+  return geodata.amenities.commercialCount !== null;
+}
+
+/**
+ * How far the map was searched, by the server or else by this device, which
+ * looks for roads and water closer in. Null when neither got an answer.
+ */
+function searchedRadiusKm(geodata: GeodataResult, source: DistanceSource): number | null {
+  if (mapLookupAnswered(geodata)) return MAP_SEARCH_RADIUS_KM;
+  return geodata.fieldAccess && source !== "power" ? geodata.fieldAccess.searchRadiusM / 1000 : null;
+}
+
+/**
+ * Distance to the nearest mapped feature. When the map answered and has none,
+ * the nearest is at least as far as the search reached; when it didn't answer,
+ * the distance is unknown.
+ */
+function knownDistanceKm(geodata: GeodataResult, source: DistanceSource): number | null {
+  return getDistanceReading(geodata, source).distanceKm ?? searchedRadiusKm(geodata, source);
+}
+
 function getDistanceReading(geodata: GeodataResult, source: DistanceSource) {
   if (source === "water") {
     return geodata.nearestWaterBody;
@@ -262,13 +340,9 @@ export function scoreBroadbandAvailability(
   geodata: GeodataResult,
   mode: "data_center" | "residential" = "residential",
 ) {
-  if (geodata.sources.broadband.status === "unavailable") {
-    return 60;
-  }
-
   const broadband = geodata.broadband;
-  if (!broadband) {
-    return 58;
+  if (geodata.sources.broadband.status === "unavailable" || !broadband) {
+    return null;
   }
 
   if (broadband.kind === "regional_household_baseline") {
@@ -331,23 +405,8 @@ export function scoreFloodRisk(geodata: GeodataResult) {
     return 58;
   }
 
-  if (floodZone.floodZone === "X") {
-    return 100;
-  }
-
-  if (floodZone.isSpecialFloodHazard) {
-    return 0;
-  }
-
-  if (
-    floodZone.floodZone === "D" ||
-    floodZone.floodZone === "B" ||
-    floodZone.floodZone === "C"
-  ) {
-    return 65;
-  }
-
-  return 75;
+  const level = floodLevel(floodZone);
+  return level === "high" ? 0 : level === "low" ? 100 : 65;
 }
 
 export function scoreAirQualityContext(geodata: GeodataResult) {
@@ -412,20 +471,17 @@ export function scoreContaminationRisk(geodata: GeodataResult) {
 }
 
 export function scoreWaterAccess(geodata: GeodataResult) {
-  const waterDistance = geodata.nearestWaterBody.distanceKm;
+  const waterDistance = knownDistanceKm(geodata, "water");
   const nearestGauge = getNearestStreamGauge(geodata);
 
   const mappedWaterScore = scoreFromDistance(waterDistance, 1, 15);
-  const gaugeDistanceScore = nearestGauge
-    ? scoreFromDistance(nearestGauge.distanceKm, 4, 35)
-    : 60;
-  const dischargeScore = scoreDischargeVolume(nearestGauge?.dischargeCfs ?? null);
+  if (!nearestGauge) return mappedWaterScore;
 
-  return clamp(
-    Math.round(mappedWaterScore * 0.45 + gaugeDistanceScore * 0.25 + dischargeScore * 0.3),
-    15,
-    100,
-  );
+  return blend([
+    [mappedWaterScore, 0.45],
+    [scoreFromDistance(nearestGauge.distanceKm, 4, 35), 0.25],
+    [scoreDischargeVolume(nearestGauge.dischargeCfs), 0.3],
+  ]);
 }
 
 function scoreGroundwaterDepth(
@@ -434,7 +490,7 @@ function scoreGroundwaterDepth(
 ) {
   const currentLevelFt = geodata.groundwater.nearestWell?.currentLevelFt;
   if (currentLevelFt === null || currentLevelFt === undefined) {
-    return 55;
+    return null;
   }
 
   if (mode === "residential") {
@@ -470,7 +526,7 @@ function getHydrologicGroupCode(group: string | null) {
 function scoreSoilBuildability(geodata: GeodataResult) {
   const soil = geodata.soilProfile;
   if (!soil) {
-    return 50;
+    return null;
   }
 
   const hydrologicGroup = getHydrologicGroupCode(soil.hydrologicGroup);
@@ -507,9 +563,32 @@ function scoreSoilBuildability(geodata: GeodataResult) {
   return 60;
 }
 
-function scoreSlopeRuggedness(slopeDegrees: number | null, tri: number | null): number {
+/**
+ * How much the lay of the land adds for someone on foot. Slopes are more
+ * interesting than flat ground, up to where they stop being walkable. This is
+ * interest, not ease: describeSlope says how hard the going is.
+ */
+export function scoreSlopeInterest(slopeDegrees: number | null): number | null {
+  if (slopeDegrees === null) return null;
+  if (slopeDegrees < 2) return 45;
+  if (slopeDegrees < 5) return 60;
+  if (slopeDegrees < 15) return 82;
+  if (slopeDegrees < 30) return 95;
+  if (slopeDegrees < 40) return 75;
+  return 45;
+}
+
+export function describeSlope(slopeDegrees: number): string {
+  if (slopeDegrees < 5) return "flat to gentle, easy going";
+  if (slopeDegrees < 15) return "a steady climb";
+  if (slopeDegrees < 30) return "steep, hard going";
+  if (slopeDegrees < 40) return "very steep, slow and tiring";
+  return "too steep to walk in most places";
+}
+
+function scoreSlopeRuggedness(slopeDegrees: number | null, tri: number | null) {
   if (slopeDegrees === null || tri === null) {
-    return 55;
+    return null;
   }
 
   // Excellent buildability: flat & smooth
@@ -536,19 +615,14 @@ function scoreHazardAlerts(hazardAlerts: GdacsAlertSummary | null): number {
     return 70;
   }
 
-  if (hazardAlerts.redCurrentAlerts > 0) {
-    return 25;
+  // The feed covers the whole world, so only disasters near this spot count.
+  const nearby = nearbyDisasters(hazardAlerts);
+  if (nearby.length === 0) {
+    return 85;
   }
 
-  if (hazardAlerts.elevatedCurrentAlerts > 0) {
-    return 50;
-  }
-
-  if (hazardAlerts.totalCurrentAlerts > 10) {
-    return 65;
-  }
-
-  return 85;
+  const worst = alertLevelRank(nearby[0]);
+  return worst === 3 ? 25 : worst === 2 ? 50 : 65;
 }
 
 export function scoreSeismicRisk(geodata: GeodataResult) {
@@ -573,33 +647,43 @@ function scoreCustomMetric(
   geodata: GeodataResult,
   metric: string,
   params: ScoringFactor["params"] = {},
-) {
-  const roadDistance = geodata.nearestRoad.distanceKm;
-  const powerDistance = geodata.nearestPower.distanceKm;
+): number | null {
+  const roadDistance = knownDistanceKm(geodata, "road");
+  const powerDistance = knownDistanceKm(geodata, "power");
   const topLandCover = dominantLandCover(geodata.landClassification);
   const urbanScore = scoreLandCover(geodata.landClassification, "commercial");
-  const vegetationScore = scoreLandCover(geodata.landClassification, "vegetation");
   const amenitySignals = geodata.amenities;
+  const addCounts = (...counts: Array<number | null>) =>
+    counts.every((count) => count === null)
+      ? null
+      : counts.reduce<number>((sum, count) => sum + (count ?? 0), 0);
 
   switch (metric) {
     case "waterAccess":
       return scoreWaterAccess(geodata);
     case "terrainVariety":
       return scoreTerrain(geodata.elevationMeters, "terrainVariety");
+    case "slopeInterest":
+      return scoreSlopeInterest(geodata.terrainDerivatives?.slopeDegrees ?? null);
     case "remoteness":
-      return Math.round(
-        scoreFromDistance(roadDistance, 6, 0.7, "far") * 0.75 +
-          scoreCountSignal(amenitySignals.trailheadCount, 4, 10) * 0.25,
-      );
+      return blend([
+        [scoreFromDistance(roadDistance, 6, 0.7, "far"), 0.75],
+        [scoreCountSignal(amenitySignals.trailheadCount, 4, 10), 0.25],
+      ]);
     case "trailAccess":
       // Primary signal: OSM-mapped trailheads and named hiking paths in the area.
       // Secondary: road proximity, since vehicular access is still needed to reach most trailheads.
-      return Math.round(
-        scoreCountSignal(amenitySignals.trailheadCount, 3, 12) * 0.65 +
-          scoreFromDistance(roadDistance, 2, 16) * 0.35,
-      );
+      return blend([
+        [scoreCountSignal(amenitySignals.trailheadCount, 3, 12), 0.65],
+        [scoreFromDistance(roadDistance, 2, 16), 0.35],
+      ]);
     case "floodRisk":
-      return scoreFloodRisk(geodata);
+      // A river-discharge forecast isn't a mapped flood zone, so it counts as unknown.
+      return geodata.sources.floodZone.status !== "unavailable" &&
+        geodata.floodZone?.floodZone &&
+        geodata.floodZone.source !== "glofas"
+        ? scoreFloodRisk(geodata)
+        : null;
     case "groundwaterDepth":
       return scoreGroundwaterDepth(
         geodata,
@@ -615,54 +699,68 @@ function scoreCustomMetric(
         geodata.terrainDerivatives?.terrainRuggednessIndex ?? null,
       );
     case "seismicRisk":
-      return scoreSeismicRisk(geodata);
+      return geodata.seismicDesign?.pga != null ? scoreSeismicRisk(geodata) : null;
     case "broadbandConnectivity":
       return scoreBroadbandAvailability(
         geodata,
         String(params.mode ?? "residential") === "data_center" ? "data_center" : "residential",
       );
     case "airQuality":
-      return scoreAirQualityContext(geodata);
+      return geodata.airQuality || geodata.climate.airQualityIndex !== null
+        ? scoreAirQualityContext(geodata)
+        : null;
     case "contaminationRisk":
-      return scoreContaminationRisk(geodata);
+      return geodata.epaHazards && geodata.sources.epaHazards.status !== "unavailable"
+        ? scoreContaminationRisk(geodata)
+        : null;
     case "hazardAlerts":
-      return scoreHazardAlerts(geodata.hazardAlerts);
+      return geodata.hazardAlerts ? scoreHazardAlerts(geodata.hazardAlerts) : null;
     case "amenities":
-      return Math.round(
-        scoreCountSignal(
-          (amenitySignals.foodAndDrinkCount ?? 0) +
-            (amenitySignals.transitStopCount ?? 0) +
-            (amenitySignals.parkCount ?? 0),
-          12,
-          28,
-        ) * 0.65 +
-          scoreFromDistance(roadDistance, 1.5, 12) * 0.2 +
-          urbanScore * 0.15,
-      );
+      return blend([
+        [
+          scoreCountSignal(
+            addCounts(
+              amenitySignals.foodAndDrinkCount,
+              amenitySignals.transitStopCount,
+              amenitySignals.parkCount,
+            ),
+            12,
+            28,
+          ),
+          0.65,
+        ],
+        [scoreFromDistance(roadDistance, 1.5, 12), 0.2],
+        [urbanScore, 0.15],
+      ]);
     case "commercialDemand":
-      return Math.round(
-        scoreCountSignal(
-          (amenitySignals.commercialCount ?? 0) + (amenitySignals.foodAndDrinkCount ?? 0),
-          18,
-          40,
-        ) * 0.55 +
-          scoreFromDistance(roadDistance, 1.2, 12) * 0.2 +
-          urbanScore * 0.25,
-      );
+      return blend([
+        [
+          scoreCountSignal(
+            addCounts(amenitySignals.commercialCount, amenitySignals.foodAndDrinkCount),
+            18,
+            40,
+          ),
+          0.55,
+        ],
+        [scoreFromDistance(roadDistance, 1.2, 12), 0.2],
+        [urbanScore, 0.25],
+      ]);
     case "commercialDensity":
-      return Math.round(
-        scoreCountSignal(amenitySignals.commercialCount, 12, 28) * 0.55 +
-          urbanScore * 0.2 +
-          scoreFromDistance(powerDistance, 2, 18) * 0.25,
-      );
+      return blend([
+        [scoreCountSignal(amenitySignals.commercialCount, 12, 28), 0.55],
+        [urbanScore, 0.2],
+        [scoreFromDistance(powerDistance, 2, 18), 0.25],
+      ]);
     case "landCost":
-      return Math.round(
-        scoreFromDistance(roadDistance, 2.5, 16) * 0.45 +
-          scoreLandCover(geodata.landClassification, "commercial") * 0.25 +
-          scoreFromDistance(powerDistance, 3.5, 20) * 0.3,
-      );
+      return blend([
+        [scoreFromDistance(roadDistance, 2.5, 16), 0.45],
+        [urbanScore, 0.25],
+        [scoreFromDistance(powerDistance, 3.5, 20), 0.3],
+      ]);
     default:
-      return topLandCover?.label.toLowerCase().includes("water") ? 40 : vegetationScore;
+      return topLandCover?.label.toLowerCase().includes("water")
+        ? 40
+        : scoreLandCover(geodata.landClassification, "vegetation");
   }
 }
 
@@ -676,37 +774,50 @@ const NONE_FOUND: Record<DistanceSource, string> = {
 export function describeNearestFeature(
   feature: { name: string; distanceKm: number | null },
   source: DistanceSource,
+  units: UnitSystem = "metric",
 ) {
   if (feature.distanceKm === null) {
     return NONE_FOUND[source] ?? NONE_FOUND.road;
   }
-  return `${feature.name} at ${formatDistanceKm(feature.distanceKm)}.`;
+  return `${feature.name}, ${formatDistance(feature.distanceKm, units)} away.`;
 }
 
 /** Only the weather readings that came back, or a plain note when none did. */
-export function describeClimateReading(climate: GeodataResult["climate"]) {
+export function describeClimateReading(
+  climate: GeodataResult["climate"],
+  units: UnitSystem = "metric",
+) {
   const parts = [
-    climate.averageTempC !== null ? `Avg ${climate.averageTempC} C` : null,
-    climate.coolingDegreeDays !== null ? `CDD ${climate.coolingDegreeDays}` : null,
-    climate.precipitationMm !== null ? `precipitation ${climate.precipitationMm} mm` : null,
+    climate.averageTempC !== null ? `average ${formatTemp(climate.averageTempC, units)}` : null,
+    climate.precipitationMm !== null
+      ? `${formatRain(climate.precipitationMm, units)} of rain or snow`
+      : null,
   ].filter(Boolean);
-  return parts.length > 0 ? `${parts.join(", ")}.` : "Weather not available for this spot right now.";
+  return parts.length > 0 ? `Today: ${parts.join(", ")}.` : "Weather not available for this spot right now.";
 }
 
 function buildFactorDetail(geodata: GeodataResult, factor: ScoringFactor) {
+  const units = unitsFor(geodata.coordinates);
   if (factor.scoreFn === "distance") {
     const source = factor.params.source as DistanceSource;
-    return describeNearestFeature(getDistanceReading(geodata, source), source);
+    const knownKm = knownDistanceKm(geodata, source);
+    if (knownKm === null) {
+      return "Not checked: OpenStreetMap didn't answer.";
+    }
+    if (getDistanceReading(geodata, source).distanceKm === null) {
+      return `None mapped within ${formatDistance(knownKm, units)}.`;
+    }
+    return describeNearestFeature(getDistanceReading(geodata, source), source, units);
   }
 
   if (factor.scoreFn === "elevation") {
     return geodata.elevationMeters === null
       ? "Elevation unavailable."
-      : `Elevation ${geodata.elevationMeters} m.`;
+      : `Elevation ${formatHeight(geodata.elevationMeters, units)}.`;
   }
 
   if (factor.scoreFn === "climate") {
-    return describeClimateReading(geodata.climate);
+    return describeClimateReading(geodata.climate, units);
   }
 
   if (factor.scoreFn === "landcover") {
@@ -720,24 +831,22 @@ function buildFactorDetail(geodata: GeodataResult, factor: ScoringFactor) {
     switch (String(factor.params.metric ?? "")) {
       case "waterAccess": {
         const nearestGauge = getNearestStreamGauge(geodata);
-        const waterLine = describeNearestFeature(geodata.nearestWaterBody, "water").replace(/\.$/, "");
+        const waterLine = describeNearestFeature(geodata.nearestWaterBody, "water", units).replace(/\.$/, "");
         if (!nearestGauge) {
           return `${waterLine}; no USGS stream gauge in range.`;
         }
 
-        return `${waterLine}; nearest USGS gauge ${nearestGauge.siteName} (${formatDistanceKm(nearestGauge.distanceKm)}) reporting ${
+        return `${waterLine}; nearest USGS gauge ${nearestGauge.siteName} (${formatDistance(nearestGauge.distanceKm, units)}) reporting ${
           nearestGauge.dischargeCfs === null
             ? "unknown discharge"
             : `${nearestGauge.dischargeCfs.toLocaleString()} cfs`
         }.`;
       }
       case "floodRisk":
-        return geodata.floodZone
-          ? geodata.floodZone.label
-          : "FEMA flood-zone context unavailable.";
+        return `${describeFlood(geodata)}.`;
       case "groundwaterDepth":
         return geodata.groundwater.nearestWell
-          ? `${geodata.groundwater.nearestWell.siteName} at ${formatDistanceKm(geodata.groundwater.nearestWell.distanceKm)} reports water ${geodata.groundwater.nearestWell.currentLevelFt === null ? "level unavailable" : `${geodata.groundwater.nearestWell.currentLevelFt.toFixed(1)} ft below land surface`}.`
+          ? `${geodata.groundwater.nearestWell.siteName} at ${formatDistance(geodata.groundwater.nearestWell.distanceKm, units)} reports water ${geodata.groundwater.nearestWell.currentLevelFt === null ? "level unavailable" : `${geodata.groundwater.nearestWell.currentLevelFt.toFixed(1)} ft below land surface`}.`
           : "Groundwater monitoring well data unavailable.";
       case "soilBuildability":
         return geodata.soilProfile
@@ -747,6 +856,16 @@ function buildFactorDetail(geodata: GeodataResult, factor: ScoringFactor) {
         return geodata.terrainDerivatives
           ? `Slope ${geodata.terrainDerivatives.slopeDegrees?.toFixed(1) ?? "?"} degrees, terrain ruggedness index ${geodata.terrainDerivatives.terrainRuggednessIndex?.toFixed(1) ?? "?"} m.`
           : "Terrain derivatives unavailable.";
+      case "slopeInterest": {
+        const slope = geodata.terrainDerivatives?.slopeDegrees;
+        return typeof slope === "number"
+          ? `Slope ${Math.round(slope)} degrees at the spot: ${describeSlope(slope)}.`
+          : "Slope unavailable.";
+      }
+      case "terrainVariety":
+        return geodata.elevationMeters === null
+          ? "Elevation unavailable."
+          : `Elevation ${formatHeight(geodata.elevationMeters, units)}.`;
       case "seismicRisk":
         return geodata.seismicDesign?.pga !== null && geodata.seismicDesign?.pga !== undefined
           ? `USGS design values: PGA ${geodata.seismicDesign.pga.toFixed(2)} g, Ss ${geodata.seismicDesign.ss === null ? "--" : geodata.seismicDesign.ss.toFixed(2)} g, S1 ${geodata.seismicDesign.s1 === null ? "--" : geodata.seismicDesign.s1.toFixed(2)} g.`
@@ -815,18 +934,25 @@ function buildFactorDetail(geodata: GeodataResult, factor: ScoringFactor) {
       case "commercialDensity":
         return `${geodata.amenities.commercialCount ?? "?"} mapped commercial venues and ${geodata.amenities.foodAndDrinkCount ?? "?"} food/drink venues nearby.`;
       case "remoteness":
-        return `${geodata.amenities.trailheadCount ?? "?"} mapped trailheads or recreation access points in the area.`;
+        return geodata.amenities.trailheadCount === null
+          ? "Trailheads not checked."
+          : `${geodata.amenities.trailheadCount} mapped trailheads or recreation access points in the area.`;
       case "trailAccess": {
         const trailheadCount = geodata.amenities.trailheadCount;
         const roadDist = geodata.nearestRoad.distanceKm;
         const trailPart =
           trailheadCount === null
-            ? "No mapped trailheads or named hiking paths found in the OSM query area"
+            ? "Trailheads not checked"
             : trailheadCount === 0
               ? "0 mapped trailheads or named hiking paths in the OSM query area"
               : `${trailheadCount} mapped trailhead${trailheadCount !== 1 ? "s" : ""} or named hiking path${trailheadCount !== 1 ? "s" : ""} in the OSM query area`;
+        const searchedKm = searchedRadiusKm(geodata, "road");
         const roadPart =
-          roadDist === null ? "road access unknown" : `nearest road ${roadDist.toFixed(1)} km`;
+          roadDist !== null
+            ? `nearest road ${formatDistance(roadDist, units)}`
+            : searchedKm === null
+              ? "roads not checked"
+              : `no road mapped within ${formatDistance(searchedKm, units)}`;
         return `${trailPart}; ${roadPart}.`;
       }
       default:
@@ -842,15 +968,15 @@ type FactorEvidenceResult = Pick<
   "evidenceKind" | "evidenceLabel" | "evidenceExplanation" | "sourceIds" | "sourceLastUpdated" | "proxyReason"
 >;
 
-const EVIDENCE_DIRECT_LIVE = "This factor is scored from a live measurement or nearest-feature reading returned directly by the current geodata pipeline.";
-const EVIDENCE_DERIVED_MULTI = "This factor translates one or more live source measurements into a normalized mission score while preserving the underlying source context in the detail text.";
-const EVIDENCE_DERIVED_COMPUTED = "This factor is computed from multiple live inputs rather than a single direct reading.";
+const EVIDENCE_DIRECT_LIVE = "Scored from a live reading, or from the nearest feature on the map, just as the source gave it.";
+const EVIDENCE_DERIVED_MULTI = "Live readings turned into a score. The readings themselves are in the text above.";
+const EVIDENCE_DERIVED_COMPUTED = "Worked out from several live readings, not one.";
 
 function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
   if (factor.scoreFn === "distance") {
     return {
       evidenceKind: "direct_live",
-      evidenceLabel: "Direct live signal",
+      evidenceLabel: "From live data",
       evidenceExplanation: EVIDENCE_DIRECT_LIVE,
       sourceIds: ["osm-overpass"],
       sourceLastUpdated: "live",
@@ -860,7 +986,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
   if (factor.scoreFn === "elevation") {
     return {
       evidenceKind: "direct_live",
-      evidenceLabel: "Direct live signal",
+      evidenceLabel: "From live data",
       evidenceExplanation: EVIDENCE_DIRECT_LIVE,
       sourceIds: ["usgs-epqs", "opentopodata"],
       sourceLastUpdated: "2024",
@@ -870,7 +996,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
   if (factor.scoreFn === "climate") {
     return {
       evidenceKind: "direct_live",
-      evidenceLabel: "Direct live signal",
+      evidenceLabel: "From live data",
       evidenceExplanation: EVIDENCE_DIRECT_LIVE,
       sourceIds: ["open-meteo"],
       sourceLastUpdated: "2024-12",
@@ -880,7 +1006,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
   if (factor.scoreFn === "landcover") {
     return {
       evidenceKind: "derived_live",
-      evidenceLabel: "Derived live analysis",
+      evidenceLabel: "Worked out from live data",
       evidenceExplanation:
         "This factor is scored from land-cover analysis derived from live or recently fetched map context rather than a single raw measurement.",
       sourceIds: [],
@@ -892,7 +1018,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       case "floodRisk":
         return {
           evidenceKind: "derived_live",
-          evidenceLabel: "Derived live analysis",
+          evidenceLabel: "Worked out from live data",
           evidenceExplanation: EVIDENCE_DERIVED_MULTI,
           sourceIds: ["fema-nfhl"],
           sourceLastUpdated: "2024-Q3",
@@ -900,7 +1026,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       case "groundwaterDepth":
         return {
           evidenceKind: "derived_live",
-          evidenceLabel: "Derived live analysis",
+          evidenceLabel: "Worked out from live data",
           evidenceExplanation: EVIDENCE_DERIVED_MULTI,
           sourceIds: ["usgs-groundwater"],
           sourceLastUpdated: "2023",
@@ -910,26 +1036,27 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       case "soilBuildability":
         return {
           evidenceKind: "derived_live",
-          evidenceLabel: "Derived live analysis",
+          evidenceLabel: "Worked out from live data",
           evidenceExplanation: EVIDENCE_DERIVED_MULTI,
           sourceIds: ["nrcs-ssurgo"],
           sourceLastUpdated: "2023",
           proxyReason:
             "Soil survey data; site-specific conditions may vary from mapped unit",
         };
+      case "slopeInterest":
       case "slopeRuggedness":
         return {
           evidenceKind: "direct_live",
-          evidenceLabel: "Direct live signal",
+          evidenceLabel: "From live data",
           evidenceExplanation:
-            "This factor is scored from SRTM elevation grid analysis: slope via Horn's method (gradient direction and magnitude) and terrain ruggedness via TRI (mean absolute elevation difference from center cell).",
+            "This factor is scored from a 3x3 elevation grid around the spot: slope via Horn's method (gradient direction and magnitude) and terrain ruggedness via TRI (mean absolute elevation difference from center cell).",
           sourceIds: ["usgs-epqs"],
           sourceLastUpdated: "2024",
         };
       case "seismicRisk":
         return {
           evidenceKind: "derived_live",
-          evidenceLabel: "Derived live analysis",
+          evidenceLabel: "Worked out from live data",
           evidenceExplanation: EVIDENCE_DERIVED_MULTI,
           sourceIds: ["usgs-seismic-design"],
           sourceLastUpdated: "2023",
@@ -939,7 +1066,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       case "broadbandConnectivity":
         return {
           evidenceKind: "derived_live",
-          evidenceLabel: "Derived live analysis",
+          evidenceLabel: "Worked out from live data",
           evidenceExplanation: EVIDENCE_DERIVED_MULTI,
           sourceIds: ["fcc-broadband", "eurostat"],
           sourceLastUpdated: "2024",
@@ -947,7 +1074,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       case "airQuality":
         return {
           evidenceKind: "derived_live",
-          evidenceLabel: "Derived live analysis",
+          evidenceLabel: "Worked out from live data",
           evidenceExplanation: EVIDENCE_DERIVED_MULTI,
           sourceIds: ["openaq", "open-meteo"],
           sourceLastUpdated: "2024-12",
@@ -955,7 +1082,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       case "contaminationRisk":
         return {
           evidenceKind: "derived_live",
-          evidenceLabel: "Derived live analysis",
+          evidenceLabel: "Worked out from live data",
           evidenceExplanation: EVIDENCE_DERIVED_MULTI,
           sourceIds: ["epa-envirofacts"],
           sourceLastUpdated: "2024-12",
@@ -963,7 +1090,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       case "waterAccess":
         return {
           evidenceKind: "derived_live",
-          evidenceLabel: "Derived live analysis",
+          evidenceLabel: "Worked out from live data",
           evidenceExplanation: EVIDENCE_DERIVED_MULTI,
           sourceIds: ["usgs-streamgauges", "osm-overpass"],
           sourceLastUpdated: "live",
@@ -971,7 +1098,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       case "trailAccess":
         return {
           evidenceKind: "derived_live",
-          evidenceLabel: "Derived live analysis",
+          evidenceLabel: "Worked out from live data",
           evidenceExplanation: EVIDENCE_DERIVED_MULTI,
           sourceIds: ["osm-overpass"],
           sourceLastUpdated: "live",
@@ -979,13 +1106,20 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       case "hazardAlerts":
         return {
           evidenceKind: "direct_live",
-          evidenceLabel: "Direct live signal",
+          evidenceLabel: "From live data",
           evidenceExplanation:
             "This factor is scored from the GDACS live global disaster alert feed, using current alert counts and severity levels at the time of the request.",
           sourceIds: ["gdacs"],
           sourceLastUpdated: "live",
         };
       case "terrainVariety":
+        return {
+          evidenceKind: "derived_live",
+          evidenceLabel: "Worked out from live data",
+          evidenceExplanation: "The height was measured. Reading hills and views from it is a rule of thumb.",
+          sourceIds: ["usgs-epqs", "opentopodata"],
+          sourceLastUpdated: "2024",
+        };
       case "remoteness":
       case "amenities":
       case "commercialDemand":
@@ -993,9 +1127,9 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       case "landCost":
         return {
           evidenceKind: "proxy",
-          evidenceLabel: "Proxy heuristic",
+          evidenceLabel: "Estimate",
           evidenceExplanation:
-            "This factor blends live signals into a heuristic score, so it is useful for first-pass comparison but should not be treated as a direct measurement.",
+            "A rough stand-in made from other live readings. Good for comparing places, but not a direct measure of what it's named for.",
           sourceIds: ["osm-overpass"],
           sourceLastUpdated: "live",
           proxyReason:
@@ -1004,7 +1138,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       default:
         return {
           evidenceKind: "derived_live",
-          evidenceLabel: "Derived live analysis",
+          evidenceLabel: "Worked out from live data",
           evidenceExplanation: EVIDENCE_DERIVED_COMPUTED,
           sourceIds: [],
         };
@@ -1013,17 +1147,18 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
 
   return {
     evidenceKind: "derived_live",
-    evidenceLabel: "Derived live analysis",
+    evidenceLabel: "Worked out from live data",
     evidenceExplanation: "This factor is computed from the currently available geospatial inputs.",
     sourceIds: [],
   };
 }
 
-function runFactorScore(geodata: GeodataResult, factor: ScoringFactor) {
+/** The factor's score, or null when the data it needs didn't come back. */
+function runFactorScore(geodata: GeodataResult, factor: ScoringFactor): number | null {
   switch (factor.scoreFn) {
     case "distance":
       return scoreFromDistance(
-        getDistanceReading(geodata, factor.params.source as DistanceSource).distanceKm,
+        knownDistanceKm(geodata, factor.params.source as DistanceSource),
         Number(factor.params.idealKm),
         Number(factor.params.cutoffKm),
         (factor.params.direction as "near" | "far" | undefined) ?? "near",
@@ -1049,7 +1184,7 @@ function runFactorScore(geodata: GeodataResult, factor: ScoringFactor) {
         factor.params,
       );
     default:
-      return 50;
+      return null;
   }
 }
 
@@ -1087,12 +1222,21 @@ export function calculateProfileScore(
   // Profiles' weights don't always add up to 1 (hiking's add up to about 1.5),
   // so divide by their sum to keep the total on a 0 to 100 scale.
   const weightSum = factors.reduce((acc, factor) => acc + factor.weight, 0);
-  const weighted = factors.reduce((acc, factor) => acc + factor.score * factor.weight, 0);
-  const total = Math.max(0, Math.min(100, Math.round(weightSum > 0 ? weighted / weightSum : 0)));
+  const known = factors.filter((factor): factor is SiteFactorScore & { score: number } => factor.score !== null);
+  const knownWeight = known.reduce((acc, factor) => acc + factor.weight, 0);
+  const weighted = known.reduce((acc, factor) => acc + factor.score * factor.weight, 0);
+  // The small allowance keeps 0.7 of 1 from failing on floating point.
+  const enough = knownWeight > 0 && knownWeight / weightSum >= MIN_KNOWN_WEIGHT - 1e-9;
+  const total = enough ? Math.max(0, Math.min(100, Math.round(weighted / knownWeight))) : null;
 
   return {
     total,
-    recommendation: buildRecommendation(total, profile),
+    recommendation:
+      total === null
+        ? `No score yet: only ${known.length} of ${factors.length} checks came back for this spot.`
+        : buildRecommendation(total, profile),
+    checksKnown: known.length,
+    checksTotal: factors.length,
     factors,
     broadband: geodata.broadband
       ? {
@@ -1113,12 +1257,21 @@ export function calculateProfileScore(
   };
 }
 
+/** "based on 5 of 8 checks", or null when every check came back or the count isn't known. */
+export function describeScoreBasis(score: SiteScore | null): string | null {
+  if (!score || score.total === null || !score.checksTotal || score.checksKnown === undefined) return null;
+  return score.checksKnown < score.checksTotal
+    ? `based on ${score.checksKnown} of ${score.checksTotal} checks`
+    : null;
+}
+
 export function calculateSiteScore(geodata: GeodataResult): SiteScore {
   return calculateProfileScore(geodata, DEFAULT_PROFILE);
 }
 
 export function scoreFireRisk(geodata: GeodataResult): number {
-  const count = geodata.hazards.activeFireCount7d;
+  // Heat spots within ACTIVE_FIRE_RADIUS_KM only; one farther out doesn't lower the score.
+  const { count } = countNearbyHeatSpots(geodata.hazards);
   const nearestKm = geodata.hazards.nearestFireKm;
   if (count === null) return 70;
   if (count === 0) return 95;
@@ -1189,9 +1342,7 @@ export function buildHazardResilienceSummary(geodata: GeodataResult): HazardResi
       detail:
         geodata.floodZone?.source === "fema" && geodata.floodZone.floodZone
           ? `FEMA zone ${geodata.floodZone.floodZone}${geodata.floodZone.label ? ` — ${geodata.floodZone.label}` : ""}`
-          : geodata.floodZone?.source === "glofas"
-            ? `No FEMA zone returned. River discharge forecast (GloFAS): ${geodata.floodZone.dischargeRiskLabel ?? "unknown"}, not a flood zone.`
-            : "No FEMA flood zone data — US-only coverage",
+          : `${describeFlood(geodata)}.`,
       available: geodata.sources.floodZone.status !== "unavailable",
       coverage: "us_only",
     },
@@ -1200,11 +1351,7 @@ export function buildHazardResilienceSummary(geodata: GeodataResult): HazardResi
       label: "Fire",
       score: scoreFireRisk(geodata),
       tier: getHazardTier(scoreFireRisk(geodata)),
-      detail: geodata.hazards.activeFireCount7d === null
-        ? "NASA FIRMS fire detections unavailable"
-        : geodata.hazards.activeFireCount7d === 0
-          ? "No active fire detections within the analysis region (5d)"
-          : `${geodata.hazards.activeFireCount7d} VIIRS detections in the last 5 days${geodata.hazards.nearestFireKm !== null ? `; nearest ${geodata.hazards.nearestFireKm.toFixed(1)} km` : ""}`,
+      detail: describeHeatSpots(geodata.hazards, "km")?.sentence ?? "NASA FIRMS fire detections unavailable",
       available: geodata.hazards.activeFireCount7d !== null,
       coverage: "global",
     },
@@ -1215,9 +1362,11 @@ export function buildHazardResilienceSummary(geodata: GeodataResult): HazardResi
       tier: getHazardTier(scoreHazardAlerts(geodata.hazardAlerts)),
       detail: geodata.hazardAlerts === null
         ? "GDACS global disaster alert feed unavailable"
-        : geodata.hazardAlerts.totalCurrentAlerts === 0
-          ? "No active GDACS alerts in the current feed"
-          : `${geodata.hazardAlerts.totalCurrentAlerts} active alerts — ${geodata.hazardAlerts.elevatedCurrentAlerts} elevated (Orange/Red)`,
+        : nearbyDisasters(geodata.hazardAlerts).length === 0
+          ? `No GDACS disaster alerts within ${NEARBY_DISASTER_KM} km`
+          : `${nearbyDisasters(geodata.hazardAlerts).length} GDACS disaster alert${
+              nearbyDisasters(geodata.hazardAlerts).length === 1 ? "" : "s"
+            } within ${NEARBY_DISASTER_KM} km`,
       available: geodata.hazardAlerts !== null,
       coverage: "global",
     },
@@ -1255,7 +1404,11 @@ export function buildHazardResilienceSummary(geodata: GeodataResult): HazardResi
       tier: getHazardTier(scoreContaminationRisk(geodata)),
       detail: geodata.epaHazards === null
         ? "EPA contamination screening unavailable — US-only coverage"
-        : `${geodata.epaHazards.superfundCount} Superfund / ${geodata.epaHazards.triCount} TRI sites${geodata.epaHazards.nearestSuperfundDistanceKm !== null ? `; nearest ${geodata.epaHazards.nearestSuperfundDistanceKm.toFixed(1)} km` : ""}`,
+        : `${
+            geodata.epaHazards.source === "eea"
+              ? `${geodata.epaHazards.superfundCount} registered industrial sites`
+              : `${geodata.epaHazards.superfundCount} Superfund / ${geodata.epaHazards.triCount} TRI sites`
+          }${geodata.epaHazards.nearestSuperfundDistanceKm !== null ? `; nearest ${geodata.epaHazards.nearestSuperfundDistanceKm.toFixed(1)} km` : ""}`,
       available: geodata.sources.epaHazards.status !== "unavailable",
       coverage: "us_only",
     },

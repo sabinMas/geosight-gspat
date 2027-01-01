@@ -36,7 +36,7 @@ const DEFAULT_ERROR_MESSAGE = "This agent could not respond right now.";
 const MAX_TEXTAREA_ROWS = 4;
 const AGENT_CONNECT_TIMEOUT_MS = 20_000;
 const AGENT_STREAM_IDLE_TIMEOUT_MS = 12_000;
-const ASSISTANT_ACCENT = "var(--accent)";
+const ASSISTANT_ACCENT = "var(--accent-text)";
 const ASSISTANT_AVATAR_LABEL = "GS";
 const ASSISTANT_LABEL = "GeoSight";
 const WELCOME_MESSAGE =
@@ -270,17 +270,26 @@ export default function AgentChat() {
     lastReportDraftTemplateRef.current = nextTemplate;
   }, [uiContext?.reportDraftTemplate]);
 
-  useEffect(() => {
-    const requestIds = requestIdsRef.current;
-    const abortControllers = abortControllersRef.current;
-    return () => {
-      for (const agentId of AGENT_IDS) {
-        requestIds[agentId] += 1;
-        abortControllers[agentId]?.abort();
-        abortControllers[agentId] = null;
-      }
-    };
+  const stopAll = useCallback(() => {
+    for (const agentId of AGENT_IDS) {
+      requestIdsRef.current[agentId] += 1;
+      abortControllersRef.current[agentId]?.abort();
+      abortControllersRef.current[agentId] = null;
+    }
   }, []);
+
+  // A new place starts a new conversation, and an answer still on its way for
+  // the last place is dropped. What's typed but not sent stays.
+  useEffect(() => {
+    stopAll();
+    setThreads(createAgentRecord(() => []));
+    setErrors(createAgentRecord(() => null));
+    setLoadingByAgent(createAgentRecord(() => false));
+    setResponseModeByAgent(createAgentRecord(() => null));
+    setFallbackReasonByAgent(createAgentRecord(() => null));
+  }, [geoContext?.lat, geoContext?.lng, stopAll]);
+
+  useEffect(() => stopAll, [stopAll]);
 
   const setLoadingState = useCallback((agentId: AgentId, value: boolean) => {
     setLoadingByAgent((current) => ({
@@ -555,7 +564,14 @@ export default function AgentChat() {
         </div>
       ) : null}
 
-      <div className="scrollbar-thin flex-1 min-h-[120px] overflow-y-auto rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-3">
+      {/* aria-busy holds the reading until the answer is whole, not word by word. */}
+      <div
+        role="log"
+        aria-label="Conversation"
+        aria-busy={isLoading}
+        tabIndex={0}
+        className="scrollbar-thin flex-1 min-h-[120px] overflow-y-auto rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-3"
+      >
         {activeThread.length ? (
           <div className="space-y-3">
             {activeThread.map((message) => {
@@ -654,7 +670,7 @@ export default function AgentChat() {
       </div>
 
       {activeError ? (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-[color:var(--danger-border)] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger-foreground)]">
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-[color:var(--danger-border)] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger-foreground)]">
           <span>{activeError.message}</span>
           <Button
             type="button"
@@ -678,6 +694,7 @@ export default function AgentChat() {
       <form onSubmit={handleSubmit} className="flex min-h-0 items-end gap-3">
         <Textarea
           ref={textareaRef}
+          aria-label="Your question"
           value={activeDraft}
           onChange={(event) => setDraftForAgent(activeAgentId, event.target.value)}
           onKeyDown={handleKeyDown}

@@ -3,6 +3,7 @@ import { EXTERNAL_TIMEOUTS, fetchWithTimeout } from "@/lib/network";
 import {
   applyRateLimit,
   createRateLimitResponse,
+  parseCoordinate,
   rateLimitHeaders,
 } from "@/lib/request-guards";
 
@@ -29,16 +30,13 @@ export async function GET(request: NextRequest) {
   if (!rateLimit.allowed) return createRateLimitResponse(rateLimit);
 
   const sp = request.nextUrl.searchParams;
-  const fromLat = Number(sp.get("fromLat"));
-  const fromLng = Number(sp.get("fromLng"));
-  const toLat = Number(sp.get("toLat"));
-  const toLng = Number(sp.get("toLng"));
+  const fromLat = parseCoordinate(sp.get("fromLat"));
+  const fromLng = parseCoordinate(sp.get("fromLng"));
+  const toLat = parseCoordinate(sp.get("toLat"));
+  const toLng = parseCoordinate(sp.get("toLng"));
   const profile = sp.get("profile") === "car" ? "car" : "foot";
 
-  if (
-    !Number.isFinite(fromLat) || !Number.isFinite(fromLng) ||
-    !Number.isFinite(toLat)   || !Number.isFinite(toLng)
-  ) {
+  if (fromLat === null || fromLng === null || toLat === null || toLng === null) {
     return NextResponse.json(
       { error: "Provide fromLat, fromLng, toLat, toLng as numbers." },
       { status: 400 },

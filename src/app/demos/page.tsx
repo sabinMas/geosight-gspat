@@ -11,7 +11,7 @@ export default function DemosPage() {
   const router = useRouter();
 
   return (
-    <div className="min-h-screen" style={{ background: "var(--background)" }}>
+    <main id="main-content" className="min-h-screen" style={{ background: "var(--background)" }}>
       {/* Header */}
       <div className="border-b" style={{ borderColor: "var(--border-soft)" }}>
         <div className="mx-auto max-w-5xl px-4 py-8 sm:px-8 sm:py-12">
@@ -29,7 +29,7 @@ export default function DemosPage() {
           </p>
           <p className="mt-2 text-sm" style={{ color: "var(--muted-foreground)" }}>
             Want to wander instead?{" "}
-            <Link href="/discoveries" className="font-semibold underline" style={{ color: "var(--accent)" }}>
+            <Link href="/discoveries" className="font-semibold underline" style={{ color: "var(--accent-text)" }}>
               Browse LiDAR discoveries
             </Link>
             .
@@ -69,7 +69,7 @@ export default function DemosPage() {
                 >
                   <div className="text-center">
                     <div className="mb-3 inline-flex items-center justify-center h-14 w-14 rounded-full border transition group-hover:bg-[var(--accent-soft)]" style={{ borderColor: "var(--accent)" }}>
-                      <Play className="h-5 w-5 fill-current" style={{ color: "var(--accent)" }} />
+                      <Play className="h-5 w-5 fill-current" style={{ color: "var(--accent-text)" }} />
                     </div>
                     <p className="text-sm font-semibold" style={{ color: "var(--foreground)" }}>
                       Play demo
@@ -101,17 +101,7 @@ export default function DemosPage() {
                         color: "var(--muted-foreground)",
                       }}
                     >
-                      {scenario.steps.length} steps
-                    </span>
-                    <span
-                      className="inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium"
-                      style={{
-                        borderColor: "var(--border-soft)",
-                        background: "var(--surface-soft)",
-                        color: "var(--muted-foreground)",
-                      }}
-                    >
-                      ~{scenario.steps.length * 6}s
+                      Go at your own pace
                     </span>
                   </div>
                 </div>
@@ -120,6 +110,6 @@ export default function DemosPage() {
           })}
         </div>
       </div>
-    </div>
+    </main>
   );
 }

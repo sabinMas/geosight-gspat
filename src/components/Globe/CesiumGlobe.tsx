@@ -299,6 +299,8 @@ interface CesiumGlobeProps {
   onCancelDrawing?: () => void;
   snapToGrid?: boolean;
   captureMode?: boolean;
+  /** A demo step turns the forest vs bare earth split on or off. */
+  forestSwipe?: boolean;
   routeCoordinates?: { lat: number; lng: number }[] | null;
   onGlobeApiChange?: (api: {
     getViewSnapshot: () => GlobeViewSnapshot | null;
@@ -342,10 +344,10 @@ export function CesiumGlobe({
   onCancelDrawing,
   snapToGrid = false,
   captureMode = false,
+  forestSwipe,
   routeCoordinates = null,
   onGlobeApiChange,
 }: CesiumGlobeProps) {
-  const hasCesiumToken = Boolean(CESIUM_ION_TOKEN);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewerRef = useRef<CesiumViewer | null>(null);
   const clickHandlerRef = useRef<ScreenSpaceEventHandler | null>(null);
@@ -1459,7 +1461,7 @@ export function CesiumGlobe({
         position: Cartesian3.fromDegrees(site.coordinates.lng, site.coordinates.lat, 180),
         point: {
           color:
-            site.score.total > 80
+            (site.score.total ?? 0) > 80
               ? Color.fromCssColorString("#5be49b")
               : Color.fromCssColorString("#ffab00"),
           pixelSize: 10,
@@ -1878,26 +1880,10 @@ export function CesiumGlobe({
 
   useRouteDisplay({ viewerRef, viewerReady, routeCoordinates });
 
-  // Hand off to GlobeErrorBoundary, which shows the 2D map with one notice.
+  // Hand off to GlobeErrorBoundary, which shows the 2D map with one notice. It
+  // also does that by itself when there is no Ion token, so none gets this far.
   if (fatalGlobeError) {
     throw fatalGlobeError;
-  }
-
-  if (!hasCesiumToken) {
-    return (
-      <div className="flex h-full w-full items-center justify-center rounded-[2rem] border border-[color:var(--danger-border)] bg-[var(--surface-panel)] px-6 text-center shadow-[var(--shadow-panel)]">
-        <div className="max-w-lg space-y-3">
-          <div className="eyebrow text-[var(--danger-foreground)]">Globe unavailable</div>
-          <div className="text-xl font-semibold text-[var(--foreground)]">
-            Cesium Ion is not configured for this deployment
-          </div>
-          <p className="text-sm leading-7 text-[var(--muted-foreground)]">
-            Add <code>NEXT_PUBLIC_CESIUM_ION_TOKEN</code> to the active environment and redeploy to
-            restore the 3D globe, satellite basemap, and terrain imagery.
-          </p>
-        </div>
-      </div>
-    );
   }
 
   return (
@@ -1919,8 +1905,8 @@ export function CesiumGlobe({
       }}
     >
       {terrainUnavailable ? (
-        <div className="pointer-events-none absolute left-1/2 top-4 z-20 -translate-x-1/2 rounded-full border border-[color:var(--warning-border)] bg-[var(--warning-soft)] px-4 py-2 text-xs font-medium text-[var(--warning-foreground)] shadow-[var(--shadow-panel)]">
-          Terrain data unavailable — showing flat globe
+        <div className="pointer-events-none absolute left-1/2 top-4 z-20 -translate-x-1/2 lg:left-[calc((100%+var(--map-left)-var(--map-right))/2)] lg:top-16 rounded-full border border-[color:var(--warning-border)] bg-[var(--warning-solid)] px-4 py-2 text-xs font-medium text-[var(--warning-foreground)] shadow-[var(--shadow-panel)]">
+          Hills didn&apos;t load. Showing a flat globe.
         </div>
       ) : null}
 
@@ -1935,9 +1921,9 @@ export function CesiumGlobe({
         </div>
       ) : null}
 
-      {/* Zoom controls — positioned above DataLayers button (bottom-10) */}
+      {/* Zoom controls, above the 2D/3D switch */}
       {!driveMode ? (
-        <div className="pointer-events-auto absolute bottom-24 right-4 z-10 flex flex-col gap-1">
+        <div className="pointer-events-auto absolute bottom-[calc(var(--phone-controls)+4.5rem)] right-4 z-10 flex flex-col lg:bottom-[calc(var(--map-floor)+10.25rem)] lg:right-[var(--map-right)] lg:items-end gap-1">
           <button
             type="button"
             title="Zoom in"
@@ -1960,7 +1946,7 @@ export function CesiumGlobe({
       ) : null}
 
       {!driveMode && !captureMode ? (
-        <div className="pointer-events-none absolute bottom-44 right-4 z-10">
+        <div className="pointer-events-none absolute bottom-[calc(var(--phone-controls)+9.5rem)] right-4 z-10 lg:bottom-[calc(var(--map-floor)+15.25rem)] lg:right-[var(--map-right)]">
           <OrbitFlyoverButton
             viewerRef={viewerRef}
             viewerReady={viewerReady}
@@ -1978,7 +1964,7 @@ export function CesiumGlobe({
       {driveMode ? (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center pb-5">
           {/* Speed + alt bar */}
-          <div className="pointer-events-auto flex items-end gap-6 rounded-2xl border border-white/10 bg-black/60 px-6 py-3 backdrop-blur-md">
+          <div className="pointer-events-auto flex items-end gap-6 rounded-2xl border border-white/10 bg-black/80 px-6 py-3 backdrop-blur-md">
             <div className="flex flex-col items-center leading-none">
               <span
                 ref={driveHudSpeedRef}
@@ -1986,7 +1972,7 @@ export function CesiumGlobe({
               >
                 0
               </span>
-              <span className="mt-1 text-xs uppercase tracking-widest text-white/50">
+              <span className="mt-1 text-xs uppercase tracking-widest text-white/75">
                 km/h
               </span>
             </div>
@@ -1997,11 +1983,11 @@ export function CesiumGlobe({
               >
                 0
               </span>
-              <span className="mt-1 text-xs uppercase tracking-widest text-white/50">
+              <span className="mt-1 text-xs uppercase tracking-widest text-white/75">
                 m alt
               </span>
             </div>
-            <div className="ml-4 grid grid-cols-3 gap-0.5 text-center text-xs leading-tight text-white/40 select-none">
+            <div className="ml-4 grid grid-cols-3 gap-0.5 text-center text-xs leading-tight text-white/75 select-none">
               <span />
               <span className="rounded bg-white/10 px-1.5 py-0.5 text-white/70">W</span>
               <span />
@@ -2014,7 +2000,7 @@ export function CesiumGlobe({
               onClick={onExitDriveMode}
               className="ml-4 rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-xs font-medium text-white/80 transition hover:bg-white/20"
             >
-              <span className="mr-1.5 rounded bg-white/10 px-1 py-0.5 text-[10px] text-white/50">ESC</span>Exit drive
+              <span className="mr-1.5 rounded bg-white/10 px-1 py-0.5 text-xs text-white/75">ESC</span>Exit drive
             </button>
           </div>
         </div>
@@ -2072,6 +2058,7 @@ export function CesiumGlobe({
         viewerRef={viewerRef}
         viewerReady={viewerReady}
         hidden={driveMode || captureMode}
+        forestSwipe={forestSwipe}
       />
 
       <CoordinateDisplay viewerRef={viewerRef} viewerReady={viewerReady} />

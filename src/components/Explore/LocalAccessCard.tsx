@@ -142,7 +142,7 @@ export function LocalAccessCard({ geodata }: { geodata: GeodataResult | null }) 
         ))}
 
         <div className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4 text-xs leading-5 text-[var(--muted-foreground)]">
-          This score is a proxy heuristic based on OSM-mapped amenity counts within the analysis area. It reflects mapped density, not measured walkability. Coverage quality varies by region.
+          This score is an estimate from how many places OpenStreetMap has around here. It reflects mapped density, not measured walkability. Coverage quality varies by region.
         </div>
 
         <TrustSummaryPanel

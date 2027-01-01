@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Coordinates } from "@/types";
 import { getSpotGrid, spotGridKey } from "@/lib/spot-grid";
-import { isInsideUs3depBounds } from "@/lib/map-layers";
+import { isInOrNearUs } from "@/lib/us-territory";
 import { findSaddles, type Saddle } from "@/lib/saddles";
 
 export type SaddleCheck = "idle" | "checking" | "done" | "failed" | "outside" | "offline";
@@ -27,7 +27,7 @@ export function useSaddles(coords: Coordinates | null, enabled: boolean): { chec
       setState({ key, check: "done", saddles: cached });
       return;
     }
-    if (!isInsideUs3depBounds(coords.lat, coords.lng)) {
+    if (!isInOrNearUs(coords.lat, coords.lng)) {
       setState({ key, check: "outside", saddles: [] });
       return;
     }

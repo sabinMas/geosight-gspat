@@ -4,7 +4,8 @@ import { AlertTriangle, ArrowRight, Info, ShieldCheck } from "lucide-react";
 import { StateBadge } from "@/components/Status/StatePanel";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
-import { buildAnalysisOverview } from "@/lib/analysis-summary";
+import { buildAnalysisOverview, describeStandIn } from "@/lib/analysis-summary";
+import { describeScoreBasis } from "@/lib/scoring";
 import { GeodataResult, MissionProfile, SiteScore } from "@/types";
 
 interface AnalysisOverviewBannerProps {
@@ -14,6 +15,8 @@ interface AnalysisOverviewBannerProps {
   locationName: string;
   loading: boolean;
   error: string | null;
+  /** The brief is a copy saved on this device, not a fresh answer. */
+  saved?: boolean;
   onOpenFactorBreakdown: () => void;
   onOpenSources: () => void;
   compact?: boolean;
@@ -27,6 +30,7 @@ export function AnalysisOverviewBanner({
   locationName,
   loading,
   error,
+  saved = false,
   onOpenFactorBreakdown,
   onOpenSources,
   compact,
@@ -40,30 +44,30 @@ export function AnalysisOverviewBanner({
     locationName,
     loading,
     error,
+    saved,
   });
 
   if (compact) {
-    const scoreValue = score && !loading ? Math.round(score.total) : null;
-    const coverageTooltip =
-      overview.tone === "ready"
-        ? "All primary signals confirmed"
-        : "Some signals partial — open Sources for details";
+    const scoreValue = score && score.total !== null && !loading ? Math.round(score.total) : null;
+    const basis = describeScoreBasis(score);
+    const coverageTooltip = `${overview.confidenceLabel}. See where the readings come from.`;
     return (
       <div
         className="flex min-w-0 items-center gap-2"
         role="region"
-        aria-label="Analysis overview"
+        aria-label="This spot in short"
         aria-live="polite"
       >
         {scoreValue !== null ? (
           <span className="shrink-0 whitespace-nowrap rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--foreground)] cursor-default pointer-events-none select-none">
             {scoreValue}/100 · {displayLabel}
+            {basis ? <span className="font-normal text-[var(--muted-foreground)]"> · {basis}</span> : null}
           </span>
         ) : (
           <StateBadge tone={overview.tone} className="shrink-0 whitespace-nowrap" />
         )}
-        <span className="text-sm font-semibold text-[var(--foreground)]">
-          {loading ? "Analyzing…" : locationName || "Select a location"}
+        <span className="min-w-0 truncate text-sm font-semibold text-[var(--foreground)]">
+          {loading ? "Getting the readings…" : locationName || "Pick a place"}
         </span>
         {scoreValue !== null ? (
           <button
@@ -90,7 +94,7 @@ export function AnalysisOverviewBanner({
             Why score
             <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
           </Button>
-          <Button type="button" size="sm" variant="secondary" className="rounded-full" onClick={onOpenSources} aria-label="Check trust signals">
+          <Button type="button" size="sm" variant="secondary" className="rounded-full" onClick={onOpenSources} aria-label="Where this comes from" title="Where this comes from">
             <ShieldCheck className="h-3.5 w-3.5" />
           </Button>
         </div>
@@ -99,11 +103,11 @@ export function AnalysisOverviewBanner({
   }
 
   return (
-    <Card className="overflow-hidden" role="region" aria-label="Analysis overview" aria-live="polite">
+    <Card className="overflow-hidden" role="region" aria-label="This spot in short" aria-live="polite">
       <CardHeader className="space-y-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div className="space-y-3">
-            <div className="eyebrow">Analysis overview</div>
+            <div className="eyebrow">This spot</div>
             <div className="flex flex-wrap items-center gap-2">
               <StateBadge tone={overview.tone} />
               <span
@@ -129,13 +133,13 @@ export function AnalysisOverviewBanner({
               {overview.proxyWeight >= 0.3 ? (
                 <div className="flex items-center gap-2 rounded-full border border-[color:var(--warning-border)] bg-[var(--warning-soft)] px-3 py-1.5 text-xs text-[var(--warning-foreground)]">
                   <AlertTriangle aria-hidden className="h-3.5 w-3.5 shrink-0" />
-                  {Math.round(overview.proxyWeight * 100)}% proxy-estimated — screening only, not direct measurement.
+                  {describeStandIn(overview.proxyWeight)}
                 </div>
               ) : null}
               {overview.dataGaps.length > 0 ? (
                 <div className="flex items-center gap-2 rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-3 py-1.5 text-xs text-[var(--muted-foreground)]">
                   <Info aria-hidden className="h-3.5 w-3.5 shrink-0" />
-                  {overview.dataGaps.length} signal{overview.dataGaps.length === 1 ? "" : "s"} unavailable — open source awareness for details.
+                  {overview.dataGaps.length} thing{overview.dataGaps.length === 1 ? "" : "s"} couldn&apos;t be checked.
                 </div>
               ) : null}
             </div>
@@ -158,7 +162,7 @@ export function AnalysisOverviewBanner({
               onClick={onOpenSources}
             >
               <ShieldCheck className="mr-2 h-4 w-4" />
-              Check trust signals
+              Where this comes from
             </Button>
           </div>
         </div>

@@ -85,9 +85,9 @@ export function TopographicCaptureOverlay({
       <div className="absolute bottom-4 left-4 h-10 w-10 rounded-bl-[1.5rem] border-b-2 border-l-2 border-white/40" />
       <div className="absolute bottom-4 right-4 h-10 w-10 rounded-br-[1.5rem] border-b-2 border-r-2 border-white/40" />
 
-      <div className="absolute left-6 top-6 max-w-[30rem] rounded-[1.75rem] border border-white/12 bg-black/64 px-5 py-4 text-white backdrop-blur-md">
+      <div className="absolute left-6 top-6 max-w-[30rem] rounded-[1.75rem] border border-white/12 bg-black/80 px-5 py-4 text-white backdrop-blur-md">
         <div className="text-xs uppercase tracking-[0.22em] text-white/62">
-          GeoSight topographic figure
+          GeoSight map
         </div>
         <div className="mt-2 text-2xl font-semibold leading-tight">{title}</div>
         <div className="mt-2 text-sm leading-6 text-white/78">{subtitle}</div>
@@ -109,7 +109,7 @@ export function TopographicCaptureOverlay({
       </div>
 
       {figure.showNorthArrow ? (
-        <div className="absolute right-6 top-6 rounded-[1.5rem] border border-white/12 bg-black/64 px-4 py-3 text-white backdrop-blur-md">
+        <div className="absolute right-6 top-6 rounded-[1.5rem] border border-white/12 bg-black/80 px-4 py-3 text-white backdrop-blur-md">
           <div className="flex items-center gap-3">
             <div className="relative flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-white/6">
               <div
@@ -139,7 +139,7 @@ export function TopographicCaptureOverlay({
 
       <div className="absolute bottom-6 left-6 flex flex-col gap-3">
         {scaleBar ? (
-          <div className="rounded-[1.5rem] border border-white/12 bg-black/64 px-4 py-3 text-white backdrop-blur-md">
+          <div className="rounded-[1.5rem] border border-white/12 bg-black/80 px-4 py-3 text-white backdrop-blur-md">
             <div className="text-xs uppercase tracking-[0.18em] text-white/58">
               Scale reference
             </div>
@@ -158,7 +158,7 @@ export function TopographicCaptureOverlay({
           </div>
         ) : null}
 
-        <div className="max-w-[24rem] rounded-[1.5rem] border border-white/12 bg-black/64 px-4 py-3 text-white backdrop-blur-md">
+        <div className="max-w-[24rem] rounded-[1.5rem] border border-white/12 bg-black/80 px-4 py-3 text-white backdrop-blur-md">
           <div className="flex items-center gap-2 text-xs uppercase tracking-[0.18em] text-white/58">
             <Mountain className="h-3.5 w-3.5" />
             Figure notes
@@ -166,13 +166,13 @@ export function TopographicCaptureOverlay({
           <div className="mt-2 text-xs leading-6 text-white/78">
             {figure.notes.trim()
               ? figure.notes
-              : "Capture includes AOI framing, analyst annotations, active-layer context, and terrain-aware camera metadata."}
+              : "The picture shows the area, what you drew, the layers that are on and the view."}
           </div>
         </div>
       </div>
 
       {figure.showLegend ? (
-        <div className="absolute bottom-6 right-6 max-w-[22rem] rounded-[1.5rem] border border-white/12 bg-black/64 px-4 py-3 text-white backdrop-blur-md">
+        <div className="absolute bottom-6 right-6 max-w-[22rem] rounded-[1.5rem] border border-white/12 bg-black/80 px-4 py-3 text-white backdrop-blur-md">
           <div className="flex items-center gap-2 text-xs uppercase tracking-[0.18em] text-white/58">
             <ScanSearch className="h-3.5 w-3.5" />
             Active legend
@@ -192,7 +192,7 @@ export function TopographicCaptureOverlay({
             {drawnShapeCount > 0 ? (
               <div className="flex items-center gap-2">
                 <span className="h-3 w-3 rounded-full border border-white/70 bg-fuchsia-300/70" />
-                Analyst drawings ({drawnShapeCount})
+                Drawn on the map ({drawnShapeCount})
               </div>
             ) : null}
           </div>

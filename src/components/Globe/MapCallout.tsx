@@ -4,6 +4,7 @@ import { ArrowRight, X } from "lucide-react";
 import { StateBadge } from "@/components/Status/StatePanel";
 import { Button } from "@/components/ui/button";
 import { buildAnalysisOverview } from "@/lib/analysis-summary";
+import { describeScoreBasis } from "@/lib/scoring";
 import { Coordinates, GeodataResult, MissionProfile, SiteScore } from "@/types";
 
 interface MapCalloutProps {
@@ -55,7 +56,7 @@ export function MapCallout({
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <StateBadge tone={overview.tone} />
-            {score && !loading ? (
+            {score && score.total !== null && !loading ? (
               <span className="text-xs font-semibold tabular-nums text-[var(--foreground)]">
                 {Math.round(score.total)}/100
               </span>
@@ -69,7 +70,10 @@ export function MapCallout({
               {formatCoord(pendingCoords.lat, pendingCoords.lng)}
             </div>
           ) : (
-            <div className="text-xs text-[var(--muted-foreground)]">{displayLabel}</div>
+            <div className="text-xs text-[var(--muted-foreground)]">
+              {displayLabel}
+              {!loading && describeScoreBasis(score) ? `, ${describeScoreBasis(score)}` : ""}
+            </div>
           )}
         </div>
         <button
@@ -93,14 +97,14 @@ export function MapCallout({
           <>
             {topStrength ? (
               <div className="flex items-start gap-2 text-xs leading-5 text-[var(--foreground-soft)]">
-                <span className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-[var(--color-success)]" />
-                <span className="line-clamp-2">{topStrength}</span>
+                <span className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-[var(--color-success)]" aria-hidden />
+                <span className="line-clamp-2"><span className="font-semibold">Good:</span> {topStrength}</span>
               </div>
             ) : null}
             {topWatchout ? (
               <div className="flex items-start gap-2 text-xs leading-5 text-[var(--foreground-soft)]">
-                <span className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-[var(--color-warning)]" />
-                <span className="line-clamp-2">{topWatchout}</span>
+                <span className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-[var(--color-warning)]" aria-hidden />
+                <span className="line-clamp-2"><span className="font-semibold">Watch for:</span> {topWatchout}</span>
               </div>
             ) : null}
             {!topStrength && !topWatchout && !loading ? (

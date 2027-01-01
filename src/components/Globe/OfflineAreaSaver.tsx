@@ -136,7 +136,7 @@ export function OfflineAreaSaver({ getMap, center }: OfflineAreaSaverProps) {
             <button
               type="button"
               onClick={() => void save(state.urls)}
-              className="min-h-11 flex-1 rounded-full bg-[var(--accent)] px-3 text-sm font-semibold text-[var(--accent-foreground)]"
+              className="min-h-11 flex-1 rounded-full bg-[var(--accent)] px-3 text-sm font-semibold text-[var(--on-accent)]"
             >
               Download
             </button>
@@ -184,7 +184,7 @@ export function OfflineAreaSaver({ getMap, center }: OfflineAreaSaverProps) {
           <button
             type="button"
             onClick={() => setState({ step: "idle" })}
-            className="min-h-11 text-xs font-medium text-[var(--accent)]"
+            className="min-h-11 text-xs font-medium text-[var(--accent-text)]"
           >
             Save another area
           </button>

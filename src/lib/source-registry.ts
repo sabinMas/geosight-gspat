@@ -766,10 +766,10 @@ export function summarizeRegistryContext(context: SourceRegistryContext) {
     .map((scope) => SOURCE_REGION_LABELS[scope]);
 
   if (!labels.length) {
-    return "Global fallback posture";
+    return "Worldwide sources";
   }
 
-  return `${labels.join(" + ")} coverage posture`;
+  return `Sources for ${labels.join(" and ")}`;
 }
 
 function providerRank(provider: SourceProviderDefinition, context: SourceRegistryContext) {

@@ -1,5 +1,6 @@
 import { Coordinates, GeodataResult, WeatherForecastDay } from "@/types";
 import { EXTERNAL_TIMEOUTS, fetchWithTimeout } from "@/lib/network";
+import { coolingDegreeDaysFor } from "@/lib/weather-freshness";
 import { fetchNwsSnapshot, isNwsCoordinate } from "@/lib/nws-forecast";
 
 export type WeatherProvider = "Open-Meteo" | "National Weather Service";
@@ -39,7 +40,7 @@ function parseNullableNumber(value: number | undefined) {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-function wmoCodeToConditionLabel(code: number | null | undefined): string | null {
+export function wmoCodeToConditionLabel(code: number | null | undefined): string | null {
   if (code === null || code === undefined || !Number.isFinite(code)) {
     return null;
   }
@@ -48,8 +49,10 @@ function wmoCodeToConditionLabel(code: number | null | undefined): string | null
   if (code <= 2) return "Partly cloudy";
   if (code === 3) return "Overcast";
   if (code <= 48) return "Fog";
-  if (code <= 57) return "Drizzle";
-  if (code <= 67) return "Rain";
+  if (code <= 55) return "Drizzle";
+  if (code <= 57) return "Freezing drizzle";
+  if (code <= 65) return "Rain";
+  if (code <= 67) return "Freezing rain";
   if (code <= 77) return "Snow";
   if (code <= 82) return "Rain showers";
   if (code <= 86) return "Snow showers";
@@ -59,15 +62,18 @@ function wmoCodeToConditionLabel(code: number | null | undefined): string | null
   return null;
 }
 
-function wmoCodeToRiskLabel(code: number | undefined): string | null {
+export function wmoCodeToRiskLabel(code: number | undefined): string | null {
   if (typeof code !== "number" || !Number.isFinite(code)) {
     return null;
   }
 
   if (code >= 95) return "Thunderstorm";
+  if (code >= 85) return "Snow showers";
   if (code >= 80) return "Heavy showers";
   if (code >= 71) return "Snowfall";
+  if (code >= 66) return "Freezing rain";
   if (code >= 61) return "Rain";
+  if (code >= 56) return "Freezing drizzle";
   if (code >= 51) return "Drizzle";
   if (code >= 45) return "Fog";
   if (code <= 3) return null;
@@ -193,7 +199,7 @@ export async function fetchClimateSnapshot(coords: Coordinates): Promise<{
       averageTempC: averageTemp,
       dailyHighTempC: parseNullableNumber(forecastData?.daily?.temperature_2m_max?.[0]),
       dailyLowTempC: parseNullableNumber(forecastData?.daily?.temperature_2m_min?.[0]),
-      coolingDegreeDays: averageTemp === null ? null : Math.max(Math.round(averageTemp * 18), 0),
+      coolingDegreeDays: coolingDegreeDaysFor(averageTemp),
       precipitationMm: parseNullableNumber(forecastData?.daily?.precipitation_sum?.[0]),
       windSpeedKph: parseNullableNumber(forecastData?.current?.wind_speed_10m),
       airQualityIndex,

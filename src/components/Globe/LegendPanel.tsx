@@ -11,7 +11,6 @@ import {
 } from "lucide-react";
 import type { ImportedLayer } from "@/lib/file-import";
 import { normalizeWmsEndpoint, type WmsLayerDefinition } from "@/lib/wms-layers";
-import { useRightPanel } from "@/context/RightPanelContext";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -98,7 +97,6 @@ export function LegendPanel({
   wmsLayers = [],
   overlayItems,
 }: LegendPanelProps) {
-  const { rightPanelOpen } = useRightPanel();
   const [open, setOpen] = useState(false);
   const visibleWmsLayers = wmsLayers.filter((layer) => layer.visible ?? true);
   const visibleImportedLayers = importedLayers.filter((layer) => layer.visible);
@@ -108,12 +106,7 @@ export function LegendPanel({
     overlayItems.some((item) => item.active);
 
   return (
-    <div className={cn(
-      "pointer-events-auto absolute top-20 z-40 hidden lg:flex flex-col items-end gap-2 transition-all duration-300 ease-out right-4",
-      rightPanelOpen
-        ? "xl:right-[calc(380px+1rem)]"
-        : "xl:right-16"
-    )}>
+    <div className="pointer-events-auto absolute top-20 z-40 hidden lg:flex flex-col items-end gap-2 transition-all duration-300 ease-out right-4 lg:right-[var(--map-right)]">
       {open ? (
         <section
           className="glass-panel max-h-[300px] w-[320px] overflow-y-auto rounded-3xl border border-[color:var(--border-soft)] bg-[var(--surface-overlay-light)] p-4 shadow-[var(--shadow-panel)]"
@@ -125,7 +118,7 @@ export function LegendPanel({
             <div>
               <div className="text-sm font-semibold text-[var(--foreground)]">Legend</div>
               <div className="text-xs text-[var(--muted-foreground)]">
-                Active map services, imports, and GeoSight overlays.
+                What&apos;s on the globe right now.
               </div>
             </div>
           </div>
@@ -135,7 +128,7 @@ export function LegendPanel({
               {visibleWmsLayers.length > 0 ? (
                 <div className="space-y-2">
                   <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
-                    Map Services
+                    Maps
                   </div>
                   {visibleWmsLayers.map((layer) => (
                     <div
@@ -159,7 +152,7 @@ export function LegendPanel({
               {visibleImportedLayers.length > 0 ? (
                 <div className="space-y-2">
                   <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
-                    Imported Layers
+                    Your files
                   </div>
                   {visibleImportedLayers.map((layer) => (
                     <div
@@ -189,7 +182,7 @@ export function LegendPanel({
 
               <div className="space-y-2">
                 <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
-                  GeoSight Overlays
+                  GeoSight layers
                 </div>
                 {overlayItems.map(({ id, label, active, Icon }) => (
                   <div
@@ -199,14 +192,14 @@ export function LegendPanel({
                     <Icon
                       className={
                         active
-                          ? "h-4 w-4 text-[var(--accent)]"
+                          ? "h-4 w-4 text-[var(--accent-text)]"
                           : "h-4 w-4 text-[var(--muted-foreground)]"
                       }
                     />
                     <span
                       className={
                         active
-                          ? "text-sm font-medium text-[var(--accent)]"
+                          ? "text-sm font-medium text-[var(--accent-text)]"
                           : "text-sm text-[var(--muted-foreground)]"
                       }
                     >
@@ -218,7 +211,7 @@ export function LegendPanel({
             </div>
           ) : (
             <div className="pt-4 text-sm text-[var(--muted-foreground)]">
-              Turn on overlays or add a layer to populate the legend.
+              Turn on a layer and it shows here.
             </div>
           )}
         </section>

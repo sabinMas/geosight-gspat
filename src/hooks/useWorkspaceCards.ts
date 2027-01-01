@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { withAddedCard } from "@/lib/lens-cards";
 import { normalizeProfileId } from "@/lib/lenses";
 import {
   getWorkspaceCardsForProfile,
@@ -15,6 +16,8 @@ const STORAGE_KEY = "geosight.workspace-cards.v1";
 interface StoredWorkspaceCardPreferences {
   globalOrder: WorkspaceCardId[];
   profiles: Record<string, WorkspaceCardPreference[]>;
+  /** Cards the visitor switched on or opened, which stay whatever lens is on. */
+  added?: Record<string, WorkspaceCardId[]>;
 }
 
 function readStoredPreferences(): StoredWorkspaceCardPreferences {
@@ -32,6 +35,7 @@ function readStoredPreferences(): StoredWorkspaceCardPreferences {
     return {
       globalOrder: parsed.globalOrder ?? [],
       profiles: parsed.profiles ?? {},
+      added: parsed.added ?? {},
     };
   } catch {
     return { globalOrder: [], profiles: {} };
@@ -55,6 +59,7 @@ export function useWorkspaceCards(profileId: string, appMode: AppMode) {
   const [visibility, setVisibility] = useState<Record<WorkspaceCardId, boolean>>(
     () => mergeWorkspacePreferences(normalizedProfileId, appMode),
   );
+  const [addedCardIds, setAddedCardIds] = useState<WorkspaceCardId[]>([]);
   const [cardOrder, setCardOrder] = useState<WorkspaceCardId[]>(() => readStoredPreferences().globalOrder);
 
   useEffect(() => {
@@ -68,6 +73,7 @@ export function useWorkspaceCards(profileId: string, appMode: AppMode) {
         ...profilePreferences,
       }),
     );
+    setAddedCardIds(stored.added?.[normalizedProfileId] ?? []);
     setCardOrder(stored.globalOrder.length > 0 ? stored.globalOrder : []);
   }, [appMode, normalizedProfileId, profileId]);
 
@@ -75,6 +81,7 @@ export function useWorkspaceCards(profileId: string, appMode: AppMode) {
     (nextVisibility: Record<WorkspaceCardId, boolean>, currentOrder: WorkspaceCardId[]) => {
       const stored = readStoredPreferences();
       const nextState: StoredWorkspaceCardPreferences = {
+        ...stored,
         globalOrder:
           currentOrder.length > 0
             ? currentOrder
@@ -98,7 +105,16 @@ export function useWorkspaceCards(profileId: string, appMode: AppMode) {
       persist(next, cardOrder);
       return next;
     });
-  }, [persist, cardOrder]);
+    setAddedCardIds((current) => {
+      const next = withAddedCard(current, cardId, visible);
+      const stored = readStoredPreferences();
+      writeStoredPreferences({
+        ...stored,
+        added: { ...stored.added, [normalizedProfileId]: next },
+      });
+      return next;
+    });
+  }, [persist, cardOrder, normalizedProfileId]);
 
   const reorderCards = useCallback((newOrder: WorkspaceCardId[]) => {
     setCardOrder(newOrder);
@@ -131,9 +147,9 @@ export function useWorkspaceCards(profileId: string, appMode: AppMode) {
   return {
     cards,
     visibility,
+    addedCardIds,
     primaryCards,
     workspaceCards,
-    isCardVisible: (cardId: WorkspaceCardId) => Boolean(visibility[cardId]),
     setCardVisible,
     showCard: (cardId: WorkspaceCardId) => setCardVisible(cardId, true),
     hideCard: (cardId: WorkspaceCardId) => setCardVisible(cardId, false),

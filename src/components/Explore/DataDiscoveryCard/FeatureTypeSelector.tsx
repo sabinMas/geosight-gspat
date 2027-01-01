@@ -113,12 +113,12 @@ export function FeatureTypeSelector({
   if (capabilitiesError) {
     return (
       <div className="flex flex-col gap-3 p-4">
-        <div className="flex gap-2 p-3 rounded-lg bg-[color:var(--surface-warning)] text-[color:var(--foreground-warning)]">
+        <div className="flex gap-2 p-3 rounded-lg bg-[color:var(--warning-soft)] text-[color:var(--warning-foreground)]">
           <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
           <div>
             <p className="text-sm font-medium">Failed to load capabilities</p>
             <p className="text-xs mt-1">{capabilitiesError}</p>
-            <p className="text-xs mt-2 opacity-75">
+            <p className="text-xs mt-2">
               This WFS server may require a proxy or authentication. Try a different endpoint.
             </p>
           </div>
@@ -151,12 +151,12 @@ export function FeatureTypeSelector({
               onClick={() => setSelectedFeatureType(featureType.name)}
               className={`w-full text-left p-3 rounded-lg border transition ${
                 selectedFeatureType === featureType.name
-                  ? "border-[color:var(--accent-strong)] bg-[color:var(--surface-accent-soft)]"
+                  ? "border-[color:var(--accent-strong)] bg-[color:var(--accent-soft)]"
                   : "border-[color:var(--border-soft)] hover:bg-[color:var(--surface-soft)]"
               }`}
             >
               <div className="flex items-start gap-2">
-                <MapPin className="h-4 w-4 shrink-0 mt-0.5 text-[color:var(--accent-strong)]" />
+                <MapPin className="h-4 w-4 shrink-0 mt-0.5 text-[var(--accent-text)]" />
                 <div className="flex-1 min-w-0">
                   <p className="font-medium text-sm text-[color:var(--foreground)]">
                     {featureType.title || featureType.name}
@@ -207,11 +207,11 @@ export function FeatureTypeSelector({
             className="w-full mt-2"
           />
           {resultSetWarning && (
-            <div className="mt-2 p-2 rounded-lg bg-[color:var(--surface-warning)] border border-[color:var(--border-warning)]">
-              <p className="text-xs font-medium text-[color:var(--foreground-warning)]">
+            <div className="mt-2 p-2 rounded-lg bg-[color:var(--warning-soft)] border border-[color:var(--warning-border)]">
+              <p className="text-xs font-medium text-[color:var(--warning-foreground)]">
                 {resultSetWarning.warning}
               </p>
-              <p className="text-xs text-[color:var(--foreground-warning)] opacity-75 mt-1">
+              <p className="text-xs text-[color:var(--warning-foreground)] mt-1">
                 {resultSetWarning.suggestion}
               </p>
             </div>
@@ -246,7 +246,7 @@ export function FeatureTypeSelector({
         <button
           onClick={handleLoadFeatures}
           disabled={!selectedFeatureType || isLoading}
-          className="w-full px-4 py-2 rounded-lg bg-[color:var(--accent-strong)] text-white text-sm font-medium hover:bg-opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition flex items-center justify-center gap-2"
+          className="w-full px-4 py-2 rounded-lg bg-[var(--accent)] text-[var(--on-accent)] text-sm font-medium hover:bg-opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition flex items-center justify-center gap-2"
         >
           {isLoading ? (
             <>

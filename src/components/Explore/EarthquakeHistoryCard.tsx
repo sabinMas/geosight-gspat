@@ -6,7 +6,8 @@ import { WorkspaceCardShell } from "@/components/Explore/WorkspaceCardShell";
 import { StatePanel } from "@/components/Status/StatePanel";
 import { SafeResponsiveContainer } from "@/components/ui/safe-responsive-container";
 import { isExplorerMode } from "@/lib/app-mode";
-import { AppMode, EarthquakeHistorySummary, GeodataResult } from "@/types";
+import { formatDistance, unitsFor, type UnitSystem } from "@/lib/units";
+import { AppMode, EarthquakeEvent, EarthquakeHistorySummary, GeodataResult } from "@/types";
 
 interface EarthquakeHistoryCardProps {
   geodata: GeodataResult | null;
@@ -43,6 +44,27 @@ function formatDate(iso: string): string {
   }
 }
 
+function countOf(count: number, word: string, atLeast = false): string {
+  return `${count.toLocaleString("en-US")}${atLeast ? "+" : ""} ${word}${count === 1 && !atLeast ? "" : "s"}`;
+}
+
+/** What the card says about the whole window, in one place so the grammar stays right. */
+export function describeQuakeHistory(history: EarthquakeHistorySummary) {
+  return {
+    events: countOf(history.totalCount, "event", history.capped),
+    earthquakes: countOf(history.totalCount, "earthquake", history.capped),
+    years: countOf(history.yearsSearched, "year"),
+    // "the last year", not "the last 1 year"
+    window: history.yearsSearched === 1 ? "year" : countOf(history.yearsSearched, "year"),
+  };
+}
+
+/** When it was, how far off and, in the full view, how deep. */
+export function describeQuakeEvent(event: EarthquakeEvent, units: UnitSystem, withDepth: boolean): string {
+  const depth = withDepth && event.depth !== null ? ` · ${formatDistance(event.depth, units)} deep` : "";
+  return `${formatDate(event.time)} · ${formatDistance(event.distanceKm, units)} away${depth}`;
+}
+
 export function EarthquakeHistoryCard({
   geodata,
   lat,
@@ -55,8 +77,11 @@ export function EarthquakeHistoryCard({
   const [error, setError] = useState<string | null>(null);
   const [globeMarkersOn, setGlobeMarkersOn] = useState(false);
 
+  // Only whether a brief is loaded matters here. It changes every few minutes as alerts refresh.
+  const hasBrief = Boolean(geodata);
+
   useEffect(() => {
-    if (!geodata || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    if (!hasBrief || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
 
     setLoading(true);
     setError(null);
@@ -80,7 +105,7 @@ export function EarthquakeHistoryCard({
       });
 
     return () => controller.abort();
-  }, [geodata, lat, lng]);
+  }, [hasBrief, lat, lng]);
 
   // Clear globe markers when card unmounts
   useEffect(() => {
@@ -114,6 +139,9 @@ export function EarthquakeHistoryCard({
     : [];
   const significantEvents = history ? history.events.filter((e) => e.mag >= 4).slice(0, 10) : [];
   const isExplorer = isExplorerMode(appMode);
+  const words = history ? describeQuakeHistory(history) : null;
+  const units = unitsFor({ lat, lng });
+  const reach = formatDistance(500, units);
 
   return (
     <WorkspaceCardShell
@@ -121,10 +149,10 @@ export function EarthquakeHistoryCard({
       title="Earthquake history"
       loading={loading}
       loadingTitle="Fetching earthquake history..."
-      loadingDescription="GeoSight is querying the USGS ComCat archive for the last 5 years of seismic activity within 500 km."
+      loadingDescription={`Asking USGS for the last 5 years of earthquakes within ${reach}.`}
       error={!loading && (error || !history) ? (error ?? "USGS ComCat did not return a valid response for this location.") : null}
     >
-      {history ? (
+      {history && words ? (
         <>
         {history.maxMag !== null && (
           <div
@@ -134,8 +162,7 @@ export function EarthquakeHistoryCard({
               backgroundColor: `${magColor(history.maxMag)}18`,
             }}
           >
-            Max M{history.maxMag.toFixed(1)} · {history.totalCount} events in{" "}
-            {history.yearsSearched} years
+            Max M{history.maxMag.toFixed(1)} · {words.events} in {words.years}
           </div>
         )}
 
@@ -148,8 +175,8 @@ export function EarthquakeHistoryCard({
         {isExplorer && history.totalCount > 0 && history.maxMag !== null && (
           <p className="text-sm leading-6 text-[var(--muted-foreground)]">
             This area has seen{" "}
-            <span className="text-[var(--foreground)]">{history.totalCount} earthquakes</span> in
-            the last {history.yearsSearched} years. The biggest was{" "}
+            <span className="text-[var(--foreground)]">{words.earthquakes}</span> of
+            magnitude 2.5 or more within {reach} in the last {words.window}. The biggest was{" "}
             <span className="text-[var(--foreground)]">M{history.maxMag.toFixed(1)}</span>.
           </p>
         )}
@@ -166,6 +193,7 @@ export function EarthquakeHistoryCard({
           >
             <span className={`h-2 w-2 rounded-full ${globeMarkersOn ? "bg-[var(--accent)]" : "bg-[var(--muted-foreground)]"}`} />
             {globeMarkersOn ? "Epicenters on globe" : "Show epicenters on globe"}
+            {history.events.length < history.totalCount ? ` (${history.events.length} biggest)` : ""}
           </button>
         )}
 
@@ -191,6 +219,12 @@ export function EarthquakeHistoryCard({
                 </Bar>
               </BarChart>
             </SafeResponsiveContainer>
+            {history.capped ? (
+              <p className="mt-2 text-xs leading-5 text-[var(--muted-foreground)]">
+                USGS lists more than this for the area. The bars count only the{" "}
+                {history.totalCount.toLocaleString("en-US")} biggest.
+              </p>
+            ) : null}
           </div>
         )}
 
@@ -212,8 +246,7 @@ export function EarthquakeHistoryCard({
                   <div className="min-w-0 text-sm leading-5">
                     <div className="truncate text-[var(--foreground)]" title={event.place}>{event.place}</div>
                     <div className="text-[var(--muted-foreground)]">
-                      {formatDate(event.time)} · {event.distanceKm} km away
-                      {!isExplorer && event.depth !== null && ` · ${event.depth} km deep`}
+                      {describeQuakeEvent(event, units, !isExplorer)}
                     </div>
                   </div>
                 </div>
@@ -227,7 +260,7 @@ export function EarthquakeHistoryCard({
             tone="partial"
             eyebrow="Activity level"
             title="No significant earthquakes recorded nearby"
-            description={`No M2.5+ earthquakes were found within 500 km of this location in the past ${history.yearsSearched} years.`}
+            description={`No M2.5+ earthquakes were found within ${reach} of this location in the past ${words.window}.`}
             compact
           />
         )}

@@ -175,7 +175,7 @@ function HazardChartSection({ seismic }: { seismic: SeismicDesignParams }) {
               <Line
                 type="monotone"
                 dataKey="pga"
-                stroke="var(--accent)"
+                stroke="var(--accent-text)"
                 dot={false}
                 strokeWidth={2}
               />

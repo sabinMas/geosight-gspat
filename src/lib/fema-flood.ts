@@ -1,20 +1,20 @@
 import { EXTERNAL_TIMEOUTS, fetchWithTimeout } from "@/lib/network";
-import { FloodZoneResult } from "@/types";
+import { FemaFloodCheck, FloodZoneResult } from "@/types";
+import { isInUsTerritory } from "@/lib/us-territory";
 
 const FEMA_FLOOD_ENDPOINTS = [
   "https://hazards.fema.gov/gis/nfhl/rest/services/public/NFHL/MapServer/28/query",
   "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query",
 ] as const;
 
-// Layer 17 = Base Flood Elevation (BFE) lines — only meaningful for SFHA zones
+// Layer 16 = Base Flood Elevation (BFE) lines, only meaningful for SFHA zones. Layer 17 is profile baselines.
 const FEMA_BFE_ENDPOINTS = [
-  "https://hazards.fema.gov/gis/nfhl/rest/services/public/NFHL/MapServer/17/query",
-  "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/17/query",
+  "https://hazards.fema.gov/gis/nfhl/rest/services/public/NFHL/MapServer/16/query",
+  "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/16/query",
 ] as const;
 
 type FemaAttributes = {
   FLD_ZONE?: string | null;
-  FLD_ZONE_SUBTY?: string | null;
   ZONE_SUBTY?: string | null;
   SFHA_TF?: string | null;
 };
@@ -25,6 +25,8 @@ type FemaFeature = {
 
 type FemaResponse = {
   features?: FemaFeature[];
+  /** ArcGIS reports a rejected query here, inside an HTTP 200. */
+  error?: { code?: number; message?: string };
 };
 
 function describeFloodZone(
@@ -35,7 +37,7 @@ function describeFloodZone(
   if (floodZone === "X") {
     return subtype
       ? `Zone X - ${subtype.toLowerCase()}`
-      : "Zone X - area of minimal flood hazard";
+      : "Zone X - outside FEMA's high-risk areas";
   }
 
   if (isSpecialFloodHazard) {
@@ -47,25 +49,27 @@ function describeFloodZone(
   return subtype ? `Zone ${floodZone} - ${subtype.toLowerCase()}` : `Zone ${floodZone}`;
 }
 
-async function queryFloodEndpoint(url: string) {
-  try {
-    const response = await fetchWithTimeout(
-      url,
-      {
-        headers: { Accept: "application/json" },
-        next: { revalidate: 60 * 60 * 24 },
-      },
-      EXTERNAL_TIMEOUTS.standard,
-    );
-
-    if (!response.ok) {
-      return null;
-    }
-
-    return (await response.json()) as FemaResponse;
-  } catch {
-    return null;
+/**
+ * Asks one FEMA server. An empty list means FEMA has nothing mapped here.
+ * Anything that isn't a list of features throws, because that is "don't know".
+ */
+async function queryArcGis<T>(url: string): Promise<T[]> {
+  const response = await fetchWithTimeout(
+    url,
+    {
+      headers: { Accept: "application/json" },
+      // Errors come back as HTTP 200, and the fetch cache would keep one for a day.
+      // The brief's own cache already limits how often this runs.
+      cache: "no-store",
+    },
+    EXTERNAL_TIMEOUTS.standard,
+  );
+  if (!response.ok) throw new Error(`FEMA answered HTTP ${response.status}.`);
+  const payload = (await response.json()) as { features?: T[]; error?: FemaResponse["error"] };
+  if (payload.error || !Array.isArray(payload.features)) {
+    throw new Error(`FEMA rejected the query: ${payload.error?.message ?? "no feature list"}.`);
   }
+  return payload.features;
 }
 
 type BfeAttributes = {
@@ -75,13 +79,43 @@ type BfeAttributes = {
 
 type BfeFeature = {
   attributes?: BfeAttributes;
+  geometry?: { paths?: number[][][] };
 };
 
-type BfeResponse = {
-  features?: BfeFeature[];
-};
+/** Meters from the point to the closest part of a line, on a flat map. Fine over a few hundred meters. */
+function distanceToLineM(lat: number, lng: number, paths: number[][][]) {
+  const perLng = 111_320 * Math.cos((lat * Math.PI) / 180);
+  let best = Infinity;
+  for (const path of paths) {
+    const points = path.map(([x, y]) => [(x - lng) * perLng, (y - lat) * 111_320]);
+    points.forEach(([x1, y1], index) => {
+      const [x2, y2] = points[index + 1] ?? [x1, y1];
+      const [dx, dy] = [x2 - x1, y2 - y1];
+      const lengthSquared = dx * dx + dy * dy;
+      const t = lengthSquared === 0 ? 0 : Math.min(1, Math.max(0, -(x1 * dx + y1 * dy) / lengthSquared));
+      best = Math.min(best, Math.hypot(x1 + t * dx, y1 + t * dy));
+    });
+  }
+  return best;
+}
 
-/** Query the FEMA NFHL BFE layer (layer 17) within a small buffer around the point. */
+/** The elevation on the nearest BFE line, in feet. Null when no line has a usable one. */
+export function nearestBaseFloodElevationFt(features: BfeFeature[], lat: number, lng: number): number | null {
+  let best: { distanceM: number; feet: number } | null = null;
+  for (const { attributes, geometry } of features) {
+    const raw = attributes?.ELEV;
+    const elevation = raw === null || raw === undefined || raw === "" ? NaN : Number(raw);
+    const paths = geometry?.paths;
+    // FEMA writes -9999 for "not known".
+    if (!Number.isFinite(elevation) || elevation <= 0 || !paths?.length) continue;
+    const feet = /^m/i.test(attributes?.LEN_UNIT?.trim() ?? "") ? elevation * 3.28084 : elevation;
+    const distanceM = distanceToLineM(lat, lng, paths);
+    if (!best || distanceM < best.distanceM) best = { distanceM, feet };
+  }
+  return best?.feet ?? null;
+}
+
+/** Query the FEMA NFHL BFE layer (layer 16) within a small buffer around the point. */
 async function getFemaBaseFloodElevation(lat: number, lng: number): Promise<number | null> {
   // Search within a ~500 m buffer to find the nearest BFE contour
   const BUFFER_DEG = 0.005;
@@ -100,29 +134,11 @@ async function getFemaBaseFloodElevation(lat: number, lng: number): Promise<numb
       url.searchParams.set("spatialRel", "esriSpatialRelIntersects");
       url.searchParams.set("inSR", "4326");
       url.searchParams.set("outFields", "ELEV,LEN_UNIT");
-      url.searchParams.set("returnGeometry", "false");
+      url.searchParams.set("returnGeometry", "true");
+      url.searchParams.set("outSR", "4326");
       url.searchParams.set("f", "json");
-      url.searchParams.set("resultRecordCount", "5");
 
-      const response = await fetchWithTimeout(
-        url.toString(),
-        {
-          headers: { Accept: "application/json" },
-          next: { revalidate: 60 * 60 * 24 },
-        },
-        EXTERNAL_TIMEOUTS.standard,
-      );
-      if (!response.ok) continue;
-
-      const data = (await response.json()) as BfeResponse;
-      const feature = data.features?.[0];
-      if (!feature?.attributes?.ELEV) continue;
-
-      const elevRaw = feature.attributes.ELEV;
-      const elev = typeof elevRaw === "number" ? elevRaw : Number(elevRaw);
-      if (!Number.isFinite(elev) || elev <= 0) continue;
-
-      return elev;
+      return nearestBaseFloodElevationFt(await queryArcGis<BfeFeature>(url.toString()), lat, lng);
     } catch {
       // try next endpoint
     }
@@ -130,54 +146,75 @@ async function getFemaBaseFloodElevation(lat: number, lng: number): Promise<numb
   return null;
 }
 
-async function getFemaFloodZone(lat: number, lng: number): Promise<FloodZoneResult | null> {
-  try {
-    const queries = FEMA_FLOOD_ENDPOINTS.map((endpoint) => {
-      const url = new URL(endpoint);
-      url.searchParams.set("geometry", `${lng},${lat}`);
-      url.searchParams.set("geometryType", "esriGeometryPoint");
-      // Without inSR the service reads lng/lat in the layer's own projection
-      // and the point lands nowhere, so FEMA silently returns no zone.
-      url.searchParams.set("inSR", "4326");
-      url.searchParams.set("spatialRel", "esriSpatialRelIntersects");
-      url.searchParams.set("outFields", "FLD_ZONE,FLD_ZONE_SUBTY,ZONE_SUBTY,SFHA_TF");
-      url.searchParams.set("returnGeometry", "false");
-      url.searchParams.set("f", "json");
-      return url.toString();
-    });
+export interface FloodLookup {
+  result: FloodZoneResult | null;
+  fema: FemaFloodCheck;
+}
 
-    const attributes = await Promise.any(
-      queries.map(async (query) => {
-        const payload = await queryFloodEndpoint(query);
-        const featureAttributes = payload?.features?.[0]?.attributes;
-        if (!featureAttributes?.FLD_ZONE) throw new Error("No flood zone found.");
-        return featureAttributes;
-      }),
-    ).catch(() => null);
+async function getFemaFloodZone(lat: number, lng: number): Promise<FloodLookup> {
+  const answers = FEMA_FLOOD_ENDPOINTS.map((endpoint) => {
+    const url = new URL(endpoint);
+    url.searchParams.set("geometry", `${lng},${lat}`);
+    url.searchParams.set("geometryType", "esriGeometryPoint");
+    // Without inSR the service reads lng/lat in the layer's own projection
+    // and the point lands nowhere, so FEMA silently returns no zone.
+    url.searchParams.set("inSR", "4326");
+    url.searchParams.set("spatialRel", "esriSpatialRelIntersects");
+    // Only fields in FEMA's published standard for this layer (S_FLD_HAZ_AR).
+    // One unknown field makes the server reject the whole query.
+    url.searchParams.set("outFields", "FLD_ZONE,ZONE_SUBTY,SFHA_TF");
+    url.searchParams.set("returnGeometry", "false");
+    url.searchParams.set("f", "json");
+    return queryArcGis<FemaFeature>(url.toString());
+  });
 
-    if (attributes?.FLD_ZONE) {
-      const floodZone = attributes.FLD_ZONE.trim();
-      const subtype =
-        attributes.FLD_ZONE_SUBTY?.trim() ?? attributes.ZONE_SUBTY?.trim() ?? null;
-      const isSpecialFloodHazard = attributes.SFHA_TF?.trim().toUpperCase() === "T";
+  const attributes = await Promise.any(
+    answers.map(async (answer) => {
+      const zones = (await answer)
+        .map((feature) => feature.attributes)
+        .filter((zone): zone is FemaAttributes => isMappedZone(zone?.FLD_ZONE));
+      // On a shared edge both zones come back. Go by the riskier one.
+      const zone = zones.find((candidate) => isSpecialFloodHazardArea(candidate)) ?? zones[0];
+      if (!zone) throw new Error("No flood zone here.");
+      return zone;
+    }),
+  ).catch(() => null);
 
-      // For SFHA zones, attempt to fetch the Base Flood Elevation from NFHL layer 17
-      const baseFloodElevationFt = isSpecialFloodHazard
-        ? await getFemaBaseFloodElevation(lat, lng).catch(() => null)
-        : null;
-
-      return {
-        floodZone,
-        isSpecialFloodHazard,
-        label: describeFloodZone(floodZone, subtype, isSpecialFloodHazard),
-        source: "fema",
-        baseFloodElevationFt,
-      };
+  if (!attributes?.FLD_ZONE) {
+    const settled = await Promise.allSettled(answers);
+    for (const answer of settled) {
+      if (answer.status === "rejected") {
+        console.warn("[fema]", answer.reason instanceof Error ? answer.reason.message : answer.reason);
+      }
     }
-    return null;
-  } catch {
-    return null;
+    return { result: null, fema: settled.some((answer) => answer.status === "fulfilled") ? "unmapped" : "failed" };
   }
+
+  const floodZone = attributes.FLD_ZONE.trim();
+  const subtype = attributes.ZONE_SUBTY?.trim() || null;
+  const isSpecialFloodHazard = isSpecialFloodHazardArea(attributes);
+  return {
+    fema: "mapped",
+    result: {
+      floodZone,
+      isSpecialFloodHazard,
+      label: describeFloodZone(floodZone, subtype, isSpecialFloodHazard),
+      source: "fema",
+      baseFloodElevationFt: isSpecialFloodHazard
+        ? await getFemaBaseFloodElevation(lat, lng).catch(() => null)
+        : null,
+    },
+  };
+}
+
+function isSpecialFloodHazardArea(zone: FemaAttributes) {
+  return zone.SFHA_TF?.trim().toUpperCase() === "T";
+}
+
+/** FEMA also draws polygons that say the area was left out of the study. */
+function isMappedZone(zone: string | null | undefined) {
+  const name = zone?.trim().toUpperCase();
+  return Boolean(name) && name !== "AREA NOT INCLUDED" && name !== "NP";
 }
 
 // ---------------------------------------------------------------------------
@@ -231,12 +268,11 @@ async function getGloFASContext(lat: number, lng: number): Promise<FloodZoneResu
   }
 }
 
-export async function getFloodZone(
-  lat: number,
-  lng: number,
-): Promise<FloodZoneResult | null> {
-  // FEMA silently returns null outside US coverage — GloFAS provides global fallback
+export async function getFloodZone(lat: number, lng: number): Promise<FloodLookup> {
   const fema = await getFemaFloodZone(lat, lng);
-  if (fema) return fema;
-  return getGloFASContext(lat, lng);
+  if (fema.result) return fema;
+  return {
+    result: await getGloFASContext(lat, lng),
+    fema: isInUsTerritory(lat, lng) ? fema.fema : "outside",
+  };
 }

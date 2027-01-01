@@ -4,6 +4,7 @@ import { Check, Settings, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useUserPreferences } from "@/context/UserPreferencesContext";
 import { ThemeToggle } from "@/components/Theme/ThemeToggle";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { cn } from "@/lib/utils";
 
 // ── Accent color presets ──────────────────────────────────────────────────────
@@ -36,6 +37,7 @@ interface SettingsPanelProps {
 
 export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
   const { prefs, setAccentColor, setFontScale } = useUserPreferences();
+  const dialogRef = useDialogFocus<HTMLElement>(open, onClose);
 
   if (!open) return null;
 
@@ -49,7 +51,9 @@ export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
       />
 
       <section
-        className="relative z-10 flex w-full max-w-md flex-col overflow-hidden rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--background-elevated)] shadow-[var(--shadow-panel)]"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative z-10 outline-none flex w-full max-w-md flex-col overflow-hidden rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--background-elevated)] shadow-[var(--shadow-panel)]"
         role="dialog"
         aria-modal="true"
         aria-label="Settings"
@@ -59,7 +63,7 @@ export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
           <div>
             <div className="eyebrow mb-2">Workspace</div>
             <h2 className="flex items-center gap-2 text-xl font-semibold text-[var(--foreground)]">
-              <Settings className="h-5 w-5 text-[var(--accent)]" />
+              <Settings className="h-5 w-5 text-[var(--accent-text)]" />
               Settings
             </h2>
           </div>
@@ -129,7 +133,7 @@ export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
                       )}
                     </span>
                     <span className={cn(
-                      "text-[11px] leading-none",
+                      "text-xs leading-none",
                       isActive
                         ? "font-medium text-[var(--accent-foreground)]"
                         : "text-[var(--muted-foreground)]",
@@ -165,7 +169,7 @@ export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
                     className={cn(
                       "flex flex-1 items-center justify-center gap-1.5 rounded-full py-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40",
                       isActive
-                        ? "bg-[var(--accent)] font-semibold text-[var(--accent-foreground)]"
+                        ? "bg-[var(--accent)] font-semibold text-[var(--on-accent)]"
                         : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]",
                     )}
                   >

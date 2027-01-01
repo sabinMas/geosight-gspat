@@ -14,8 +14,10 @@ import {
 import { cn } from "@/lib/utils";
 
 interface SavedOnPhoneProps {
-  /** The brief on screen, if any; its coordinates are the spot to keep. */
+  /** The brief on screen, if any. */
   geodata: GeodataResult | null;
+  /** The pin itself, kept exactly; the brief's own coordinates are rounded. */
+  spot?: Coordinates | null;
   locationName: string;
   locationReady: boolean;
   online: boolean;
@@ -45,6 +47,7 @@ function briefDetail(entry: SavedBrief): string {
  */
 export function SavedOnPhone({
   geodata,
+  spot: pin = null,
   locationName,
   locationReady,
   online,
@@ -54,7 +57,7 @@ export function SavedOnPhone({
   const [entries, setEntries] = useState<SavedBrief[]>([]);
   const [pinned, setPinned] = useState(false);
   const [open, setOpen] = useState(!online);
-  const spot = geodata?.coordinates ?? null;
+  const spot = geodata ? (pin ?? geodata.coordinates) : null;
 
   const refresh = useCallback(() => {
     setEntries(listSavedBriefs());
@@ -96,7 +99,7 @@ export function SavedOnPhone({
           className={cn(
             "flex min-h-11 w-full items-center justify-center gap-2 rounded-full border px-4 text-sm font-semibold transition",
             pinned
-              ? "border-[color:var(--accent-strong)] text-[var(--accent)]"
+              ? "border-[color:var(--accent-strong)] text-[var(--accent-text)]"
               : "border-[color:var(--border-soft)] text-[var(--foreground)]",
           )}
         >
@@ -131,7 +134,7 @@ export function SavedOnPhone({
                     <MapPin
                       className={cn(
                         "h-4 w-4 shrink-0",
-                        entry.pinned ? "text-[var(--accent)]" : "text-[var(--muted-foreground)]",
+                        entry.pinned ? "text-[var(--accent-text)]" : "text-[var(--muted-foreground)]",
                       )}
                     />
                     <span className="min-w-0 flex-1">

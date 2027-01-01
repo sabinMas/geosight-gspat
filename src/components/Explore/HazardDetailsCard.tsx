@@ -3,7 +3,15 @@
 import { Activity, AlertTriangle, CloudRain, Flame, ShieldAlert, Wind, Zap } from "lucide-react";
 import { WorkspaceCardShell } from "@/components/Explore/WorkspaceCardShell";
 import { TrustSummaryPanel } from "@/components/Source/TrustSummaryPanel";
+import {
+  ACTIVE_FIRE_RADIUS_KM,
+  describeHeatSpots,
+  describeNearestHeatSpot,
+  FIRE_SEARCH_KM,
+  HEAT_SPOT_NOTE,
+} from "@/lib/fire-detections";
 import { summarizeSourceTrust } from "@/lib/source-trust";
+import { describeFlood } from "@/lib/flood-risk";
 import { GeodataResult } from "@/types";
 
 function ParamRow({ label, value, note }: { label: string; value: string | null; note?: string }) {
@@ -27,7 +35,7 @@ function ParamRow({ label, value, note }: { label: string; value: string | null;
 function SectionHeader({ icon: Icon, label }: { icon: React.ElementType; label: string }) {
   return (
     <div className="flex items-center gap-2 mb-3">
-      <div className="flex h-7 w-7 items-center justify-center rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] text-[var(--accent)]">
+      <div className="flex h-7 w-7 items-center justify-center rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] text-[var(--accent-text)]">
         <Icon className="h-3.5 w-3.5" />
       </div>
       <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--muted-foreground)]">{label}</span>
@@ -43,6 +51,7 @@ export function HazardDetailsCard({ geodata }: { geodata: GeodataResult | null }
   }
 
   const { seismicDesign, floodZone, hazards, hazardAlerts, airQuality, climate, epaHazards } = geodata;
+  const heatSpots = describeHeatSpots(hazards, "km");
 
   function alertLevelClass(level: string) {
     const l = level.toLowerCase();
@@ -109,14 +118,14 @@ export function HazardDetailsCard({ geodata }: { geodata: GeodataResult | null }
         {/* Flood */}
         <div>
           <SectionHeader icon={CloudRain} label="Flood zone (FEMA)" />
-          {floodZone ? (
+          {floodZone?.source === "fema" ? (
             <div className="rounded-xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-4 py-1">
               <ParamRow label="FEMA zone" value={floodZone.floodZone} />
               {floodZone.label ? <ParamRow label="Zone description" value={floodZone.label} /> : null}
             </div>
           ) : (
             <div className="rounded-xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-4 py-3 text-xs text-[var(--muted-foreground)]">
-              FEMA flood zone data is US-only coverage. Not available for this location.
+              {describeFlood(geodata)}.
             </div>
           )}
         </div>
@@ -126,20 +135,22 @@ export function HazardDetailsCard({ geodata }: { geodata: GeodataResult | null }
           <SectionHeader icon={Flame} label="Fire detection (NASA FIRMS)" />
           <div className="rounded-xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-4 py-1">
             <ParamRow
-              label="VIIRS detections (5d)"
-              value={hazards.activeFireCount7d !== null ? `${hazards.activeFireCount7d}` : null}
-              note={hazards.activeFireCount7d === null ? "NASA FIRMS did not answer, so this is unknown" : undefined}
+              label={`VIIRS heat detections within ${ACTIVE_FIRE_RADIUS_KM} km (5d)`}
+              value={heatSpots?.value ?? null}
+              note={heatSpots ? HEAT_SPOT_NOTE : "NASA FIRMS did not answer, so this is unknown"}
             />
             <ParamRow
-              label="Nearest fire detection"
-              value={hazards.nearestFireKm !== null ? `${hazards.nearestFireKm.toFixed(1)} km` : null}
+              label="Nearest heat detection"
+              value={
+                heatSpots ? (describeNearestHeatSpot(hazards, "km") ?? `None within ${FIRE_SEARCH_KM} km`) : null
+              }
             />
           </div>
         </div>
 
         {/* GDACS Alerts */}
         <div>
-          <SectionHeader icon={ShieldAlert} label="Active disaster alerts (GDACS)" />
+          <SectionHeader icon={ShieldAlert} label="Active disaster alerts worldwide (GDACS)" />
           {hazardAlerts && hazardAlerts.featuredAlerts.length > 0 ? (
             <div className="space-y-2">
               {hazardAlerts.featuredAlerts.slice(0, 5).map((alert) => (
@@ -149,7 +160,7 @@ export function HazardDetailsCard({ geodata }: { geodata: GeodataResult | null }
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold">{alert.eventLabel || alert.eventType}</span>
-                    <span className="rounded-full border border-current px-2 py-0.5 text-xs uppercase tracking-[0.12em] font-semibold opacity-80 cursor-default pointer-events-none select-none">
+                    <span className="rounded-full border border-current px-2 py-0.5 text-xs uppercase tracking-[0.12em] font-semibold cursor-default pointer-events-none select-none">
                       {alert.alertLevel}
                     </span>
                   </div>
@@ -160,8 +171,8 @@ export function HazardDetailsCard({ geodata }: { geodata: GeodataResult | null }
               ))}
             </div>
           ) : (
-            <div className="rounded-xl border border-[color:var(--success-border)] bg-[var(--success-soft)] px-4 py-3 text-xs text-[var(--foreground)]">
-              {hazardAlerts === null ? "GDACS alert feed unavailable." : "No active GDACS alerts in the current feed."}
+            <div className="rounded-xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-4 py-3 text-xs text-[var(--foreground)]">
+              {hazardAlerts === null ? "Couldn't check the GDACS alert feed." : "No active GDACS alerts in the current feed."}
             </div>
           )}
         </div>
@@ -177,7 +188,7 @@ export function HazardDetailsCard({ geodata }: { geodata: GeodataResult | null }
                 <ParamRow label="PM10" value={airQuality.pm10 !== null ? `${airQuality.pm10} μg/m³` : null} />
               </>
             ) : climate.airQualityIndex !== null ? (
-              <ParamRow label="Open-Meteo AQI" value={`${climate.airQualityIndex}`} note="European AQI scale" />
+              <ParamRow label="Open-Meteo AQI" value={`${climate.airQualityIndex}`} note="US AQI scale, an estimate for the area" />
             ) : (
               <ParamRow label="Air quality" value={null} note="No air quality data for this location" />
             )}
@@ -187,12 +198,17 @@ export function HazardDetailsCard({ geodata }: { geodata: GeodataResult | null }
         {/* EPA contamination */}
         {epaHazards !== null ? (
           <div>
-            <SectionHeader icon={AlertTriangle} label="Contamination screening (EPA)" />
+            <SectionHeader icon={AlertTriangle} label={epaHazards.source === "eea" ? "Industrial sites (European register)" : "Contamination screening (EPA)"} />
             <div className="rounded-xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-4 py-1">
-              <ParamRow label="Superfund sites" value={`${epaHazards.superfundCount}`} />
-              <ParamRow label="TRI facilities" value={`${epaHazards.triCount}`} />
+              <ParamRow
+                label={epaHazards.source === "eea" ? "Registered industrial sites" : "Superfund sites"}
+                value={`${epaHazards.superfundCount}`}
+              />
+              {epaHazards.source === "eea" ? null : (
+                <ParamRow label="TRI facilities" value={`${epaHazards.triCount}`} />
+              )}
               {epaHazards.nearestSuperfundDistanceKm !== null ? (
-                <ParamRow label="Nearest Superfund" value={`${epaHazards.nearestSuperfundDistanceKm.toFixed(1)} km`} />
+                <ParamRow label={epaHazards.source === "eea" ? "Nearest site" : "Nearest Superfund"} value={`${epaHazards.nearestSuperfundDistanceKm.toFixed(1)} km`} />
               ) : null}
             </div>
           </div>
@@ -201,7 +217,7 @@ export function HazardDetailsCard({ geodata }: { geodata: GeodataResult | null }
         <TrustSummaryPanel
           summary={trustSummary}
           sources={allSources}
-          note="Seismic, flood, and contamination data are US-only. Fire and disaster alerts are globally sourced."
+          note="Seismic, flood, and detailed contamination data are US-only; in Europe this lists registered industrial sites. Fire and disaster alerts are globally sourced."
         />
     </WorkspaceCardShell>
   );

@@ -177,7 +177,10 @@ export function createRateLimitResponse(result: RateLimitResult) {
   );
 }
 
+/** A number from a query string, or null when it's missing, blank or not a number. */
 export function parseCoordinate(value: string | null) {
+  // Number(null) and Number("") are 0, which would read a missing value as zero.
+  if (value === null || value.trim() === "") return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }

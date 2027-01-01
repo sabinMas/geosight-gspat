@@ -109,7 +109,7 @@ export function DiscoveriesGallery() {
                 <div className="flex items-start gap-3">
                   <span
                     className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-                    style={{ background: "var(--accent-soft)", color: "var(--accent)" }}
+                    style={{ background: "var(--accent-soft)", color: "var(--accent-text)" }}
                     aria-hidden="true"
                   >
                     <Icon className="h-5 w-5" />
@@ -138,7 +138,7 @@ export function DiscoveriesGallery() {
                 <div className="mt-auto flex flex-wrap gap-2 pt-2">
                   <Link
                     href={discoveryHref(discovery, "3d")}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-foreground)]"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--on-accent)]"
                   >
                     <Globe2 className="h-4 w-4" aria-hidden="true" />
                     {discovery.demoScenarioId ? "Play the demo" : "Fly there in 3D"}

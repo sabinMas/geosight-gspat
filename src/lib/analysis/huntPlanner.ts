@@ -1,6 +1,7 @@
-import { toBoundingBox } from "@/lib/geospatial";
+import { describeHeatSpots, FIRE_SEARCH_KM } from "@/lib/fire-detections";
 import { fetchFireHazardSummary } from "@/lib/nasa-firms";
-import { fetchNearbyInfrastructure, fetchNearbyPlaces } from "@/lib/overpass";
+import { fetchNearbyPlaces } from "@/lib/nearby-search";
+import { describeNearest, fetchNearbyInfrastructure, NO_INFRASTRUCTURE } from "@/lib/nearby-infrastructure";
 import {
   LensAnalysisComputation,
   LensGeometryContext,
@@ -8,7 +9,6 @@ import {
   formatDistanceKm,
   formatElevationFeet,
   formatPercent,
-  nearestMatchingFeature,
   sampleTerrainSnapshot,
   toRiskLevel,
 } from "@/lib/analysis/shared";
@@ -17,12 +17,9 @@ export async function analyzeHuntPlanner(
   geometryContext: LensGeometryContext,
   locationName: string,
 ): Promise<LensAnalysisComputation> {
-  const searchRadiusKm = Math.max(geometryContext.sampleRadiusKm, 6);
   const [terrain, infrastructure, trailPlaces, fireSummary] = await Promise.all([
     sampleTerrainSnapshot(geometryContext.centroid, geometryContext.sampleRadiusKm),
-    fetchNearbyInfrastructure(toBoundingBox(geometryContext.centroid, searchRadiusKm)).catch(() => ({
-      elements: [],
-    })),
+    fetchNearbyInfrastructure(geometryContext.centroid, null).catch(() => NO_INFRASTRUCTURE),
     fetchNearbyPlaces(geometryContext.centroid, locationName, "trail").catch(() => []),
     fetchFireHazardSummary(geometryContext.centroid).catch(() => ({
       activeFireCount7d: null,
@@ -32,26 +29,15 @@ export async function analyzeHuntPlanner(
     })),
   ]);
 
-  const elements = infrastructure.elements ?? [];
-  const nearestWater = nearestMatchingFeature(
-    geometryContext.centroid,
-    elements,
-    (element) => Boolean(element.tags?.waterway || element.tags?.natural === "water"),
-    "Water source",
-  );
-  const nearestRoad = nearestMatchingFeature(
-    geometryContext.centroid,
-    elements,
-    (element) => Boolean(element.tags?.highway),
-    "Road access",
-  );
+  const nearestWater = describeNearest(infrastructure.nearestWater, "Water source");
+  const nearestRoad = describeNearest(infrastructure.nearestRoad, "Road access");
   const nearestTrail = trailPlaces[0] ?? null;
 
   const fireValue =
     fireSummary.nearestFireKm !== null
-      ? `${formatDistanceKm(fireSummary.nearestFireKm)} to nearest detection`
+      ? `${formatDistanceKm(fireSummary.nearestFireKm)} to nearest heat spot`
       : fireSummary.activeFireCount7d === 0
-        ? "No active detections in the last 5 days"
+        ? `No heat spots within ${FIRE_SEARCH_KM} km in the last 5 days`
         : "Fire data temporarily unavailable";
 
   const fallbackNarrative = [
@@ -61,7 +47,7 @@ export async function analyzeHuntPlanner(
       ? `OpenStreetMap also shows trail access about ${formatDistanceKm(nearestTrail.distanceKm)} from the centroid, which can help with ingress but may mean more visible pressure.`
       : "No named trail access surfaced nearby, which may help privacy but could make entry slower.",
     fireSummary.nearestFireKm !== null || fireSummary.activeFireCount7d === 0
-      ? `Recent fire context looks like ${fireValue.toLowerCase()}.`
+      ? (describeHeatSpots(fireSummary, "km")?.sentence ?? "")
       : "NASA FIRMS fire context is temporarily unavailable, so wildfire recency still needs a manual check.",
   ].join(" ");
 
@@ -114,9 +100,7 @@ export async function analyzeHuntPlanner(
         value: fireValue,
         icon: "fire",
         detail:
-          fireSummary.activeFireCount7d !== null
-            ? `${fireSummary.activeFireCount7d} detections in the last 5 days.`
-            : "NASA FIRMS detections unavailable for this request.",
+          describeHeatSpots(fireSummary, "km")?.sentence ?? "NASA FIRMS detections unavailable for this request.",
         riskLevel:
           fireSummary.nearestFireKm !== null
             ? toRiskLevel(fireSummary.nearestFireKm, { low: 20, moderate: 50, reverse: true })

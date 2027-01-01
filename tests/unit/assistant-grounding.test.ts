@@ -77,7 +77,7 @@ describe("assistant grounding in live conditions", () => {
       payload(geodataWith({ weatherAlerts: { totalAlerts: 2, extremeOrSevere: 1, alerts: [stormAlert] } })),
     );
     expect(answer.startsWith("Heads up: the National Weather Service has a Winter Storm Warning in effect here")).toBe(true);
-    expect(answer).toContain("(2 alerts in effect)");
+    expect(answer).toContain("(2 alerts in all)");
   });
 });
 

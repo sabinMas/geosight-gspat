@@ -1,3 +1,5 @@
+import { describeHeatSpots } from "@/lib/fire-detections";
+import { describeFlood } from "@/lib/flood-risk";
 import {
   AnalysisCapability,
   AnalysisCapabilityId,
@@ -215,7 +217,7 @@ const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
   },
   {
     analysisId: "seismic-context",
-    title: "Interpret seismic context",
+    title: "Explain the earthquakes here",
     shortLabel: "Seismic",
     description: "Explain live earthquake history and seismic design signals for this place.",
     triggerMode: "user_triggered",
@@ -238,7 +240,7 @@ const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
   },
   {
     analysisId: "groundwater-soil",
-    title: "Explain groundwater and soil profile",
+    title: "Explain the soil and groundwater",
     shortLabel: "Subsurface",
     description: "Interpret water-table depth, soil texture, drainage, and buildability context.",
     triggerMode: "user_triggered",
@@ -264,7 +266,7 @@ const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
   },
   {
     analysisId: "hazard-stack",
-    title: "Summarize hazard stack",
+    title: "Sum up the hazards",
     shortLabel: "Hazards",
     description: "Summarize flood, fire, seismic, weather, contamination, and other risk signals.",
     triggerMode: "user_triggered",
@@ -285,7 +287,7 @@ const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
   },
   {
     analysisId: "climate-trends",
-    title: "Interpret climate trends",
+    title: "Explain the climate here",
     shortLabel: "Climate",
     description: "Explain current climate signals alongside the 10-year trend context.",
     triggerMode: "user_triggered",
@@ -306,9 +308,9 @@ const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
   },
   {
     analysisId: "source-confidence",
-    title: "Explain source confidence",
+    title: "How far can I trust this?",
     shortLabel: "Confidence",
-    description: "Translate source freshness, coverage, and fallback posture into plain language.",
+    description: "How fresh the sources are and what they leave out, in plain words.",
     triggerMode: "user_triggered",
     outputFormat: "summary",
     modelLane: "analysis",
@@ -517,8 +519,8 @@ export function buildCapabilityFallbackResponse(
         `## Infrastructure cooling fit for ${locationName}`,
         `- Water posture: nearest mapped water is ${formatDecimal(geodata?.nearestWaterBody.distanceKm, " km")} away, with the nearest stream gauge ${formatDecimal(geodata?.streamGauges?.[0]?.distanceKm, " km")} from the site context when available.`,
         `- Utility posture: nearest mapped power infrastructure is ${formatDecimal(geodata?.nearestPower.distanceKm, " km")} away and broadband context is ${geodata?.broadband ? "loaded" : "unavailable"}.`,
-        `- Climate posture: current temperature ${formatDecimal(geodata?.climate.currentTempC, " C")} with cooling degree days ${formatValue(geodata?.climate.coolingDegreeDays)} and average temperature ${formatDecimal(geodata?.climate.averageTempC, " C")}.`,
-        `- Hazard posture: flood ${geodata?.floodZone?.label ?? "Unavailable"}, seismic PGA ${formatDecimal(geodata?.seismicDesign?.pga, "g", 2)}, current AQI ${formatValue(geodata?.climate.airQualityIndex)}.`,
+        `- Climate posture: current temperature ${formatDecimal(geodata?.climate.currentTempC, " C")} with today's cooling degree days at ${formatValue(geodata?.climate.coolingDegreeDays)} and today's average temperature ${formatDecimal(geodata?.climate.averageTempC, " C")}.`,
+        `- Hazard posture: flood ${describeFlood(geodata)}, seismic PGA ${formatDecimal(geodata?.seismicDesign?.pga, "g", 2)}, current AQI ${formatValue(geodata?.climate.airQualityIndex)}.`,
         `- Interpretation: this is a screening read for data-center-style infrastructure. Water, power, and climate can be interpreted now, but utility queue position, permitting, and parcel engineering still require separate diligence.`,
       ].join("\n");
     case "commercial-logistics":
@@ -526,7 +528,7 @@ export function buildCapabilityFallbackResponse(
         `## Commercial logistics fit for ${locationName}`,
         `- Access posture: nearest mapped road access is ${formatDecimal(geodata?.nearestRoad.distanceKm, " km")} and nearest mapped power infrastructure is ${formatDecimal(geodata?.nearestPower.distanceKm, " km")}.`,
         `- Demand proxies: population ${formatValue(geodata?.demographics.population)}, median income ${formatValue(geodata?.demographics.medianHouseholdIncome)}, commercial venues ${formatValue(geodata?.amenities.commercialCount)}.`,
-        `- Site practicality: dominant flood posture is ${geodata?.floodZone?.label ?? "Unavailable"} with terrain elevation ${formatDecimal(geodata?.elevationMeters, " m")} and air quality index ${formatValue(geodata?.climate.airQualityIndex)}.`,
+        `- Site practicality: dominant flood posture is ${describeFlood(geodata)} with terrain elevation ${formatDecimal(geodata?.elevationMeters, " m")} and air quality index ${formatValue(geodata?.climate.airQualityIndex)}.`,
         `- Connectivity: broadband is ${geodata?.broadband ? "loaded for this site" : "unavailable"} and should be treated as an early readiness signal rather than full carrier diligence.`,
         `- Interpretation: this is a screening read for retail, logistics, or warehouse use. It mixes direct access signals with demand proxies, so frontage, zoning, and parcel circulation still need a closer look.`,
       ].join("\n");
@@ -535,7 +537,7 @@ export function buildCapabilityFallbackResponse(
         `## Site-development readiness for ${locationName}`,
         `- Access and services: nearest mapped road is ${formatDecimal(geodata?.nearestRoad.distanceKm, " km")} away, with ${formatValue(geodata?.amenities.schoolCount)} mapped schools and ${formatValue(geodata?.amenities.commercialCount)} mapped commercial amenities nearby.`,
         `- Buildability posture: elevation ${formatDecimal(geodata?.elevationMeters, " m")}, soil ${geodata?.soilProfile?.mapUnitName ?? "Unavailable"}, drainage ${geodata?.soilProfile?.drainageClass ?? "unknown"}, nearest groundwater depth ${formatDecimal(geodata?.groundwater.nearestWell?.currentLevelFt, " ft below land surface")}.`,
-        `- Hazard posture: flood ${geodata?.floodZone?.label ?? "Unavailable"}, seismic PGA ${formatDecimal(geodata?.seismicDesign?.pga, "g", 2)}, contamination sites ${formatValue(geodata?.epaHazards?.superfundCount)}.`,
+        `- Hazard posture: flood ${describeFlood(geodata)}, seismic PGA ${formatDecimal(geodata?.seismicDesign?.pga, "g", 2)}, contamination sites ${formatValue(geodata?.epaHazards?.superfundCount)}.`,
         `- Community context: broadband ${geodata?.broadband ? "loaded" : "unavailable"}.`,
         `- Interpretation: this is a screening read for neighborhood-scale development. Access, flood exposure, and subsurface context are visible now, but zoning, utilities, stormwater design, and entitlement risk still need direct diligence.`,
       ].join("\n");
@@ -595,15 +597,10 @@ export function buildCapabilityFallbackResponse(
           geodata?.hazards.strongestEarthquakeMagnitude30d,
           " M",
         )}.`,
-        `- Fire: ${formatValue(
-          geodata?.hazards.activeFireCount7d,
-        )} active fires in the last 5 days, nearest fire ${formatDecimal(
-          geodata?.hazards.nearestFireKm,
-          " km",
-        )}.`,
-        `- Flood: zone ${geodata?.floodZone?.floodZone ?? "Unavailable"}${
-          geodata?.floodZone?.label ? ` (${geodata.floodZone.label})` : ""
-        }.`,
+        `- Fire: ${
+          (geodata && describeHeatSpots(geodata.hazards, "km")?.sentence) ?? "Couldn't check NASA's fire satellites."
+        }`,
+        `- Flood: ${describeFlood(geodata)}.`,
         `- Atmosphere and contamination: AQI ${formatValue(
           geodata?.climate.airQualityIndex,
         )}, EPA hazard sites ${formatValue(geodata?.epaHazards?.superfundCount)}.`,

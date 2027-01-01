@@ -14,12 +14,14 @@ import { fetchWithTimeout } from "@/lib/network";
 import { calculateProfileScore } from "@/lib/scoring";
 import { getVisibleCardsForMode } from "@/lib/app-mode";
 import { getExplorerLensById } from "@/lib/explorer-lenses";
+import { cardsForLens, shownCards } from "@/lib/lens-cards";
 import {
   detectWorkspaceIntent,
-  getPrimaryCardForIntent,
+  getSuggestedCardIdForIntent,
   getSuggestedCardsForShell,
   type WorkspaceIntent,
 } from "@/lib/workspace-intent";
+import { useChatSession } from "@/hooks/useChatSession";
 import { useNearbyPlaces } from "@/hooks/useNearbyPlaces";
 import { useNpsTrails } from "@/hooks/useNpsTrails";
 import { useSavedSites } from "@/hooks/useSavedSites";
@@ -46,11 +48,11 @@ async function readAgentRouteError(response: Response) {
 
   if (contentType.includes("application/json")) {
     const payload = (await response.json()) as { error?: string };
-    return payload.error ?? "GeoScribe could not generate a report right now.";
+    return payload.error ?? "Couldn't write the report just now. Try again in a minute.";
   }
 
   const text = (await response.text()).trim();
-  return text || "GeoScribe could not generate a report right now.";
+  return text || "Couldn't write the report just now. Try again in a minute.";
 }
 
 async function readResponseTextWithTimeout(response: Response, timeoutMs: number) {
@@ -83,7 +85,7 @@ async function readStreamChunkWithTimeout(
       reader.read(),
       new Promise<ReadableStreamReadResult<Uint8Array>>((_, reject) => {
         timeoutHandle = setTimeout(() => {
-          reject(new Error("GeoScribe timed out after 30 seconds without new report data."));
+          reject(new Error("The report stopped halfway. Try again in a minute."));
         }, timeoutMs);
       }),
     ]);
@@ -114,12 +116,12 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
     selectedPoint,
     uploadedClassification,
   } = state;
-  const { geodata, score, loading, error, savedBriefAt, fieldAccessFailed, landCheck, lidarCheck } = useSiteAnalysis(
+  const { geodata, score, loading, error, savedBriefAt, fieldAccessFailed, landCheck, lidarCheck, retryLidarCheck } = useSiteAnalysis(
     selectedPoint,
     activeProfile,
     state.locationReady,
   );
-  const { sites, addSite } = useSavedSites(activeProfile.id);
+  const { sites, allSites, addSite } = useSavedSites(activeProfile.id);
   const {
     parks: npsParks,
     loading: npsLoading,
@@ -140,10 +142,10 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
   } = useNearbyPlaces(selectedPoint, selectedLocationName, state.locationReady);
   const {
     cards: allCards,
-    visibility,
+    visibility: switchedOn,
+    addedCardIds,
     primaryCards: allPrimaryCards,
     workspaceCards: allWorkspaceCards,
-    isCardVisible,
     setCardVisible,
     reorderCards,
   } = useWorkspaceCards(activeProfile.id, appMode);
@@ -161,19 +163,22 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
     [appMode, allWorkspaceCards],
   );
 
+  // Only the lens id: `state` is a new object on every render.
+  const { activeLensId } = state;
   const workspaceCards = useMemo(() => {
-    const { activeLensId } = state;
-    if (appMode !== "explorer" || !activeLensId) return modeWorkspaceCards;
-    const lens = getExplorerLensById(activeLensId);
-    if (!lens) return modeWorkspaceCards;
-    const lensCardSet = new Set(lens.defaultCards);
-    return modeWorkspaceCards.filter((card) => lensCardSet.has(card.id));
-  }, [appMode, modeWorkspaceCards, state]);
+    const lens = appMode === "explorer" && activeLensId ? getExplorerLensById(activeLensId) : undefined;
+    return cardsForLens(modeWorkspaceCards, lens?.defaultCards ?? null, addedCardIds);
+  }, [activeLensId, addedCardIds, appMode, modeWorkspaceCards]);
 
   const allWorkspaceCardsModeFiltered = useMemo(
     () => cards.filter((card) => card.zone === "workspace"),
     [cards],
   );
+  const visibility = useMemo(
+    () => shownCards(switchedOn, allWorkspaceCardsModeFiltered, workspaceCards),
+    [allWorkspaceCardsModeFiltered, switchedOn, workspaceCards],
+  );
+  const isCardVisible = (cardId: WorkspaceCardId) => Boolean(visibility[cardId]);
 
   const allWorkspaceCardIds = useMemo(
     () => allWorkspaceCardsModeFiltered.map((card) => card.id),
@@ -217,6 +222,7 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
   );
 
 
+  const chatSession = useChatSession(selectedPoint);
   const effectiveClassification = useMemo(
     () =>
       uploadedClassification.length
@@ -249,7 +255,6 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
 
   const showComparePrompt = sites.length >= 2 && !isCardVisible("compare");
   const showImagePrompt = Boolean(previewUrl) && !isCardVisible("land-classifier");
-  const showSourcePrompt = Boolean(geodata) && !isCardVisible("source-awareness");
   const [lastIntent, setLastIntent] = useState<WorkspaceIntent | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportLoading, setReportLoading] = useState(false);
@@ -293,7 +298,7 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
       lat: selectedPoint.lat,
       lng: selectedPoint.lng,
       profile: activeProfile.id,
-      score: geodata ? siteScore?.total : undefined,
+      score: geodata ? (siteScore?.total ?? undefined) : undefined,
       appMode,
       dataBundle: geodata
         ? {
@@ -567,7 +572,7 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
       }
 
       if (!response.body) {
-        throw new Error("GeoScribe returned no response body.");
+        throw new Error("Couldn't write the report just now. Try again in a minute.");
       }
 
       const responseMode =
@@ -608,7 +613,7 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
       }
 
       if (!accumulated.trim()) {
-        throw new Error("GeoScribe returned an empty report.");
+        throw new Error("Couldn't write the report just now. Try again in a minute.");
       }
 
       setReportMode(responseMode);
@@ -621,7 +626,7 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
       setReportError(
         reportGenerationError instanceof Error
           ? reportGenerationError.message
-          : "GeoScribe could not generate a report right now.",
+          : "Couldn't write the report just now. Try again in a minute.",
       );
     } finally {
       if (requestId === reportRequestIdRef.current) {
@@ -715,7 +720,7 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
     const intent = detectWorkspaceIntent(question);
     setLastIntent(intent);
     setShellMode("guided");
-    setActivePrimaryCardId(getPrimaryCardForIntent(intent));
+    setActivePrimaryCardId("chat");
 
     const suggested = getSuggestedCardsForShell({
       cards: allWorkspaceCardsModeFiltered,
@@ -725,7 +730,12 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
       hasImagery: Boolean(previewUrl),
     })[0];
 
-    if (suggested && !visibility[suggested.id]) {
+    // Only a card about what they asked; the list also holds general ones.
+    if (
+      suggested &&
+      suggested.id === getSuggestedCardIdForIntent(intent) &&
+      !visibility[suggested.id]
+    ) {
       setCardVisible(suggested.id, true);
       openCard(suggested.id);
     }
@@ -751,6 +761,7 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
     fieldAccessFailed,
     landCheck,
     lidarCheck,
+    retryLidarCheck,
     npsParks,
     npsLoading,
     npsError,
@@ -798,7 +809,9 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
     handleLocationSelection,
     handleQuestionIntent,
     sites,
+    allSites,
     addSite,
+    chatSession,
     effectiveClassification,
     locationTrends,
     subsurfaceDatasets,
@@ -811,7 +824,6 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
     groundingFallbackSources,
     showComparePrompt,
     showImagePrompt,
-    showSourcePrompt,
     reportOpen,
     reportLoading,
     reportMarkdown,

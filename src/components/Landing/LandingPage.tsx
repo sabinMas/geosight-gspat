@@ -23,12 +23,14 @@ import {
 import { ThemeToggle } from "@/components/Theme/ThemeToggle";
 import { WalkthroughOverlay } from "@/components/Explore/WalkthroughOverlay";
 import { useAgentPanel } from "@/context/AgentPanelContext";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { getCurrentCoordinates, parseCoordinates } from "@/lib/cesium-search";
 import { LANDING_WALKTHROUGH_STEPS } from "@/lib/demos/walkthrough";
 import {
   fetchLocationSuggestions,
   MIN_LOCATION_SUGGESTION_LENGTH,
 } from "@/lib/location-search";
+import { MATCHES_FAILED_MESSAGE, NO_MATCHES_MESSAGE, PlaceNotFoundError } from "@/lib/place-lookup";
 import { LocationSearchResult } from "@/types";
 import { EXPLORER_LENSES } from "@/lib/explorer-lenses";
 import { buildExploreHref, getStartersForLens } from "@/lib/landing";
@@ -98,7 +100,7 @@ function TrustStrip() {
           className="inline-flex items-center gap-1 text-xs"
           style={{ color: "var(--muted-foreground)" }}
         >
-          <ShieldCheck className="h-3 w-3" style={{ color: "var(--accent)" }} />
+          <ShieldCheck className="h-3 w-3" style={{ color: "var(--accent-text)" }} />
           {src}
         </span>
       ))}
@@ -123,12 +125,16 @@ export function LandingPage() {
   const [locating, setLocating] = useState(false);
   const [walkthroughOpen, setWalkthroughOpen] = useState(false);
   const [demoPickerOpen, setDemoPickerOpen] = useState(false);
+  const demoPickerRef = useDialogFocus<HTMLElement>(demoPickerOpen, () => setDemoPickerOpen(false));
   const [suggestions, setSuggestions] = useState<LocationSearchResult[]>([]);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+  const [suggestionsNote, setSuggestionsNote] = useState<string | null>(null);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [videoAudioEnabled, setVideoAudioEnabled] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  // Null until the screen is known. "play" starts it, "still" waits for a press of Play.
+  const [introVideo, setIntroVideo] = useState<"play" | "still" | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const lens = useMemo(
@@ -136,6 +142,21 @@ export function LandingPage() {
     [lensId],
   );
   const activeTab = LENS_TABS.find((tab) => tab.id === lensId) ?? LENS_TABS[0];
+
+  // Hiding the video with CSS still lets a phone download it, so it only gets an
+  // address on screens that show it. It waits when people ask for less motion.
+  useEffect(() => {
+    const wide = window.matchMedia("(min-width: 1024px)");
+    const lessMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setIntroVideo(wide.matches ? (lessMotion.matches ? "still" : "play") : null);
+    update();
+    wide.addEventListener("change", update);
+    lessMotion.addEventListener("change", update);
+    return () => {
+      wide.removeEventListener("change", update);
+      lessMotion.removeEventListener("change", update);
+    };
+  }, []);
 
   const dismissWalkthrough = useCallback(() => {
     setWalkthroughOpen(false);
@@ -162,6 +183,7 @@ export function LandingPage() {
   useEffect(() => {
     const query = locationQuery.trim();
     setActiveIndex(-1);
+    setSuggestionsNote(null);
 
     if (parseCoordinates(query) || query.length < MIN_LOCATION_SUGGESTION_LENGTH) {
       setSuggestions([]);
@@ -175,8 +197,11 @@ export function LandingPage() {
       try {
         const results = await fetchLocationSuggestions(query, controller.signal);
         if (!controller.signal.aborted) setSuggestions(results);
-      } catch {
-        if (!controller.signal.aborted) setSuggestions([]);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setSuggestions([]);
+          setSuggestionsNote(error instanceof PlaceNotFoundError ? NO_MATCHES_MESSAGE : MATCHES_FAILED_MESSAGE);
+        }
       } finally {
         if (!controller.signal.aborted) setSuggestionsLoading(false);
       }
@@ -219,11 +244,13 @@ export function LandingPage() {
 
   const openSuggestion = (suggestion: LocationSearchResult) => {
     setShowSuggestions(false);
-    setLocationQuery(suggestion.shortName ?? suggestion.name);
+    setLocationQuery(suggestion.name);
     setSubmitting(true);
     router.push(
       buildExploreHref({
         profileId: lens.profileId,
+        // The coordinates decide the spot; this only names it.
+        locationQuery: suggestion.fullName ?? suggestion.name,
         entrySource: "landing",
         appMode: "explorer",
         lensId: lens.id,
@@ -254,7 +281,8 @@ export function LandingPage() {
     }
   };
 
-  const dropdownOpen = showSuggestions && (suggestionsLoading || suggestions.length > 0);
+  const dropdownOpen = showSuggestions && (suggestionsLoading || suggestions.length > 0 || suggestionsNote !== null);
+  const listOpen = showSuggestions && !suggestionsLoading && suggestions.length > 0;
 
   return (
     <div
@@ -274,7 +302,7 @@ export function LandingPage() {
           <Link href="/" className="flex items-center gap-2">
             <span
               className="flex h-7 w-7 items-center justify-center rounded-lg border"
-              style={{ borderColor: "var(--border-soft)", background: "var(--surface-panel)", color: "var(--accent)" }}
+              style={{ borderColor: "var(--border-soft)", background: "var(--surface-panel)", color: "var(--accent-text)" }}
               aria-hidden="true"
             >
               <Mountain className="h-4 w-4" />
@@ -392,8 +420,8 @@ export function LandingPage() {
                   className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-xl border px-3 transition focus-within:ring-2"
                   style={{
                     background: "var(--surface-raised)",
-                    borderColor: "var(--border-strong, var(--border-soft))",
-                    ["--tw-ring-color" as string]: "var(--accent-soft)",
+                    borderColor: "var(--border-control)",
+                    ["--tw-ring-color" as string]: "var(--ring)",
                   }}
                 >
                   <Search className="h-4 w-4 shrink-0" style={{ color: "var(--muted-foreground)" }} />
@@ -436,9 +464,9 @@ export function LandingPage() {
                     aria-describedby={locationError ? "location-error" : undefined}
                     aria-invalid={!!locationError}
                     aria-autocomplete="list"
-                    aria-expanded={dropdownOpen}
+                    aria-expanded={listOpen}
                     aria-activedescendant={activeIndex >= 0 ? `landing-sug-${activeIndex}` : undefined}
-                    className="min-w-0 flex-1 bg-transparent py-3 text-base outline-none focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden"
+                    className="min-w-0 flex-1 bg-transparent py-3 text-base outline-none! [&::-webkit-search-cancel-button]:hidden"
                     style={{ color: "var(--foreground)" }}
                   />
                 </div>
@@ -458,8 +486,8 @@ export function LandingPage() {
                     className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 rounded-2xl border p-2 shadow-[var(--shadow-panel)]"
                     style={{ background: "var(--background-elevated)", borderColor: "var(--border-soft)" }}
                     id="landing-location-suggestions"
-                    role="listbox"
-                    aria-label="Matching places"
+                    role={listOpen ? "listbox" : undefined}
+                    aria-label={listOpen ? "Matching places" : undefined}
                   >
                     {suggestionsLoading ? (
                       <div
@@ -469,6 +497,10 @@ export function LandingPage() {
                         <Loader2 className="h-4 w-4 animate-spin" />
                         Finding places…
                       </div>
+                    ) : suggestionsNote ? (
+                      <p className="px-2 py-2 text-sm" style={{ color: "var(--foreground)" }}>
+                        {suggestionsNote}
+                      </p>
                     ) : (
                       suggestions.map((suggestion, index) => (
                         <button
@@ -495,6 +527,11 @@ export function LandingPage() {
                     )}
                   </div>
                 )}
+                <span role="status" className="sr-only">
+                  {!dropdownOpen || suggestionsLoading
+                    ? ""
+                    : suggestionsNote ?? `${suggestions.length} ${suggestions.length === 1 ? "match" : "matches"}`}
+                </span>
               </form>
 
               {locationError && (
@@ -544,7 +581,7 @@ export function LandingPage() {
                 className="inline-flex min-h-10 items-center gap-1.5 font-medium transition hover:underline"
                 style={{ color: "var(--foreground)" }}
               >
-                <Sparkles className="h-4 w-4" style={{ color: "var(--accent)" }} /> Watch a guided demo
+                <Sparkles className="h-4 w-4" style={{ color: "var(--accent-text)" }} /> Watch a guided demo
               </button>
               <button
                 type="button"
@@ -565,29 +602,33 @@ export function LandingPage() {
             >
               <video
                 ref={videoRef}
-                src="/videos/geosight-intro.mp4"
+                src={introVideo ? "/videos/geosight-intro.mp4" : undefined}
+                poster={introVideo ? "/videos/geosight-intro.jpg" : undefined}
                 title="GeoSight introduction"
-                autoPlay
+                autoPlay={introVideo === "play"}
+                controls={introVideo === "still"}
                 muted={!videoAudioEnabled}
                 loop
                 playsInline
-                preload="metadata"
+                preload={introVideo === "still" ? "none" : "metadata"}
                 className="absolute inset-0 h-full w-full object-cover"
               />
-              <button
-                type="button"
-                onClick={() => {
-                  setVideoAudioEnabled(!videoAudioEnabled);
-                  if (videoRef.current) {
-                    videoRef.current.muted = videoAudioEnabled;
-                  }
-                }}
-                aria-label={videoAudioEnabled ? "Mute video" : "Unmute video"}
-                className="absolute bottom-4 right-4 flex h-10 w-10 items-center justify-center rounded-full border"
-                style={{ background: "rgba(0,0,0,0.5)", borderColor: "rgba(255,255,255,0.3)", color: "white" }}
-              >
-                {videoAudioEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
+              {introVideo === "still" ? null : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVideoAudioEnabled(!videoAudioEnabled);
+                    if (videoRef.current) {
+                      videoRef.current.muted = videoAudioEnabled;
+                    }
+                  }}
+                  aria-label={videoAudioEnabled ? "Mute video" : "Unmute video"}
+                  className="absolute bottom-4 right-4 flex h-10 w-10 items-center justify-center rounded-full border"
+                  style={{ background: "rgba(0,0,0,0.5)", borderColor: "rgba(255,255,255,0.3)", color: "white" }}
+                >
+                  {videoAudioEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
               </button>
+              )}
             </div>
           </div>
         </section>
@@ -607,7 +648,7 @@ export function LandingPage() {
                 >
                   <span
                     className="flex h-8 w-8 items-center justify-center rounded-lg"
-                    style={{ background: "color-mix(in srgb, var(--accent) 12%, transparent)", color: "var(--accent)" }}
+                    style={{ background: "color-mix(in srgb, var(--accent) 12%, transparent)", color: "var(--accent-text)" }}
                   >
                     <Icon size={16} />
                   </span>
@@ -643,7 +684,9 @@ export function LandingPage() {
             onClick={() => setDemoPickerOpen(false)}
           />
           <section
-            className="relative z-10 flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--background-elevated)] shadow-[var(--shadow-panel)]"
+            ref={demoPickerRef}
+            tabIndex={-1}
+            className="relative z-10 outline-none flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--background-elevated)] shadow-[var(--shadow-panel)]"
             role="dialog"
             aria-modal="true"
             aria-label="Choose a demo"
@@ -684,13 +727,13 @@ export function LandingPage() {
                   >
                     <span className="mt-0.5 text-2xl">{scenario.icon}</span>
                     <div className="min-w-0">
-                      <div className="font-semibold text-[var(--foreground)] group-hover:text-[var(--accent)]">
+                      <div className="font-semibold text-[var(--foreground)] group-hover:text-[var(--accent-text)]">
                         {scenario.label}
                       </div>
                       <div className="mt-0.5 text-sm leading-5 text-[var(--muted-foreground)]">
                         {scenario.tagline}
                       </div>
-                      <div className="mt-2 text-xs text-[var(--accent)]">{scenario.steps.length} guided steps →</div>
+                      <div className="mt-2 text-xs text-[var(--accent-text)]">Start the tour →</div>
                     </div>
                   </button>
                 );

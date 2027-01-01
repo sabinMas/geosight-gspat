@@ -31,7 +31,7 @@ export default function TermsPage() {
             href="https://github.com/sabinMas/geosight-gspat"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-[var(--accent)] underline underline-offset-2"
+            className="text-[var(--accent-text)] underline underline-offset-2"
           >
             GitHub
           </a>

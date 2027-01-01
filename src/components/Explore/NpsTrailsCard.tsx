@@ -49,7 +49,7 @@ function ParkRow({ park }: { park: NpsPark }) {
       >
         {/* Distance badge */}
         <div className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-raised)]">
-          <Trees className="h-4 w-4 text-[var(--accent)]" />
+          <Trees className="h-4 w-4 text-[var(--accent-text)]" />
         </div>
 
         <div className="min-w-0 flex-1">
