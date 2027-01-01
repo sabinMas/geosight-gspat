@@ -137,11 +137,35 @@ test.describe("the brief on a phone", () => {
     await expect(page.getByRole("region", { name: "LiDAR discovery tour" })).toBeVisible({ timeout: 90_000 });
 
     // Playwright refuses to click a button that something else covers.
-    await page.getByRole("button", { name: "Brief where I'm standing" }).click({ trial: true });
+    await page.getByRole("button", { name: "Show where I am" }).click({ trial: true });
     await page.getByRole("button", { name: "Switch to 3D globe" }).click({ trial: true });
     await page.getByRole("button", { name: "Next discovery" }).click({ trial: true });
     await page.getByRole("button", { name: "Open the brief" }).click();
     await expect(page.getByRole("button", { name: "Show the whole brief" })).toBeVisible();
+  });
+
+  test("locating keeps the scouted spot and offers a brief here", async ({ page, context }) => {
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation({ latitude: 48.6, longitude: -120.5, accuracy: 8 });
+    await page.goto(spotUrl("2d"));
+    const sheet = page.getByRole("region", { name: "Brief for this spot" });
+    await expect(page.getByRole("button", { name: "Show the whole brief" })).toBeVisible({ timeout: 90_000 });
+    await page.getByRole("button", { name: "Show the whole brief" }).click();
+    await page.getByRole("button", { name: "Close the brief" }).click();
+
+    await page.getByRole("button", { name: "Show where I am" }).click();
+    await expect(sheet.getByText(/^Spot is .* mi NW of you/)).toBeVisible({ timeout: 30_000 });
+    await expect(sheet.getByText("Harts Pass", { exact: true })).toBeVisible();
+
+    // No signal: the spot's brief stays, and there's nothing to offer here.
+    await context.setOffline(true);
+    await expect(page.getByText(/no signal for a brief where you stand/i)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Brief here instead" })).toHaveCount(0);
+    await expect(sheet.getByText("Harts Pass", { exact: true })).toBeVisible();
+
+    await context.setOffline(false);
+    await page.getByRole("button", { name: "Brief here instead" }).click();
+    await expect(sheet.getByText("My location", { exact: true })).toBeVisible();
   });
 
   test("the 3D globe's LiDAR button stays clear of the sheet", async ({ page }) => {

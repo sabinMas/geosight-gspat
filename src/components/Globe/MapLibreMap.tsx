@@ -44,8 +44,8 @@ import {
   walkingRingLabels,
 } from "@/lib/walking-rings";
 import { isInOrNearUs } from "@/lib/us-territory";
-import { phoneSpotLift } from "@/lib/phone-sheet";
-import { USER_ACCURACY_SOURCE_ID, accuracyCircle, type UserFix } from "@/lib/way-back";
+import { phoneMapPadding, phoneSpotLift } from "@/lib/phone-sheet";
+import { USER_ACCURACY_SOURCE_ID, accuracyCircle, distanceKm, type UserFix } from "@/lib/way-back";
 
 interface MapLibreMapProps {
   selectedPoint: Coordinates;
@@ -340,6 +340,8 @@ export function MapLibreMap({
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
   const userFixRef = useRef<UserFix | null>(null);
+  const selectedPointRef = useRef(selectedPoint);
+  selectedPointRef.current = selectedPoint;
   const onPointSelectRef = useRef(onPointSelect);
   const overlaysRef = useRef<LidarOverlayId[]>(DEFAULT_OVERLAYS);
   const regionRef = useRef(selectedRegion);
@@ -669,6 +671,18 @@ export function MapLibreMap({
       userMarkerRef.current = new maplibregl.Marker({ element: el })
         .setLngLat([userFix.lng, userFix.lat])
         .addTo(map);
+      // Following starts: if the person is off the map, zoom out until both
+      // they and their spot are on it.
+      const spot = selectedPointRef.current;
+      const here: [number, number] = [userFix.lng, userFix.lat];
+      if (distanceKm(userFix, spot) > 0.03 && !map.getBounds().contains(here)) {
+        map.fitBounds(new maplibregl.LngLatBounds([spot.lng, spot.lat], [spot.lng, spot.lat]).extend(here), {
+          padding: phoneMapPadding(map.getContainer().clientHeight),
+          bearing: map.getBearing(),
+          maxZoom: map.getZoom(),
+          duration: 600,
+        });
+      }
     } else {
       userMarkerRef.current.setLngLat([userFix.lng, userFix.lat]);
     }

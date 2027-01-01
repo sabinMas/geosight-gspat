@@ -69,3 +69,8 @@ export function phoneSpotLift(mapHeight: number): number {
   const sheetTop = mapHeight * 0.52;
   return Math.max(0, Math.round(mapHeight / 2 - (searchBarBottom + sheetTop) / 2));
 }
+
+/** Room to leave around things the phone's map has to show above the half-open sheet. */
+export function phoneMapPadding(mapHeight: number) {
+  return { top: Math.round(mapHeight * 0.12), bottom: Math.round(mapHeight * 0.52), left: 48, right: 48 };
+}
