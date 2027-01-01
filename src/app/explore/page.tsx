@@ -1,6 +1,8 @@
+import type { Metadata } from "next";
 import { ExploreProvider } from "@/components/Explore/ExploreProvider";
 import { ExploreWorkspace } from "@/components/Explore/ExploreWorkspace";
 import { parseAppMode } from "@/lib/app-mode";
+import { explorePageTitle } from "@/lib/page-title";
 import { getExplorerLensById, resolveLensId } from "@/lib/explorer-lenses";
 import { ExploreInitState } from "@/types";
 
@@ -8,6 +10,21 @@ type SearchParams = Record<string, string | string[] | undefined>;
 
 function firstValue(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
+}
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams?: Promise<SearchParams>;
+}): Promise<Metadata> {
+  const params = (await searchParams) ?? {};
+  return {
+    title: explorePageTitle({
+      location: firstValue(params.location),
+      lat: firstValue(params.lat),
+      lng: firstValue(params.lng),
+    }),
+  };
 }
 
 export default async function ExplorePage({

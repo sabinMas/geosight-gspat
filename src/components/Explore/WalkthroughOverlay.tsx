@@ -11,11 +11,13 @@ interface WalkthroughOverlayProps {
   onClose: () => void;
 }
 
+/** The target that's on screen; some exist twice, one hidden at each width. */
 function findTarget(target: string) {
-  return (
-    document.querySelector<HTMLElement>(`[data-walkthrough="${target}"]`) ??
-    document.getElementById(target)
-  );
+  const candidates = [
+    ...document.querySelectorAll<HTMLElement>(`[data-walkthrough="${target}"]`),
+    document.getElementById(target),
+  ];
+  return candidates.find((element) => element && element.getClientRects().length > 0) ?? null;
 }
 
 export function WalkthroughOverlay({

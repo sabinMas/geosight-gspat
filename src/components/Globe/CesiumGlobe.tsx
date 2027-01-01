@@ -299,6 +299,8 @@ interface CesiumGlobeProps {
   onCancelDrawing?: () => void;
   snapToGrid?: boolean;
   captureMode?: boolean;
+  /** A demo step turns the forest vs bare earth split on or off. */
+  forestSwipe?: boolean;
   routeCoordinates?: { lat: number; lng: number }[] | null;
   onGlobeApiChange?: (api: {
     getViewSnapshot: () => GlobeViewSnapshot | null;
@@ -342,6 +344,7 @@ export function CesiumGlobe({
   onCancelDrawing,
   snapToGrid = false,
   captureMode = false,
+  forestSwipe,
   routeCoordinates = null,
   onGlobeApiChange,
 }: CesiumGlobeProps) {
@@ -2072,6 +2075,7 @@ export function CesiumGlobe({
         viewerRef={viewerRef}
         viewerReady={viewerReady}
         hidden={driveMode || captureMode}
+        forestSwipe={forestSwipe}
       />
 
       <CoordinateDisplay viewerRef={viewerRef} viewerReady={viewerReady} />

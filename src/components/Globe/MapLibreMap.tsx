@@ -57,6 +57,8 @@ interface MapLibreMapProps {
   spotSlopeDegrees?: number | null;
   /** Live GPS fix while the phone is following the user, drawn as a blue dot. */
   userFix?: UserFix | null;
+  /** A demo step turns the forest vs bare earth split on or off. */
+  forestSwipe?: boolean;
   onPointSelect: (coords: Coordinates) => void;
 }
 
@@ -330,6 +332,7 @@ export function MapLibreMap({
   spotSurvey = null,
   spotSlopeDegrees = null,
   userFix = null,
+  forestSwipe,
   onPointSelect,
 }: MapLibreMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -613,6 +616,15 @@ export function MapLibreMap({
       swipeContainerRef.current.style.clipPath = forestClipPath(swipePercent);
     }
   }, [swipePercent]);
+
+  useEffect(() => {
+    if (forestSwipe === undefined) return;
+    setSwipeOn(forestSwipe);
+    if (forestSwipe) {
+      setTerrainOn(false);
+      setPanelOpen(false);
+    }
+  }, [forestSwipe]);
 
   const moveDivider = useCallback((clientX: number) => {
     const rect = containerRef.current?.getBoundingClientRect();

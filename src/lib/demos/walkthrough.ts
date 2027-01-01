@@ -27,32 +27,33 @@ export const LANDING_WALKTHROUGH_STEPS: WalkthroughStep[] = [
 export const WALKTHROUGH_STEPS: WalkthroughStep[] = [
   {
     target: "lens-selector",
-    title: "Choose Your Mission",
-    description: "Select a lens to focus the analysis on what matters to you.",
+    title: "Pick what matters to you",
+    description: "The lens decides what the cards and the score look at first.",
   },
   {
     target: "search-bar",
-    title: "Search Any Location",
-    description: "Enter an address, landmark, or coordinates.",
+    title: "Find a place",
+    description: "Type a place, an address or lat, long.",
   },
   {
     target: "globe",
-    title: "Explore in 3D",
-    description: "Click anywhere on the globe to analyze that location.",
+    title: "Or click the map",
+    description: "Click anywhere on the map to load that spot.",
   },
   {
-    target: "score-card",
-    title: "See Your Score",
-    description: "Every location gets a mission-specific score based on 35+ data sources.",
+    target: "evidence-panel",
+    title: "Read the cards",
+    description:
+      "The cards show what's known about the spot: terrain, weather, hazards, and a score out of 100.",
   },
   {
     target: "drawing-tools",
-    title: "Draw & Measure",
-    description: "Mark areas of interest, measure distances, and export GeoJSON.",
+    title: "Draw and measure",
+    description: "On the 3D globe you can measure a distance, draw an area or drop a pin.",
   },
   {
     target: "card-library",
-    title: "Deep Dive",
-    description: "Open specialized cards for hazards, climate, infrastructure, and more.",
+    title: "Open more cards",
+    description: "Panels lists the other cards you can add, like hazards, air quality and elevation.",
   },
 ];
