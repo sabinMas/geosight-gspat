@@ -141,7 +141,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     description:
       "Uses the straight-line distance to the nearest mapped river, stream or lake.",
     calibration:
-      "Within 1 km scores highest and 15 km lowest. When the map has no water within its 8 km search, 8 km is used.",
+      "Within 1 km scores highest and 15 km lowest. When the map has no water within its 12 km search, 12 km is used.",
     scoreRange: "15-100",
     nullBehavior: LEFT_OUT,
   },

@@ -105,7 +105,7 @@ describe("the score leaves out what it doesn't know", () => {
   it("reads 'none mapped' as at least as far as the map was searched", () => {
     const factor = (key: string, geodata: GeodataResult) =>
       calculateProfileScore(geodata, getProfileById("field-research")).factors.find((item) => item.key === key)?.score;
-    expect(factor("waterProximity", spot({ water: null }))).toBe(factor("waterProximity", spot({ water: 8 })));
+    expect(factor("waterProximity", spot({ water: null }))).toBe(factor("waterProximity", spot({ water: 12 })));
   });
 
   const fieldResearch = getProfileById("field-research");
