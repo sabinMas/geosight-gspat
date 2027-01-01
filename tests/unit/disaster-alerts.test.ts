@@ -79,7 +79,7 @@ describe("far-away disasters", () => {
 });
 
 describe("the disaster part of the hazard score", () => {
-  const score = (alerts: GdacsAlertSummaryItem[]) => {
+  const domain = (alerts: GdacsAlertSummaryItem[]) => {
     const geodata = {
       climate: { airQualityIndex: null, currentTempC: null, weatherRiskSummary: null, windSpeedKph: null },
       hazards: { activeFireCount7d: null, nearestFireKm: null, earthquakeCount30d: null, strongestEarthquakeMagnitude30d: null, nearestEarthquakeKm: null },
@@ -90,14 +90,20 @@ describe("the disaster part of the hazard score", () => {
       hazardAlerts: feed(alerts),
       sources: { floodZone: { status: "unavailable" }, climate: {}, epaHazards: {} },
     } as unknown as GeodataResult;
-    return buildHazardResilienceSummary(geodata).domains.find((domain) => domain.domain === "alerts")?.score;
+    return buildHazardResilienceSummary(geodata).domains.find((entry) => entry.domain === "alerts");
   };
+  const score = (alerts: GdacsAlertSummaryItem[]) => domain(alerts)?.score;
 
   it("counts only disasters near the spot", () => {
     expect(score([])).toBe(85);
     expect(score([item(1, "Red", 9000)])).toBe(85);
     expect(score([item(1, "Green", 200)])).toBe(65);
     expect(score([item(1, "Green", 200), item(2, "Red", 300)])).toBe(25);
+  });
+
+  it("counts one as one", () => {
+    expect(domain([item(1, "Green", 200)])?.detail).toBe("1 GDACS disaster alert within 500 km");
+    expect(domain([item(1, "Green", 200), item(2, "Red", 300)])?.detail).toMatch(/^2 GDACS disaster alerts/);
   });
 });
 

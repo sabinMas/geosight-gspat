@@ -35,6 +35,7 @@ import {
   fixFromPosition,
   type UserFix,
 } from "@/lib/way-back";
+import { describeScoreBasis } from "@/lib/scoring";
 import { Coordinates, GeodataResult, LocationSearchResult, SiteScore } from "@/types";
 
 interface MobileChromeProps {
@@ -191,6 +192,7 @@ export function MobileChrome({
 
   const tabLabel = BRIEF_TABS.find((item) => item.id === tab)?.label;
   const scoreValue = score && score.total !== null && !loading ? Math.round(score.total) : null;
+  const scoreBasis = scoreValue !== null ? describeScoreBasis(score) : null;
   const wayToSpot = tracking && fix && spot && locationReady ? describeWayToSpot(fix, spot) : null;
   const wayBack =
     wayToSpot && fix ? [wayToSpot, describeAccuracy(fix.accuracyM)].filter(Boolean).join(" · ") : null;
@@ -261,7 +263,7 @@ export function MobileChrome({
         ) : lookupError && !locationReady ? null : (
           <div className="truncate text-xs text-[var(--muted-foreground)]">
             {locationReady
-              ? tabLabel
+              ? [tabLabel, scoreBasis && `Score ${scoreBasis}`].filter(Boolean).join(" · ")
               : finding
                 ? "This can take a few seconds"
                 : "Tap the search above"}

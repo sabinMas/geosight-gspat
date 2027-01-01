@@ -1,3 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MobileChrome } from "@/components/Mobile/MobileChrome";
 import { buildAnalysisOverview } from "@/lib/analysis-summary";
 import { getProfileById } from "@/lib/profiles";
 import { calculateProfileScore, describeScoreBasis, describeSlope, scoreSlopeInterest } from "@/lib/scoring";
@@ -101,5 +106,61 @@ describe("the score leaves out what it doesn't know", () => {
     const factor = (key: string, geodata: GeodataResult) =>
       calculateProfileScore(geodata, getProfileById("field-research")).factors.find((item) => item.key === key)?.score;
     expect(factor("waterProximity", spot({ water: null }))).toBe(factor("waterProximity", spot({ water: 8 })));
+  });
+
+  const fieldResearch = getProfileById("field-research");
+  /** What this phone found when the server's own map lookup had failed. */
+  const phoneLookup = (road: number | null) =>
+    ({
+      ...spot({ map: false, water: null, road, cover: { Vegetation: 100 } }),
+      fieldAccess: {
+        nearestRoad: road === null ? null : { name: null, kind: "track", distanceKm: road },
+        nearestTrail: null, nearestWater: null, trailheadCount: 0, searchRadiusM: 2_000, trailheadRadiusM: 8_000, checkedAt: "",
+      },
+    }) as GeodataResult;
+
+  it("counts the phone's own lookup when the server couldn't reach the map", () => {
+    const score = calculateProfileScore(phoneLookup(0.4), fieldResearch);
+    const water = score.factors.find((factor) => factor.key === "waterProximity");
+    expect(water?.detail).toBe("None mapped within 1.2 mi.");
+    expect(water?.score).toBe(
+      calculateProfileScore(spot({ water: 2 }), fieldResearch).factors.find((factor) => factor.key === "waterProximity")?.score,
+    );
+    expect(score.total).not.toBeNull();
+    expect(score.checksKnown).toBe(5);
+  });
+
+  it("keeps 'not checked' and 'none mapped' apart for trail access", () => {
+    const detail = (geodata: GeodataResult) =>
+      calculateProfileScore(geodata, getProfileById("hiking")).factors.find((factor) => factor.key === "trailAccess")?.detail;
+    expect(detail(spot({ map: false, road: null }))).toBe("Trailheads not checked; roads not checked.");
+    expect(detail(spot({ trailheads: 0, road: null }))).toMatch(/^0 mapped trailheads .*; no road mapped within 5\.0 mi\.$/);
+  });
+
+  it("doesn't praise the weather or land it scored low or never saw", () => {
+    const downpour = calculateProfileScore(spot({ cover: { Vegetation: 100 }, tempC: 2, rainMm: 60 }), fieldResearch);
+    const noCover = calculateProfileScore(spot({}), fieldResearch);
+    for (const score of [downpour, noCover]) {
+      expect(score.total).not.toBeNull();
+      expect(score.recommendation).not.toMatch(/weather|natural|water|access/i);
+    }
+  });
+
+  it("says on the phone how many checks a partial score rests on", () => {
+    const phone = (geodata: GeodataResult) =>
+      renderToStaticMarkup(
+        createElement(MobileChrome, {
+          locationName: "Here", locationReady: true, loading: false, spot: { lat: 47, lng: -121 },
+          score: calculateProfileScore(geodata, fieldResearch), onLocate: () => {}, onOpenChat: () => {},
+        }),
+      );
+    expect(phone(spot({ cover: { Vegetation: 100 }, tempC: null }))).toContain("Score based on 4 of 5 checks");
+    expect(phone(spot({ cover: { Vegetation: 100 } }))).not.toContain("based on");
+  });
+
+  it("tells the chat the same rule", () => {
+    const text = readFileSync(join(process.cwd(), "src/lib/rag/knowledge/scoring-methodology.md"), "utf8");
+    expect(text).not.toMatch(/factors return|neutral value/i);
+    for (const factor of getProfileById("hiking").factors) expect(text).toContain(`${factor.label} \`${factor.weight.toFixed(2)}\``);
   });
 });

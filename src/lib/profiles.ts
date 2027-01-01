@@ -284,10 +284,11 @@ const ALL_PROFILES: MissionProfile[] = [
       "How does this compare to nearby reference sites?",
     ],
     recommendationBands: [
-      { min: 85, text: "Excellent spot to explore, with natural land, water, good access and fair weather today." },
-      { min: 70, text: "Strong spot to explore, with a catch or two in access, land or today's weather." },
-      { min: 55, text: "Mixed spot: access, land or today's weather holds it back." },
-      { min: 0, text: "Little natural land, water or access here compared with other spots." },
+      // The list of checks says why, so these don't name things that may not be true here.
+      { min: 85, text: "Excellent spot to explore." },
+      { min: 70, text: "Strong spot to explore, with a catch or two." },
+      { min: 55, text: "Mixed spot." },
+      { min: 0, text: "Not much here to explore compared with other spots." },
     ],
   },
 ];
