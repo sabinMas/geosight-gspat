@@ -1,5 +1,5 @@
 import type { LayerState } from "@/components/Globe/DataLayers";
-import { resolveLensId } from "@/lib/explorer-lenses";
+import { openingLens } from "@/lib/explorer-lenses";
 import { getLayerBounds, type ImportedLayer } from "@/lib/file-import";
 import { getProfileById } from "@/lib/profiles";
 import type { WmsLayerDefinition } from "@/lib/wms-layers";
@@ -180,7 +180,7 @@ export function serializeProject(state: ProjectSerializationState): GeoSightProj
       zoom: state.zoom,
     },
     profile: state.activeProfileId,
-    lensId: state.activeLensId ?? state.activeProfileId,
+    lensId: state.activeLensId ?? "",
     appMode: state.appMode,
     drawnShapes: state.drawnShapes,
     openCardIds: state.openCardIds,
@@ -280,6 +280,14 @@ export function deserializeProject(project: GeoSightProject): DeserializedProjec
       })
     : undefined;
 
+  // Files from before the older lenses were folded away repeat the profile when
+  // no lens was on. Now an empty lens means an older one was picked on purpose.
+  const opening = openingLens({
+    lens: project.lensId === project.profile ? undefined : project.lensId,
+    profile: project.profile,
+    keepProfile: project.lensId === "",
+  });
+
   return {
     name: project.name,
     selectedPoint: {
@@ -287,8 +295,8 @@ export function deserializeProject(project: GeoSightProject): DeserializedProjec
       lng: project.location.lng,
     },
     selectedLocationName: project.location.name,
-    activeProfileId: project.profile,
-    activeLensId: resolveLensId(project.lensId) ?? null,
+    activeProfileId: opening.profileId ?? project.profile,
+    activeLensId: opening.lensId ?? null,
     appMode: project.appMode,
     drawnShapes: Array.isArray(project.drawnShapes) ? project.drawnShapes : [],
     openCardIds: Array.isArray(project.openCardIds) ? project.openCardIds : [],

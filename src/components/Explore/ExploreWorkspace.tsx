@@ -76,8 +76,12 @@ import { SearchBar } from "@/components/Shell/SearchBar";
 import { Sidebar } from "@/components/Shell/Sidebar";
 import { isExplorerMode } from "@/lib/app-mode";
 import { WALKTHROUGH_STEPS } from "@/lib/demos/walkthrough";
-import { EXPLORER_LENSES, getExplorerLensById, lensNameFor } from "@/lib/explorer-lenses";
-import { toLensParam } from "@/lib/lenses";
+import {
+  EXPLORER_LENSES,
+  getExplorerLensById,
+  lensNameFor,
+  withLensInLink,
+} from "@/lib/explorer-lenses";
 import { ClientErrorBoundary } from "@/components/ui/client-error-boundary";
 import { NoMapNotice } from "@/components/Globe/NoMapNotice";
 import { browserSupportsWebGL } from "@/lib/webgl";
@@ -474,10 +478,8 @@ export function ExploreWorkspace() {
       setActiveLensId(lens.id);
       setActiveProfile(getProfileById(lens.profileId));
 
-      const params = new URLSearchParams(window.location.search);
-      params.set("lens", lens.id);
-      params.delete("profile");
-      window.history.replaceState(window.history.state, "", `?${params.toString()}`);
+      const link = withLensInLink(window.location.search, { lensId: lens.id });
+      window.history.replaceState(window.history.state, "", link);
     },
     [setActiveLensId, setActiveProfile],
   );
@@ -485,13 +487,11 @@ export function ExploreWorkspace() {
   /** Turns on one of the older profiles, which takes the lens off. */
   const selectOlderLens = useCallback(
     (profile: MissionProfile) => {
-      setActiveLensId(toLensParam(profile.id) ?? null);
+      setActiveLensId(null);
       setActiveProfile(profile);
 
-      const params = new URLSearchParams(window.location.search);
-      params.set("profile", profile.id);
-      params.delete("lens");
-      window.history.replaceState(window.history.state, "", `?${params.toString()}`);
+      const link = withLensInLink(window.location.search, { olderProfileId: profile.id });
+      window.history.replaceState(window.history.state, "", link);
     },
     [setActiveLensId, setActiveProfile],
   );
@@ -733,6 +733,13 @@ export function ExploreWorkspace() {
     (project: GeoSightProject) => {
       const restored = deserializeProject(project);
 
+      const link = withLensInLink(
+        window.location.search,
+        restored.activeLensId
+          ? { lensId: restored.activeLensId }
+          : { olderProfileId: restored.activeProfileId },
+      );
+      window.history.replaceState(window.history.state, "", link);
       state.applyProjectState({
         appMode: restored.appMode,
         activeProfileId: restored.activeProfileId,
@@ -2000,7 +2007,7 @@ export function ExploreWorkspace() {
           <span className="text-sm font-semibold text-[var(--foreground)]">GeoSight</span>
         </Link>
 
-        {/* Active profile pill, for older links that open without a lens */}
+        {/* The older lens in use, when none of the three is on */}
         <span className={cn("hidden shrink-0 cursor-default select-none rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-2.5 py-0.5 text-xs text-[var(--muted-foreground)] pointer-events-none", !lensOn && "xl:inline")}>
           {state.activeProfile.name}
         </span>
@@ -2009,16 +2016,8 @@ export function ExploreWorkspace() {
         {inExplorer && state.activeLensId && (() => {
           const lens = getExplorerLensById(state.activeLensId);
           return lens ? (
-            <span className="hidden shrink-0 items-center gap-1.5 rounded-full border border-[color:var(--accent-strong)] bg-[var(--accent-soft)] pl-3 pr-1.5 py-1 text-xs uppercase tracking-[0.18em] text-[var(--accent-foreground)] cursor-default select-none xl:inline-flex">
+            <span className="hidden shrink-0 items-center gap-1.5 rounded-full border border-[color:var(--accent-strong)] bg-[var(--accent-soft)] px-3 py-1 text-xs uppercase tracking-[0.18em] text-[var(--accent-foreground)] cursor-default select-none xl:inline-flex">
               {lens.label}
-              <button
-                type="button"
-                onClick={() => state.setActiveLensId(null)}
-                className="flex h-4 w-4 items-center justify-center rounded-full transition hover:bg-[color:var(--accent-strong)]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
-                aria-label="Clear lens filter"
-              >
-                <X className="h-2.5 w-2.5" />
-              </button>
             </span>
           ) : null;
         })()}

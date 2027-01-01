@@ -245,6 +245,9 @@ test.describe("lenses and keys on a computer", () => {
     await expect(page).toHaveURL(/profile=emergency-response/);
     await expect(page).not.toHaveURL(/lens=/);
     await expect(picker.getByRole("radio", { checked: true })).toHaveCount(0);
+    // Its link opens the same one again.
+    await page.reload();
+    await expect(page.getByText("Older lenses, Emergency Response is on")).toBeVisible({ timeout: 60_000 });
     await lens("Trail").click();
     await expect(page).toHaveURL(/lens=trail-scout/);
 
@@ -252,6 +255,16 @@ test.describe("lenses and keys on a computer", () => {
     await page.keyboard.press("m");
     await expect(page.getByRole("button", { name: /^Map Style/ })).toHaveAttribute("aria-expanded", "true");
     await expect(page.getByRole("button", { name: "Stop measure tool" })).toHaveCount(0);
+  });
+
+  test("the map opened with no lens, as from Saved, is on Discover", async ({ page }) => {
+    await answerBriefs(page);
+    await page.goto("/explore?lat=48.7207&lng=-120.6706&location=Harts%20Pass&profile=field-research&view=2d");
+    const picker = page.getByRole("radiogroup", { name: "Lens", exact: true });
+    await expect(picker.getByRole("radio", { name: "Discover", exact: true })).toHaveAttribute("aria-checked", "true", {
+      timeout: 90_000,
+    });
+    await expect(page.getByText("Field Research", { exact: true }).filter({ visible: true })).toHaveCount(0);
   });
 
   test("the System theme is still on after a reload", async ({ page }) => {

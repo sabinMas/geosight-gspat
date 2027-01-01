@@ -3,7 +3,7 @@ import { ExploreProvider } from "@/components/Explore/ExploreProvider";
 import { ExploreWorkspace } from "@/components/Explore/ExploreWorkspace";
 import { parseAppMode } from "@/lib/app-mode";
 import { explorePageTitle } from "@/lib/page-title";
-import { getExplorerLensById, resolveLensId } from "@/lib/explorer-lenses";
+import { OLDER_LENS_PARAM, openingLens } from "@/lib/explorer-lenses";
 import { ExploreInitState } from "@/types";
 import { parseCoordinate } from "@/lib/request-guards";
 
@@ -38,13 +38,12 @@ export default async function ExplorePage({
   const rawLat = firstValue(params.lat);
   const rawLng = firstValue(params.lng);
 
-  const lensId = resolveLensId(firstValue(params.lens));
-  // If no explicit profile= param, resolve profile from the lens ID so explorer
-  // lenses (e.g. trail-scout → hiking) initialise the correct profile and
-  // evidence tray signals on first load.
-  const profileId =
-    firstValue(params.profile) ??
-    (lensId ? getExplorerLensById(lensId)?.profileId : undefined);
+  const appMode = parseAppMode(firstValue(params.mode) ?? null);
+  const { lensId, profileId } = openingLens({
+    lens: firstValue(params.lens),
+    profile: firstValue(params.profile),
+    keepProfile: appMode !== "explorer" || firstValue(params[OLDER_LENS_PARAM]) === "1",
+  });
 
   const initialState: ExploreInitState = {
     demoScenarioId: firstValue(params.demo),
@@ -53,7 +52,7 @@ export default async function ExplorePage({
     lat: parseCoordinate(rawLat ?? null) ?? undefined,
     lng: parseCoordinate(rawLng ?? null) ?? undefined,
     entrySource: (firstValue(params.entrySource) as ExploreInitState["entrySource"]) ?? "direct",
-    appMode: parseAppMode(firstValue(params.mode) ?? null),
+    appMode,
     lensId,
     mapView: parseMapView(firstValue(params.view)),
   };
