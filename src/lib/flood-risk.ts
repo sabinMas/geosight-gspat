@@ -21,10 +21,15 @@ export function floodLevel(flood: FloodZoneResult | null | undefined): FloodLeve
   return "moderate";
 }
 
-/** How the FEMA lookup went. Older saved briefs don't say, so their gaps count as failures, not as "no map". */
+/**
+ * How the FEMA lookup went. Older saved briefs don't say, so their gaps count as
+ * failures, not as "no map", unless the brief itself says the spot is outside the
+ * US, which is what an "unavailable" US weather alert source means.
+ */
 export function femaFloodCheck(geodata: Pick<GeodataResult, "floodZone" | "femaFloodCheck" | "sources">): FemaFloodCheck {
   if (geodata.floodZone?.source === "fema") return "mapped";
   if (geodata.femaFloodCheck) return geodata.femaFloodCheck;
+  if (geodata.sources?.weatherAlerts?.status === "unavailable") return "outside";
   return geodata.floodZone && geodata.sources?.floodZone?.status === "live" ? "outside" : "failed";
 }
 

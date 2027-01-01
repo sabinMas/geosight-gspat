@@ -65,6 +65,18 @@ describe("weather freshness", () => {
     expect(withFreshWeather(data, now)).toBe(data);
   });
 
+  it("corrects the cooling figure in a brief saved before it was fixed", () => {
+    const old = geodata(["2026-12-21"]);
+    const cooling = (averageTempC: number | null, coolingDegreeDays: number, dates = ["2026-12-21"]) =>
+      withFreshWeather({ ...old, ...geodata(dates), climate: { ...old.climate, averageTempC, coolingDegreeDays } }, now).climate
+        .coolingDegreeDays;
+    expect(cooling(12, 216)).toBe(0);
+    expect(cooling(24.5, 441)).toBe(6.5);
+    expect(cooling(null, 216)).toBeNull();
+    // Another day's figure isn't today's.
+    expect(cooling(12, 216, ["2026-12-18"])).toBeNull();
+  });
+
   it("drops a forecast from days ago, so the phone asks for a fresh one", () => {
     const data = geodata(["2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21"]);
     const fresh = withFreshWeather(data, now);

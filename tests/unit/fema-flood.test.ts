@@ -140,4 +140,10 @@ describe("a river forecast", () => {
     expect(femaFloodCheck(spot(river))).toBe("failed");
     expect(femaFloodCheck(spot(null))).toBe("failed");
   });
+
+  it("doesn't blame FEMA in an old saved brief from abroad", () => {
+    const abroad = { sources: { floodZone: { status: "limited" }, weatherAlerts: { status: "unavailable" } } };
+    expect(femaFloodCheck(spot(null, abroad))).toBe("outside");
+    expect(describeFlood(spot(null, abroad))).toBe("FEMA flood maps only cover the US");
+  });
 });

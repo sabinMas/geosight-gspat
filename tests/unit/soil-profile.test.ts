@@ -1,4 +1,9 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { SiteReadinessCard } from "@/components/Explore/SiteReadinessCard";
 import { buildSoilQuery, getSoilProfile } from "@/lib/soil-profile";
+import type { GeodataResult } from "@/types";
+import { briefFixture } from "../playwright/phone-fixtures";
 
 const HOUSTON = { lat: 29.76, lng: -95.37 };
 
@@ -66,5 +71,27 @@ describe("getSoilProfile in the US", () => {
   it("stays empty when the service rejects the query", async () => {
     global.fetch = jest.fn(async () => new Response("Invalid query", { status: 400 })) as typeof fetch;
     expect((await getSoilProfile(HOUSTON)).drainageClass).toBeNull();
+  });
+});
+
+describe("what the drainage class means", () => {
+  const card = (drainageClass: string) =>
+    renderToStaticMarkup(
+      createElement(SiteReadinessCard, {
+        geodata: {
+          ...briefFixture(44, -86),
+          soilProfile: { mapUnitName: "Grayling sand", drainageClass, hydrologicGroup: "A" },
+        } as unknown as GeodataResult,
+      }),
+    );
+
+  it.each(["Excessively drained", "Somewhat excessively drained"])("doesn't call %s ground poorly drained", (drainageClass) => {
+    expect(card(drainageClass)).toContain("water drains fast");
+    expect(card(drainageClass)).not.toMatch(/drains poorly|moderate drainage/);
+  });
+
+  it("still warns about ground that drains poorly", () => {
+    expect(card("Very poorly drained")).toContain("drains poorly");
+    expect(card("Moderately well drained")).toContain("moderate drainage");
   });
 });
