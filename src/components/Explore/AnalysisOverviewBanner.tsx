@@ -15,6 +15,8 @@ interface AnalysisOverviewBannerProps {
   locationName: string;
   loading: boolean;
   error: string | null;
+  /** The brief is a copy saved on this device, not a fresh answer. */
+  saved?: boolean;
   onOpenFactorBreakdown: () => void;
   onOpenSources: () => void;
   compact?: boolean;
@@ -28,6 +30,7 @@ export function AnalysisOverviewBanner({
   locationName,
   loading,
   error,
+  saved = false,
   onOpenFactorBreakdown,
   onOpenSources,
   compact,
@@ -41,20 +44,18 @@ export function AnalysisOverviewBanner({
     locationName,
     loading,
     error,
+    saved,
   });
 
   if (compact) {
     const scoreValue = score && score.total !== null && !loading ? Math.round(score.total) : null;
     const basis = describeScoreBasis(score);
-    const coverageTooltip =
-      overview.tone === "ready"
-        ? "All primary signals confirmed"
-        : "Some signals partial — open Sources for details";
+    const coverageTooltip = `${overview.confidenceLabel}. See where the readings come from.`;
     return (
       <div
         className="flex min-w-0 items-center gap-2"
         role="region"
-        aria-label="Analysis overview"
+        aria-label="This spot in short"
         aria-live="polite"
       >
         {scoreValue !== null ? (
@@ -66,7 +67,7 @@ export function AnalysisOverviewBanner({
           <StateBadge tone={overview.tone} className="shrink-0 whitespace-nowrap" />
         )}
         <span className="min-w-0 truncate text-sm font-semibold text-[var(--foreground)]">
-          {loading ? "Analyzing…" : locationName || "Select a location"}
+          {loading ? "Getting the readings…" : locationName || "Pick a place"}
         </span>
         {scoreValue !== null ? (
           <button
@@ -93,7 +94,7 @@ export function AnalysisOverviewBanner({
             Why score
             <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
           </Button>
-          <Button type="button" size="sm" variant="secondary" className="rounded-full" onClick={onOpenSources} aria-label="Check trust signals">
+          <Button type="button" size="sm" variant="secondary" className="rounded-full" onClick={onOpenSources} aria-label="Where this comes from" title="Where this comes from">
             <ShieldCheck className="h-3.5 w-3.5" />
           </Button>
         </div>
@@ -102,11 +103,11 @@ export function AnalysisOverviewBanner({
   }
 
   return (
-    <Card className="overflow-hidden" role="region" aria-label="Analysis overview" aria-live="polite">
+    <Card className="overflow-hidden" role="region" aria-label="This spot in short" aria-live="polite">
       <CardHeader className="space-y-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div className="space-y-3">
-            <div className="eyebrow">Analysis overview</div>
+            <div className="eyebrow">This spot</div>
             <div className="flex flex-wrap items-center gap-2">
               <StateBadge tone={overview.tone} />
               <span
@@ -138,7 +139,7 @@ export function AnalysisOverviewBanner({
               {overview.dataGaps.length > 0 ? (
                 <div className="flex items-center gap-2 rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-3 py-1.5 text-xs text-[var(--muted-foreground)]">
                   <Info aria-hidden className="h-3.5 w-3.5 shrink-0" />
-                  {overview.dataGaps.length} signal{overview.dataGaps.length === 1 ? "" : "s"} unavailable — open source awareness for details.
+                  {overview.dataGaps.length} thing{overview.dataGaps.length === 1 ? "" : "s"} couldn&apos;t be checked.
                 </div>
               ) : null}
             </div>
@@ -161,7 +162,7 @@ export function AnalysisOverviewBanner({
               onClick={onOpenSources}
             >
               <ShieldCheck className="mr-2 h-4 w-4" />
-              Check trust signals
+              Where this comes from
             </Button>
           </div>
         </div>

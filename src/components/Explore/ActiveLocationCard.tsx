@@ -9,6 +9,7 @@ import { SourceStatusBadge } from "@/components/Source/SourceStatusBadge";
 import { StateBadge, StatePanel } from "@/components/Status/StatePanel";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { describeAlertLine } from "@/lib/alert-wording";
 import { buildAnalysisOverview } from "@/lib/analysis-summary";
 import { formatDistance, formatHeight, formatTemp, formatWind, unitsFor } from "@/lib/units";
 import {
@@ -35,6 +36,8 @@ interface ActiveLocationCardProps {
   lng: number;
   profile: MissionProfile;
   siteScore?: SiteScore | null;
+  /** When the brief on show was saved on this device, if it isn't a fresh one. */
+  savedBriefAt?: number | null;
   onSaveSite: () => void;
   onOpenSources: () => void;
   showCompareCta?: boolean;
@@ -107,6 +110,7 @@ export function ActiveLocationCard({
   lng,
   profile,
   siteScore = null,
+  savedBriefAt = null,
   onSaveSite,
   onOpenSources,
   showCompareCta = false,
@@ -138,7 +142,10 @@ export function ActiveLocationCard({
     locationName,
     loading,
     error,
+    saved: savedBriefAt !== null,
   });
+  const showingSaved = savedBriefAt !== null || Boolean(error?.toLowerCase().includes("cached"));
+  const alertLine = geodata ? describeAlertLine(geodata) : null;
   const coverageNotes = geodata
     ? [geodata.sources.demographics.confidence]
     : [];
@@ -231,6 +238,24 @@ export function ActiveLocationCard({
         </div>
       </CardHeader>
       <CardContent className="space-y-6">
+        {error && showingSaved ? (
+          <StatePanel tone="cached" eyebrow="This spot" title="Showing saved readings" description={error} compact />
+        ) : null}
+        {/* "No alerts" isn't said here, to keep the card short. It's in Risk snapshot. */}
+        {alertLine?.kind === "active" ? (
+          <div
+            role="status"
+            className="rounded-xl border border-[color:var(--warning-border)] bg-[var(--warning-soft)] px-4 py-3 text-sm leading-6 text-[var(--warning-foreground)]"
+          >
+            <span className="font-semibold">{alertLine.event}</span> {alertLine.timing}.
+            {alertLine.others ? <div>{alertLine.others}</div> : null}
+            <div className="text-xs">{alertLine.checked}</div>
+          </div>
+        ) : alertLine?.kind === "unchecked" ? (
+          <p role="status" className="text-sm leading-6 text-[var(--muted-foreground)]">
+            {alertLine.text}
+          </p>
+        ) : null}
         <div className="font-mono text-xs text-[var(--muted-foreground)]">
           {lat.toFixed(4)}, {lng.toFixed(4)}
         </div>
@@ -477,18 +502,8 @@ export function ActiveLocationCard({
             compact
           />
         ) : null}
-        {error ? (
-          <StatePanel
-            tone={error.toLowerCase().includes("cached") ? "cached" : "error"}
-            eyebrow="This spot"
-            title={
-              error.toLowerCase().includes("cached")
-                ? "Showing saved readings"
-                : "Couldn't get live data"
-            }
-            description={error}
-            compact
-          />
+        {error && !showingSaved ? (
+          <StatePanel tone="error" eyebrow="This spot" title="Couldn't get live data" description={error} compact />
         ) : null}
 
         {showCompareCta && onOpenCompare ? (

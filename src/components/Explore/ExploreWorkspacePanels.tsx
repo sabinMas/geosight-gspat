@@ -298,6 +298,7 @@ export function ExplorePrimaryPanel({
         lng={state.selectedPoint.lng}
         profile={state.activeProfile}
         siteScore={data.siteScore}
+        savedBriefAt={data.savedBriefAt}
         onSaveSite={onSaveCurrentSite}
         onOpenSources={() => onOpenCard("source-awareness")}
         showCompareCta={data.showComparePrompt}

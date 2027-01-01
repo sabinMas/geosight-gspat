@@ -2640,6 +2640,7 @@ export function ExploreWorkspace() {
               locationName={state.selectedLocationName}
               loading={data.loading}
               error={data.error}
+              saved={data.savedBriefAt !== null}
               onOpenFactorBreakdown={() => openCard("factor-breakdown")}
               onOpenSources={() => openCard("source-awareness")}
               lensLabel={state.activeLensId ? getExplorerLensById(state.activeLensId)?.label : undefined}
