@@ -1,3 +1,4 @@
+import { alertLevelRank, NEARBY_DISASTER_KM, nearbyDisasters } from "@/lib/disaster-alerts";
 import { describeHeatSpots } from "@/lib/fire-detections";
 import { GeodataResult, GdacsAlertSummary } from "@/types";
 
@@ -264,36 +265,41 @@ function scoreAlerts(hazardAlerts: GdacsAlertSummary | null): ResilienceDomain {
     };
   }
 
-  if (hazardAlerts.redCurrentAlerts > 0) {
+  // The feed covers the whole world, so only disasters near the spot count against it.
+  const nearby = nearbyDisasters(hazardAlerts);
+  const worst = nearby[0];
+  const place = worst ? `${worst.alertLevel} ${worst.eventLabel.toLowerCase()} alert ${Math.round(worst.distanceKm ?? 0)} km away` : "";
+
+  if (worst && alertLevelRank(worst) === 3) {
     return {
       key: "alerts",
       label: "Disaster alerts",
       score: 25,
       weight,
       status: "risk",
-      detail: `${hazardAlerts.redCurrentAlerts} Red-level GDACS alert${hazardAlerts.redCurrentAlerts > 1 ? "s" : ""} active`,
+      detail: place,
     };
   }
 
-  if (hazardAlerts.elevatedCurrentAlerts > 0) {
+  if (worst && alertLevelRank(worst) === 2) {
     return {
       key: "alerts",
       label: "Disaster alerts",
       score: 50,
       weight,
       status: "caution",
-      detail: `${hazardAlerts.elevatedCurrentAlerts} elevated GDACS alert${hazardAlerts.elevatedCurrentAlerts > 1 ? "s" : ""} (Orange/Red)`,
+      detail: place,
     };
   }
 
-  if (hazardAlerts.totalCurrentAlerts > 10) {
+  if (worst) {
     return {
       key: "alerts",
       label: "Disaster alerts",
       score: 65,
       weight,
       status: "caution",
-      detail: `${hazardAlerts.totalCurrentAlerts} active GDACS alerts in feed`,
+      detail: place,
     };
   }
 
@@ -303,7 +309,7 @@ function scoreAlerts(hazardAlerts: GdacsAlertSummary | null): ResilienceDomain {
     score: 85,
     weight,
     status: "good",
-    detail: "No elevated disaster alerts in GDACS feed",
+    detail: `No GDACS disaster alerts within ${NEARBY_DISASTER_KM} km`,
   };
 }
 

@@ -96,13 +96,18 @@ export async function analyzeGeneralExplore(
   });
   const placeCharacter = classifyInterest(interestScore);
 
+  const weatherLoaded =
+    climateSnapshot.forecast.length > 0 || climateSnapshot.climate.currentTempC !== null;
+
   const fallbackNarrative = [
     `${locationName} reads as a ${placeCharacter.toLowerCase()} place overall, with ${landmarks.length} mapped landmark${landmarks.length === 1 ? "" : "s"} and ${amenitySignals.parkCount} park-oriented stop${amenitySignals.parkCount === 1 ? "" : "s"} in the local context.`,
     `Terrain relief is about ${formatElevationFeet(terrain.reliefMeters)}, and mapped water is ${formatDistanceKm(nearestWater.distanceKm)} from the center.`,
     `Direct road access is ${formatDistanceKm(nearestRoad.distanceKm)} away, while the broader local fabric shows ${amenitySignals.commercialCount} commercial signal${amenitySignals.commercialCount === 1 ? "" : "s"} and ${amenitySignals.trailheadCount} outdoor access cue${amenitySignals.trailheadCount === 1 ? "" : "s"}.`,
     climateSnapshot.climate.weatherRiskSummary
       ? `Short-range conditions suggest ${climateSnapshot.climate.weatherRiskSummary.toLowerCase()}.`
-      : "No immediate weather warning surfaced in the short-range forecast context.",
+      : weatherLoaded
+        ? "The short-range forecast shows no rain, snow or storms. Official weather alerts weren't checked here."
+        : "The weather couldn't be checked just now.",
   ].join(" ");
 
   return {
@@ -153,7 +158,7 @@ export async function analyzeGeneralExplore(
       buildMetricRow({
         id: "general-weather",
         label: "Current conditions",
-        value: climateSnapshot.climate.weatherRiskSummary ?? "No major weather flag",
+        value: climateSnapshot.climate.weatherRiskSummary ?? (weatherLoaded ? "No storms in the forecast" : "Couldn't check the weather"),
         icon: "water",
         detail:
           climateSnapshot.climate.currentTempC !== null

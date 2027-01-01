@@ -149,7 +149,7 @@ export function HazardDetailsCard({ geodata }: { geodata: GeodataResult | null }
 
         {/* GDACS Alerts */}
         <div>
-          <SectionHeader icon={ShieldAlert} label="Active disaster alerts (GDACS)" />
+          <SectionHeader icon={ShieldAlert} label="Active disaster alerts worldwide (GDACS)" />
           {hazardAlerts && hazardAlerts.featuredAlerts.length > 0 ? (
             <div className="space-y-2">
               {hazardAlerts.featuredAlerts.slice(0, 5).map((alert) => (
@@ -170,8 +170,8 @@ export function HazardDetailsCard({ geodata }: { geodata: GeodataResult | null }
               ))}
             </div>
           ) : (
-            <div className="rounded-xl border border-[color:var(--success-border)] bg-[var(--success-soft)] px-4 py-3 text-xs text-[var(--foreground)]">
-              {hazardAlerts === null ? "GDACS alert feed unavailable." : "No active GDACS alerts in the current feed."}
+            <div className="rounded-xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-4 py-3 text-xs text-[var(--foreground)]">
+              {hazardAlerts === null ? "Couldn't check the GDACS alert feed." : "No active GDACS alerts in the current feed."}
             </div>
           )}
         </div>

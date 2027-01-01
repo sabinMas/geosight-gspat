@@ -1,4 +1,4 @@
-import type { GeodataResult, WeatherForecastDay } from "@/types";
+import type { GeodataResult, NwsAlertItem, WeatherForecastDay } from "@/types";
 
 /**
  * The earliest calendar date that can still be "today" somewhere on Earth.
@@ -13,6 +13,11 @@ export function isForecastStale(forecast: WeatherForecastDay[], now: Date): bool
   return forecast.length > 0 && forecast[0].date < earliestLocalToday(now);
 }
 
+export function isAlertOver(alert: Pick<NwsAlertItem, "ends" | "expires">, now: Date): boolean {
+  const end = alert.ends ?? alert.expires;
+  return Boolean(end) && Date.parse(end as string) <= now.getTime();
+}
+
 /**
  * Drops forecast days and weather alerts that are already over, and the
  * "current" reading when it came with an out-of-date forecast. A cached
@@ -25,12 +30,7 @@ export function withFreshWeather(geodata: GeodataResult, now: Date = new Date())
   const freshDays = stale ? [] : forecast;
 
   const alerts = geodata.weatherAlerts?.alerts ?? [];
-  const activeAlerts = alerts.filter((alert) => {
-    const end = alert.ends ?? alert.expires;
-    if (!end) return true;
-    const endMs = Date.parse(end);
-    return Number.isNaN(endMs) || endMs > now.getTime();
-  });
+  const activeAlerts = alerts.filter((alert) => !isAlertOver(alert, now));
 
   if (!stale && activeAlerts.length === alerts.length) {
     return geodata;

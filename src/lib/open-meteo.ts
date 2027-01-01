@@ -39,7 +39,7 @@ function parseNullableNumber(value: number | undefined) {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-function wmoCodeToConditionLabel(code: number | null | undefined): string | null {
+export function wmoCodeToConditionLabel(code: number | null | undefined): string | null {
   if (code === null || code === undefined || !Number.isFinite(code)) {
     return null;
   }
@@ -48,8 +48,10 @@ function wmoCodeToConditionLabel(code: number | null | undefined): string | null
   if (code <= 2) return "Partly cloudy";
   if (code === 3) return "Overcast";
   if (code <= 48) return "Fog";
-  if (code <= 57) return "Drizzle";
-  if (code <= 67) return "Rain";
+  if (code <= 55) return "Drizzle";
+  if (code <= 57) return "Freezing drizzle";
+  if (code <= 65) return "Rain";
+  if (code <= 67) return "Freezing rain";
   if (code <= 77) return "Snow";
   if (code <= 82) return "Rain showers";
   if (code <= 86) return "Snow showers";
@@ -59,15 +61,18 @@ function wmoCodeToConditionLabel(code: number | null | undefined): string | null
   return null;
 }
 
-function wmoCodeToRiskLabel(code: number | undefined): string | null {
+export function wmoCodeToRiskLabel(code: number | undefined): string | null {
   if (typeof code !== "number" || !Number.isFinite(code)) {
     return null;
   }
 
   if (code >= 95) return "Thunderstorm";
+  if (code >= 85) return "Snow showers";
   if (code >= 80) return "Heavy showers";
   if (code >= 71) return "Snowfall";
+  if (code >= 66) return "Freezing rain";
   if (code >= 61) return "Rain";
+  if (code >= 56) return "Freezing drizzle";
   if (code >= 51) return "Drizzle";
   if (code >= 45) return "Fog";
   if (code <= 3) return null;

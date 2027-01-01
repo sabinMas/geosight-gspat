@@ -416,6 +416,8 @@ export interface GdacsAlertSummary {
   orangeCurrentAlerts: number;
   nearestAlert: GdacsAlertSummaryItem | null;
   featuredAlerts: GdacsAlertSummaryItem[];
+  /** Within 500 km of the spot, worst first. Missing on older saved briefs. */
+  nearbyAlerts?: GdacsAlertSummaryItem[];
 }
 
 export interface NwsAlertItem {

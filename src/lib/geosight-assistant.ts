@@ -1,7 +1,9 @@
 import { describeHeatSpots } from "@/lib/fire-detections";
+import { alertLevelRank, nearbyDisasters } from "@/lib/disaster-alerts";
 import { DEFAULT_PROFILE } from "@/lib/profiles";
 import { buildRagContext, injectRagIntoMessages } from "@/lib/rag/inject";
 import { CoreMessage } from "@/lib/rag/types";
+import { checkWeatherAlerts } from "@/lib/weather-watch";
 import { formatDistanceKm, getNearestStreamGauge } from "@/lib/stream-gauges";
 import {
   AnalyzeRequestBody,
@@ -538,7 +540,9 @@ export function describeWeatherAlerts(geodata?: GeodataResult | null) {
   if (!geodata) return null;
   const summary = geodata.weatherAlerts;
   if (!summary) {
-    return "National Weather Service alerts are currently unavailable for this spot (US only).";
+    return geodata.sources?.weatherAlerts?.status === "unavailable"
+      ? "National Weather Service alerts only cover the US, so official weather alerts were not checked for this spot."
+      : "National Weather Service alerts could not be checked for this spot just now, so there may be some in effect.";
   }
   if (!summary.alerts.length) {
     return "Active weather alerts (National Weather Service, direct live): none in effect for this spot right now.";
@@ -743,14 +747,16 @@ function buildHazardSummary(payload: AnalyzeRequestBody) {
   const contaminationCount = payload.geodata?.epaHazards?.superfundCount ?? 0;
   const recentEarthquakes = payload.geodata?.hazards?.earthquakeCount30d ?? 0;
   const aqi = payload.geodata?.climate.airQualityIndex;
-  const elevatedGdacs = payload.geodata?.hazardAlerts?.elevatedCurrentAlerts ?? 0;
-  const redGdacs = payload.geodata?.hazardAlerts?.redCurrentAlerts ?? 0;
+  // GDACS lists the whole world. A cyclone in the Philippines is not a hazard in Kent.
+  const nearbyDisaster = nearbyDisasters(payload.geodata?.hazardAlerts)[0];
+  const nearbyLevel = nearbyDisaster ? alertLevelRank(nearbyDisaster) : 0;
+  const alertCheck = payload.geodata ? checkWeatherAlerts(payload.geodata) : null;
 
-  if (redGdacs > 0 || isFloodRisk || contaminationCount > 0 || (aqi !== null && aqi !== undefined && aqi >= 100)) {
+  if (alertCheck?.state === "active" || nearbyLevel === 3 || isFloodRisk || contaminationCount > 0 || (aqi !== null && aqi !== undefined && aqi >= 100)) {
     return "There are meaningful loaded hazard signals here, so this location should be treated as a review-first site rather than a clean yes/no candidate.";
   }
 
-  if (elevatedGdacs > 0 || recentEarthquakes > 0 || payload.geodata?.floodZone || payload.geodata?.epaHazards) {
+  if (nearbyLevel > 0 || recentEarthquakes > 0 || payload.geodata?.floodZone || payload.geodata?.epaHazards) {
     return "No single loaded hazard dominates yet, but GeoSight does have enough risk context to justify a closer look before making a final decision.";
   }
 
