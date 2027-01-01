@@ -15,6 +15,14 @@ type UsgsHistoryResponse = {
   }>;
 };
 
+/**
+ * USGS allows 20,000 at once, but that is a slow, heavy answer. 5,000 covers
+ * five years around almost anywhere; past it the counts are shown as "5,000+".
+ */
+export const EARTHQUAKE_QUERY_LIMIT = 5_000;
+/** The biggest ones go to the browser for the list and the globe; the counts cover all of them. */
+const MAX_EVENTS_RETURNED = 500;
+
 function toIsoDate(date: Date) {
   return date.toISOString();
 }
@@ -36,7 +44,7 @@ export async function fetchEarthquakeHistory(
     `&starttime=${toIsoDate(start)}` +
     `&endtime=${toIsoDate(end)}` +
     `&orderby=magnitude` +
-    `&limit=500`;
+    `&limit=${EARTHQUAKE_QUERY_LIMIT}`;
 
   const response = await fetchWithTimeout(
     url,
@@ -65,7 +73,7 @@ export async function fetchEarthquakeHistory(
     }
 
     const eventDate = typeof time === "number" ? new Date(time) : null;
-    const year = eventDate ? eventDate.getFullYear().toString() : "unknown";
+    const year = eventDate ? eventDate.getUTCFullYear().toString() : "unknown";
     countByYear[year] = (countByYear[year] ?? 0) + 1;
 
     const distanceKm = calculateDistanceKm(coords, {
@@ -93,10 +101,11 @@ export async function fetchEarthquakeHistory(
   );
 
   return {
-    events,
+    events: events.slice(0, MAX_EVENTS_RETURNED),
     countByYear,
     maxMag,
     totalCount: events.length,
+    capped: features.length >= EARTHQUAKE_QUERY_LIMIT,
     yearsSearched: yearsBack,
   };
 }

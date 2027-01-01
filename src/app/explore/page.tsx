@@ -3,6 +3,7 @@ import { ExploreWorkspace } from "@/components/Explore/ExploreWorkspace";
 import { parseAppMode } from "@/lib/app-mode";
 import { getExplorerLensById, resolveLensId } from "@/lib/explorer-lenses";
 import { ExploreInitState } from "@/types";
+import { parseCoordinate } from "@/lib/request-guards";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -32,8 +33,8 @@ export default async function ExplorePage({
     demoScenarioId: firstValue(params.demo),
     profileId,
     locationQuery: firstValue(params.location),
-    lat: rawLat !== undefined ? Number(rawLat) : undefined,
-    lng: rawLng !== undefined ? Number(rawLng) : undefined,
+    lat: parseCoordinate(rawLat ?? null) ?? undefined,
+    lng: parseCoordinate(rawLng ?? null) ?? undefined,
     entrySource: (firstValue(params.entrySource) as ExploreInitState["entrySource"]) ?? "direct",
     appMode: parseAppMode(firstValue(params.mode) ?? null),
     lensId,

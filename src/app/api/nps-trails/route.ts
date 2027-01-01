@@ -5,6 +5,7 @@ import {
   clampNumber,
   createRateLimitResponse,
   getCoordinatesFromSearchParams,
+  parseCoordinate,
   rateLimitHeaders,
 } from "@/lib/request-guards";
 
@@ -25,7 +26,7 @@ export async function GET(request: NextRequest) {
   }
 
   const radiusKm = clampNumber(
-    Number(request.nextUrl.searchParams.get("radiusKm") ?? "200"),
+    parseCoordinate(request.nextUrl.searchParams.get("radiusKm")),
     50,
     400,
     200,
