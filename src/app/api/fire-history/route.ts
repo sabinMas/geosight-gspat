@@ -23,8 +23,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Invalid coordinates" }, { status: 400 });
   }
 
+  // parseCoordinate reads a missing value as 0, so only parse `years` when it was sent.
+  const yearsParam = request.nextUrl.searchParams.get("years");
   const years = Math.round(
-    clampNumber(parseCoordinate(request.nextUrl.searchParams.get("years")), 1, 25, 10),
+    clampNumber(yearsParam ? parseCoordinate(yearsParam) : null, 1, 25, 10),
   );
 
   try {
