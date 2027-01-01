@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { GeodataResult } from "@/types";
+import type { Coordinates, GeodataResult } from "@/types";
 import { OldFeaturesBox } from "@/components/Mobile/OldFeaturesBox";
 import { describeAlertLine } from "@/lib/alert-wording";
 import { describeSavedAge } from "@/lib/offline-briefs";
@@ -18,6 +18,7 @@ import type { Viewshed } from "@/lib/viewshed";
 import { spotFormats } from "@/lib/spot-formats";
 import { buildGpx, gpxFilename, spotLink, spotShareText } from "@/lib/gpx";
 import { downloadTextFile } from "@/lib/export";
+import { describeBriefOffset } from "@/lib/way-back";
 
 interface FieldBriefProps {
   geodata: GeodataResult | null;
@@ -26,6 +27,8 @@ interface FieldBriefProps {
   fieldAccessFailed?: boolean;
   landCheck?: LandCheck;
   lensId?: string | null;
+  /** The pin itself. The brief's own coordinates are rounded, and a saved brief can be for another spot. */
+  spot?: Coordinates | null;
   /** The place name, for sharing the spot and naming its GPX waypoint. */
   spotName?: string | null;
 }
@@ -423,10 +426,18 @@ function ViewBox({ check, view, onRun }: { check: ViewCheck; view: Viewshed | nu
 }
 
 /** The spot's coordinates in the formats a GPS unit or paper map takes, each easy to copy. */
-function SpotBox({ geodata, spotName = null }: { geodata: GeodataResult; spotName?: string | null }) {
+function SpotBox({
+  spot,
+  elevationM,
+  spotName = null,
+}: {
+  spot: Coordinates;
+  elevationM: number | null;
+  spotName?: string | null;
+}) {
   const [copied, setCopied] = useState<string | null>(null);
   const [shareNote, setShareNote] = useState<string | null>(null);
-  const formats = spotFormats(geodata.coordinates);
+  const formats = spotFormats(spot);
   // "My location" means nothing to the person receiving the spot.
   const trimmedName = spotName?.trim() || null;
   const name = trimmedName && trimmedName !== "My location" ? trimmedName : null;
@@ -437,8 +448,8 @@ function SpotBox({ geodata, spotName = null }: { geodata: GeodataResult; spotNam
   };
 
   const shareSpot = async () => {
-    const url = spotLink(window.location.origin, geodata.coordinates, name);
-    const text = spotShareText(geodata.coordinates, name);
+    const url = spotLink(window.location.origin, spot, name);
+    const text = spotShareText(spot, name);
     try {
       if (typeof navigator.share === "function") {
         await navigator.share({ title: name ?? "GeoSight spot", text, url });
@@ -454,13 +465,13 @@ function SpotBox({ geodata, spotName = null }: { geodata: GeodataResult; spotNam
   };
 
   const saveWaypoint = async () => {
-    const waypointName = name ?? spotShareText(geodata.coordinates);
+    const waypointName = name ?? spotShareText(spot);
     const gpx = buildGpx(
       [
         {
-          ...geodata.coordinates,
+          ...spot,
           name: waypointName,
-          elevationM: geodata.elevationMeters,
+          elevationM,
           description: "Saved from GeoSight",
         },
       ],
@@ -552,16 +563,18 @@ export function FieldBrief({
   fieldAccessFailed = false,
   landCheck = "unknown",
   lensId = null,
+  spot = null,
   spotName = null,
 }: FieldBriefProps) {
   const [tab, setTab] = useState<BriefTab>(() => defaultBriefTab(lensId));
   useEffect(() => {
     setTab(defaultBriefTab(lensId));
   }, [lensId]);
-  const saddleState = useSaddles(geodata?.coordinates ?? null, tab === "hunt");
-  const viewState = useViewshed(geodata?.coordinates ?? null);
+  const pin = geodata ? (spot ?? geodata.coordinates) : null;
+  const saddleState = useSaddles(pin, tab === "hunt");
+  const viewState = useViewshed(pin);
 
-  if (!geodata) {
+  if (!geodata || !pin) {
     return (
       <p className="text-sm text-[var(--muted-foreground)]">
         {loading ? "Loading the brief for this spot…" : "Drop a pin or use your location to see the brief."}
@@ -575,6 +588,7 @@ export function FieldBrief({
   const heatSpots = geodata.hazards ? describeHeatSpots(geodata.hazards, "mi") : null;
   const gauge = geodata.streamGauges?.[0];
   const saved = savedBriefAt !== null;
+  const elsewhere = describeBriefOffset(geodata.coordinates, pin);
   const nowStat = (
     <Stat
       label="Now"
@@ -621,6 +635,16 @@ export function FieldBrief({
 
   return (
     <div className="space-y-3">
+      {elsewhere ? (
+        <p
+          role="status"
+          className="rounded-2xl border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-sm text-[var(--foreground)]"
+        >
+          <span className="font-semibold">{elsewhere}</span> Elevation, slope, weather and land status are for that
+          spot. The GPS coordinates, Share and GPX use your pin.
+        </p>
+      ) : null}
+
       {alertLine?.kind === "active" ? (
         <div role="status" className="rounded-2xl border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-sm text-[var(--foreground)]">
           <span className="font-semibold">{alertLine.event}</span> {alertLine.timing}.
@@ -671,7 +695,7 @@ export function FieldBrief({
               {firesStat}
             </div>
             <ViewBox check={viewState.check} view={viewState.view} onRun={viewState.run} />
-            <OldFeaturesBox coords={geodata.coordinates} />
+            <OldFeaturesBox coords={pin} />
             {gaugeLine}
             <p className="text-sm text-[var(--muted-foreground)]">
               Shapes on the LiDAR layers are terrain features, not confirmed sites. Look, don&apos;t dig.
@@ -706,7 +730,12 @@ export function FieldBrief({
         ) : null}
       </div>
 
-      <SpotBox geodata={geodata} spotName={spotName} />
+      <SpotBox
+        spot={pin}
+        // Another spot's elevation doesn't belong in this pin's waypoint.
+        elevationM={elsewhere ? null : geodata.elevationMeters}
+        spotName={spotName}
+      />
 
       <p className="text-[11px] leading-4 text-[var(--muted-foreground)]">
         {savedBriefAt
