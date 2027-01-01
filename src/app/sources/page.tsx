@@ -82,8 +82,8 @@ function groupByPrimaryDomain(): Map<SourceDomain, typeof SOURCE_PROVIDER_REGIST
 function CoveragePill({ scope }: { scope: SourceRegionScope }) {
   return (
     <span
-      className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium
-        bg-[var(--accent-soft)] border border-[color:var(--accent-strong)] text-[var(--accent)]
+      className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium
+        bg-[var(--accent-soft)] border border-[color:var(--accent-strong)] text-[var(--accent-text)]
         cursor-default pointer-events-none select-none"
     >
       {SOURCE_REGION_LABELS[scope]}
@@ -94,7 +94,7 @@ function CoveragePill({ scope }: { scope: SourceRegionScope }) {
 function StatusPill({ integrated }: { integrated: boolean }) {
   return integrated ? (
     <span
-      className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium
+      className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium
         bg-[var(--success-soft)] border border-[color:var(--success-border)] text-[var(--foreground)]
         cursor-default pointer-events-none select-none"
     >
@@ -102,7 +102,7 @@ function StatusPill({ integrated }: { integrated: boolean }) {
     </span>
   ) : (
     <span
-      className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium
+      className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium
         bg-[var(--surface-soft)] border border-[color:var(--border-soft)] text-[var(--muted-foreground)]
         cursor-default pointer-events-none select-none"
     >
@@ -114,7 +114,7 @@ function StatusPill({ integrated }: { integrated: boolean }) {
 function AccessTypePill({ type }: { type: SourceAccessType }) {
   return (
     <span
-      className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px]
+      className="inline-flex items-center rounded-full px-2 py-0.5 text-xs
         bg-[var(--surface-soft)] border border-[color:var(--border-soft)] text-[var(--muted-foreground)]
         cursor-default pointer-events-none select-none"
     >
@@ -221,7 +221,7 @@ export default function SourcesPage() {
                             href={provider.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-sm font-medium text-[var(--foreground)] hover:text-[var(--accent)] transition-colors leading-tight"
+                            className="text-sm font-medium text-[var(--foreground)] hover:text-[var(--accent-text)] transition-colors leading-tight"
                           >
                             {provider.name}
                           </a>

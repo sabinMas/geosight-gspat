@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { hexToRgb, inkOnAccent, readableAccent } from "@/lib/contrast";
 
 const STORAGE_KEY = "geosight.user-preferences.v1";
 
@@ -38,33 +39,19 @@ function writeStored(prefs: UserPreferences) {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
 }
 
-function hexToRgb(hex: string) {
-  const clean = hex.replace("#", "");
-  if (clean.length !== 6) return null;
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  return isNaN(r) || isNaN(g) || isNaN(b) ? null : { r, g, b };
-}
-
-function luminance({ r, g, b }: { r: number; g: number; b: number }) {
-  return [r, g, b]
-    .map((c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); })
-    .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
-}
-
 function applyAccentToDOM(hex: string) {
   const rgb = hexToRgb(hex);
   if (!rgb) return;
   const { r, g, b } = rgb;
-  const fg = luminance(rgb) > 0.4 ? "#0a1a2a" : "#eefcff";
   const root = document.documentElement;
   root.style.setProperty("--accent", hex);
   root.style.setProperty("--accent-soft", `rgba(${r},${g},${b},0.14)`);
   root.style.setProperty("--accent-strong", `rgba(${r},${g},${b},0.34)`);
   root.style.setProperty("--accent-hover", `rgba(${r},${g},${b},0.20)`);
-  root.style.setProperty("--accent-foreground", fg);
-  root.style.setProperty("--ring", `rgba(${r},${g},${b},0.46)`);
+  // globals.css picks between the first two by theme, for words, icons and outlines.
+  root.style.setProperty("--accent-on-light", readableAccent(rgb, "light"));
+  root.style.setProperty("--accent-on-dark", readableAccent(rgb, "dark"));
+  root.style.setProperty("--on-accent", inkOnAccent(rgb));
   root.style.setProperty("--border-strong", `rgba(${r},${g},${b},0.34)`);
   root.style.setProperty("--color-primary", hex);
   root.style.setProperty("--evidence-derived-bg", `rgba(${r},${g},${b},0.10)`);
@@ -74,7 +61,7 @@ function applyAccentToDOM(hex: string) {
 function clearAccentFromDOM() {
   [
     "--accent", "--accent-soft", "--accent-strong", "--accent-hover",
-    "--accent-foreground", "--ring", "--border-strong", "--color-primary",
+    "--accent-on-light", "--accent-on-dark", "--on-accent", "--border-strong", "--color-primary",
     "--evidence-derived-bg", "--evidence-derived-border",
   ].forEach((p) => document.documentElement.style.removeProperty(p));
 }

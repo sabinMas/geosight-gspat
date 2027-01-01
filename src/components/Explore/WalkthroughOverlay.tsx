@@ -125,7 +125,7 @@ export function WalkthroughOverlay({
           <div>
             <div className="eyebrow">Guided walkthrough</div>
             <h2 className="mt-1 flex items-center gap-2 text-lg font-semibold text-[var(--foreground)]">
-              <Sparkles className="h-4 w-4 text-[var(--accent)]" />
+              <Sparkles className="h-4 w-4 text-[var(--accent-text)]" />
               {activeStep.title}
             </h2>
             <p className="mt-2 text-sm leading-6 text-[var(--foreground-soft)]">

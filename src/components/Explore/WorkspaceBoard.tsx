@@ -156,8 +156,8 @@ export function WorkspaceBoard({
                     <div className={cn(
                       "flex h-9 w-9 items-center justify-center rounded-full border",
                       isOpen
-                        ? "border-[color:var(--accent-strong)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                        : "border-[color:var(--border-soft)] bg-[var(--surface-soft)] text-[var(--accent)]",
+                        ? "border-[color:var(--accent-strong)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
+                        : "border-[color:var(--border-soft)] bg-[var(--surface-soft)] text-[var(--accent-text)]",
                     )}>
                       <WorkspaceCardIcon icon={card.icon} className="h-4 w-4" />
                     </div>
@@ -177,7 +177,7 @@ export function WorkspaceBoard({
       <div className="rounded-[2rem] border border-[color:var(--border-soft)] bg-[var(--surface-panel)] p-5 shadow-[var(--shadow-panel)] backdrop-blur-xl">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] text-[var(--accent)]">
+            <div className="flex h-9 w-9 items-center justify-center rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] text-[var(--accent-text)]">
               <LayoutDashboard aria-hidden className="h-4 w-4" />
             </div>
             <div>
@@ -207,7 +207,7 @@ export function WorkspaceBoard({
                   if (e.key === "Escape") setSavingName(null);
                 }}
                 placeholder="Name this layout"
-                className="h-9 w-40 rounded-[1.25rem] border border-[color:var(--border-soft)] bg-[var(--surface-raised)] px-3 text-sm text-[var(--foreground)] outline-none focus:border-[color:var(--accent)]"
+                className="h-9 w-40 rounded-[1.25rem] border border-[color:var(--border-control)] bg-[var(--surface-raised)] px-3 text-sm text-[var(--foreground)] outline-none focus:border-[color:var(--accent)]"
               />
               <Button type="button" size="sm" className="rounded-full" aria-label="Save new layout" onClick={handleCommitSave}>
                 Save
@@ -272,7 +272,7 @@ export function WorkspaceBoard({
                           if (e.key === "Enter") handleCommitRename();
                           if (e.key === "Escape") handleCancelRename();
                         }}
-                        className="h-7 w-32 rounded-[1rem] border border-[color:var(--border-soft)] bg-[var(--surface-raised)] px-2 text-sm text-[var(--foreground)] outline-none focus:border-[color:var(--accent)]"
+                        className="h-7 w-32 rounded-[1rem] border border-[color:var(--border-control)] bg-[var(--surface-raised)] px-2 text-sm text-[var(--foreground)] outline-none focus:border-[color:var(--accent)]"
                       />
                       <Button type="button" size="sm" className="rounded-full h-7 px-2.5 text-xs" aria-label={`Save renamed layout "${board.name}"`} onClick={handleCommitRename}>
                         Save

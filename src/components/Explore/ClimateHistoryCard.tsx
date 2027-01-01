@@ -34,7 +34,7 @@ function trendBadge(trend: TrendDirection, kind: "temp" | "precip") {
       case "cooling":
         return {
           label: "Cooling trend",
-          tone: "border-[color:var(--accent-strong)] bg-[var(--accent-soft)] text-[var(--accent)]",
+          tone: "border-[color:var(--accent-strong)] bg-[var(--accent-soft)] text-[var(--accent-text)]",
         };
       case "stable":
         return {
@@ -59,7 +59,7 @@ function trendBadge(trend: TrendDirection, kind: "temp" | "precip") {
     case "wetting":
       return {
         label: "Wetting trend",
-        tone: "border-[color:var(--accent-strong)] bg-[var(--accent-soft)] text-[var(--accent)]",
+        tone: "border-[color:var(--accent-strong)] bg-[var(--accent-soft)] text-[var(--accent-text)]",
       };
     case "stable":
       return {

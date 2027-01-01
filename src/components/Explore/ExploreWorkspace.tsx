@@ -1820,7 +1820,7 @@ export function ExploreWorkspace() {
           style={{ background: "var(--surface-panel)", borderColor: "var(--border-soft)" }}
         >
           <div className="flex items-center gap-2">
-            <Loader2 className="h-4 w-4 animate-spin" style={{ color: "var(--accent)" }} />
+            <Loader2 className="h-4 w-4 animate-spin" style={{ color: "var(--accent-text)" }} />
             <span className="text-sm font-semibold" style={{ color: "var(--foreground)" }}>
               Loading {state.selectedLocationName}
             </span>
@@ -1864,7 +1864,7 @@ export function ExploreWorkspace() {
       {data.shellMode !== "board" && stackedOpenBoardCards.length > 0 ? (
         <section className="space-y-3">
           <div className="flex items-center gap-2 text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
-            <Sparkles className="h-4 w-4 text-[var(--accent)]" />
+            <Sparkles className="h-4 w-4 text-[var(--accent-text)]" />
             Cards you opened
           </div>
           {openWorkspaceCards}
@@ -1961,7 +1961,7 @@ export function ExploreWorkspace() {
 
         {/* Brand pill */}
         <Link href="/" aria-label="GeoSight home" className="flex shrink-0 items-center gap-2.5 rounded-[1.25rem] border border-[color:var(--border-soft)] bg-[var(--surface-panel)] px-3 py-1.5 shadow-[var(--shadow-panel)] backdrop-blur-lg transition-opacity hover:opacity-80">
-          <div className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-[var(--accent)] text-[var(--accent)]">
+          <div className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-[var(--accent)] text-[var(--accent-text)]">
             <Globe className="h-3 w-3" />
           </div>
           <span className="text-sm font-semibold text-[var(--foreground)]">GeoSight</span>
@@ -2039,7 +2039,7 @@ export function ExploreWorkspace() {
           <button
             type="button"
             onClick={() => setFeatureInspectMode((v) => !v)}
-            className={`flex h-8 px-2 items-center justify-center gap-1.5 rounded-full border transition cursor-pointer text-xs ${featureInspectMode ? "border-[color:var(--accent-strong)] bg-[var(--accent-soft)] text-[var(--accent)]" : "border-[color:var(--border-soft)] bg-[var(--surface-panel)] text-[var(--muted-foreground)] shadow-[var(--shadow-panel)] backdrop-blur-lg hover:text-[var(--foreground)]"}`}
+            className={`flex h-8 px-2 items-center justify-center gap-1.5 rounded-full border transition cursor-pointer text-xs ${featureInspectMode ? "border-[color:var(--accent-strong)] bg-[var(--accent-soft)] text-[var(--accent-text)]" : "border-[color:var(--border-soft)] bg-[var(--surface-panel)] text-[var(--muted-foreground)] shadow-[var(--shadow-panel)] backdrop-blur-lg hover:text-[var(--foreground)]"}`}
             aria-label={featureInspectMode ? "Exit identify mode" : "Identify features (I)"}
             title="Identify features (I)"
           >
@@ -2670,7 +2670,7 @@ export function ExploreWorkspace() {
 
       {data.rateLimitToast ? (
         <div
-          className="fixed bottom-36 left-1/2 z-50 -translate-x-1/2 lg:left-[calc((100vw+var(--map-left)-var(--map-right))/2)] rounded-full border border-[color:var(--warning-border)] bg-[var(--warning-soft)] px-4 py-2 text-sm text-[var(--warning-foreground)] backdrop-blur-sm"
+          className="fixed bottom-36 left-1/2 z-50 -translate-x-1/2 lg:left-[calc((100vw+var(--map-left)-var(--map-right))/2)] rounded-full border border-[color:var(--warning-border)] bg-[var(--warning-solid)] px-4 py-2 text-sm text-[var(--warning-foreground)] backdrop-blur-sm"
           role="status"
           aria-live="polite"
         >

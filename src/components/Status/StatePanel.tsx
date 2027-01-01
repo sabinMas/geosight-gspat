@@ -127,7 +127,7 @@ export function StatePanel({
       <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="w-full">
           {eyebrow ? (
-            <div className="text-xs font-medium uppercase tracking-[0.18em] opacity-80">
+            <div className="text-xs font-medium uppercase tracking-[0.18em]">
               {eyebrow}
             </div>
           ) : null}

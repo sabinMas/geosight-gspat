@@ -47,7 +47,7 @@ export function KeyboardShortcuts({ open, onClose }: KeyboardShortcutsProps) {
           <div>
             <div className="eyebrow">Help</div>
             <h2 className="mt-1 flex items-center gap-2 text-xl font-semibold text-[var(--foreground)]">
-              <Keyboard className="h-5 w-5 text-[var(--accent)]" />
+              <Keyboard className="h-5 w-5 text-[var(--accent-text)]" />
               Keyboard shortcuts
             </h2>
             <p className="mt-1 text-sm text-[var(--muted-foreground)]">

@@ -84,7 +84,7 @@ export function GeoScribeReportPanel({
           <div className="min-w-0">
             <div className="eyebrow">GeoScribe report</div>
             <div className="mt-2 flex items-center gap-2">
-              <FileText className="h-5 w-5 text-[var(--accent)]" />
+              <FileText className="h-5 w-5 text-[var(--accent-text)]" />
               <h2 className="text-xl font-semibold text-[var(--foreground)]">
                 Site assessment report
               </h2>

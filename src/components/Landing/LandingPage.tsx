@@ -99,7 +99,7 @@ function TrustStrip() {
           className="inline-flex items-center gap-1 text-xs"
           style={{ color: "var(--muted-foreground)" }}
         >
-          <ShieldCheck className="h-3 w-3" style={{ color: "var(--accent)" }} />
+          <ShieldCheck className="h-3 w-3" style={{ color: "var(--accent-text)" }} />
           {src}
         </span>
       ))}
@@ -300,7 +300,7 @@ export function LandingPage() {
           <Link href="/" className="flex items-center gap-2">
             <span
               className="flex h-7 w-7 items-center justify-center rounded-lg border"
-              style={{ borderColor: "var(--border-soft)", background: "var(--surface-panel)", color: "var(--accent)" }}
+              style={{ borderColor: "var(--border-soft)", background: "var(--surface-panel)", color: "var(--accent-text)" }}
               aria-hidden="true"
             >
               <Mountain className="h-4 w-4" />
@@ -418,8 +418,8 @@ export function LandingPage() {
                   className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-xl border px-3 transition focus-within:ring-2"
                   style={{
                     background: "var(--surface-raised)",
-                    borderColor: "var(--border-strong, var(--border-soft))",
-                    ["--tw-ring-color" as string]: "var(--accent-soft)",
+                    borderColor: "var(--border-control)",
+                    ["--tw-ring-color" as string]: "var(--ring)",
                   }}
                 >
                   <Search className="h-4 w-4 shrink-0" style={{ color: "var(--muted-foreground)" }} />
@@ -464,7 +464,7 @@ export function LandingPage() {
                     aria-autocomplete="list"
                     aria-expanded={listOpen}
                     aria-activedescendant={activeIndex >= 0 ? `landing-sug-${activeIndex}` : undefined}
-                    className="min-w-0 flex-1 bg-transparent py-3 text-base outline-none focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden"
+                    className="min-w-0 flex-1 bg-transparent py-3 text-base outline-none! [&::-webkit-search-cancel-button]:hidden"
                     style={{ color: "var(--foreground)" }}
                   />
                 </div>
@@ -579,7 +579,7 @@ export function LandingPage() {
                 className="inline-flex min-h-10 items-center gap-1.5 font-medium transition hover:underline"
                 style={{ color: "var(--foreground)" }}
               >
-                <Sparkles className="h-4 w-4" style={{ color: "var(--accent)" }} /> Watch a guided demo
+                <Sparkles className="h-4 w-4" style={{ color: "var(--accent-text)" }} /> Watch a guided demo
               </button>
               <button
                 type="button"
@@ -646,7 +646,7 @@ export function LandingPage() {
                 >
                   <span
                     className="flex h-8 w-8 items-center justify-center rounded-lg"
-                    style={{ background: "color-mix(in srgb, var(--accent) 12%, transparent)", color: "var(--accent)" }}
+                    style={{ background: "color-mix(in srgb, var(--accent) 12%, transparent)", color: "var(--accent-text)" }}
                   >
                     <Icon size={16} />
                   </span>
@@ -723,13 +723,13 @@ export function LandingPage() {
                   >
                     <span className="mt-0.5 text-2xl">{scenario.icon}</span>
                     <div className="min-w-0">
-                      <div className="font-semibold text-[var(--foreground)] group-hover:text-[var(--accent)]">
+                      <div className="font-semibold text-[var(--foreground)] group-hover:text-[var(--accent-text)]">
                         {scenario.label}
                       </div>
                       <div className="mt-0.5 text-sm leading-5 text-[var(--muted-foreground)]">
                         {scenario.tagline}
                       </div>
-                      <div className="mt-2 text-xs text-[var(--accent)]">Start the tour →</div>
+                      <div className="mt-2 text-xs text-[var(--accent-text)]">Start the tour →</div>
                     </div>
                   </button>
                 );

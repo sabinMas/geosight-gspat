@@ -32,7 +32,7 @@ function OpacitySlider({ value, onChange, disabled }: { value: number; onChange:
     <div className="flex items-center gap-2">
       <input type="range" min={10} max={100} step={1} value={Math.round(value * 100)} disabled={disabled}
         onChange={(e) => onChange(Number(e.currentTarget.value) / 100)}
-        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-[var(--surface-soft)] accent-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
+        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-[var(--surface-soft)] accent-[var(--accent-text)] disabled:cursor-not-allowed disabled:opacity-40"
         aria-label="Layer opacity" />
       <span className="w-8 text-right text-xs tabular-nums text-[var(--muted-foreground)]">{Math.round(value * 100)}%</span>
     </div>
@@ -62,7 +62,7 @@ function CustomLayerRow({ layer, onToggle, onOpacityChange, onRemove, onMoveUp, 
           <button type="button" onClick={onMoveUp} disabled={isFirst} className="text-[var(--muted-foreground)] disabled:opacity-20" aria-label="Move layer up"><ChevronUp className="h-3 w-3" /></button>
           <button type="button" onClick={onMoveDown} disabled={isLast} className="text-[var(--muted-foreground)] disabled:opacity-20" aria-label="Move layer down"><ChevronDown className="h-3 w-3" /></button>
         </div>
-        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-panel)] text-[var(--accent)]">
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-panel)] text-[var(--accent-text)]">
           <Globe className="h-3.5 w-3.5" />
         </div>
         <div className="min-w-0 flex-1">
@@ -70,7 +70,7 @@ function CustomLayerRow({ layer, onToggle, onOpacityChange, onRemove, onMoveUp, 
           <span className="block truncate text-xs text-[var(--muted-foreground)]">{layer.type.toUpperCase()}{layer.wmsLayers ? ` · ${layer.wmsLayers}` : ""}</span>
         </div>
         <button type="button" onClick={onToggle}
-          className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition", layer.visible ? "text-[var(--accent)]" : "text-[var(--muted-foreground)] opacity-50")}
+          className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition", layer.visible ? "text-[var(--accent-text)]" : "text-[var(--muted-foreground)]")}
           aria-label={layer.visible ? `Hide ${layer.name}` : `Show ${layer.name}`}>
           {layer.visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
         </button>
@@ -124,7 +124,7 @@ function AddCustomLayerForm({ onAdd, onCancel }: { onAdd: (layer: Omit<CustomLay
         {LAYER_TYPE_OPTIONS.map((opt) => (
           <button key={opt.value} type="button" onClick={() => setLayerType(opt.value)}
             className={cn("rounded-full px-2.5 py-0.5 text-xs transition cursor-pointer",
-              layerType === opt.value ? "bg-[var(--accent)] text-[var(--accent-foreground)]" : "bg-[var(--surface-panel)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]")}>
+              layerType === opt.value ? "bg-[var(--accent)] text-[var(--on-accent)]" : "bg-[var(--surface-panel)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]")}>
             {opt.label}
           </button>
         ))}
@@ -576,7 +576,7 @@ export function DataLayers({
                             onChange={(event) =>
                               onSetWmsLayerOpacity?.(layer.id, Number.parseFloat(event.target.value))
                             }
-                            className="h-2 w-full cursor-pointer accent-[var(--accent)]"
+                            className="h-2 w-full cursor-pointer accent-[var(--accent-text)]"
                             aria-label={`Set opacity for ${layer.name}`}
                           />
                         </div>

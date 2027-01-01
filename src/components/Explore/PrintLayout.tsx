@@ -347,7 +347,7 @@ export function PrintLayout({
                   type="checkbox"
                   checked={sections[key]}
                   onChange={() => toggleSection(key)}
-                  className="h-4 w-4 accent-[var(--accent)]"
+                  className="h-4 w-4 accent-[var(--accent-text)]"
                 />
                 <span>{label}</span>
               </label>

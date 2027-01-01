@@ -184,7 +184,7 @@ export default function SavedPlacesPage() {
             ) : null}
             <Link
               href="/explore"
-              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-foreground)] transition-opacity hover:opacity-90"
+              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] transition-opacity hover:opacity-90"
             >
               <MapPin className="h-3.5 w-3.5" />
               Open the map

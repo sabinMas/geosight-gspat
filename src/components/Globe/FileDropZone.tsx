@@ -114,7 +114,7 @@ export const FileDropZone = forwardRef<FileDropZoneHandle, FileDropZoneProps>(
           <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center p-4">
             <div className="flex h-full w-full items-center justify-center rounded-[2rem] border-2 border-dashed border-[color:var(--accent)] bg-[var(--surface-overlay)] shadow-[var(--shadow-panel)] backdrop-blur-sm">
               <div className="flex flex-col items-center gap-3 rounded-[1.5rem] border border-[color:var(--accent-strong)] bg-[var(--surface-panel)] px-6 py-5 text-center shadow-[var(--shadow-panel)]">
-                <Upload className="h-6 w-6 text-[var(--accent)]" />
+                <Upload className="h-6 w-6 text-[var(--accent-text)]" />
                 <div className="space-y-1">
                   <div className="text-sm font-semibold text-[var(--foreground)]">
                     {importing ? "Importing geospatial files..." : "Drop GeoJSON, KML, CSV, or GPX"}

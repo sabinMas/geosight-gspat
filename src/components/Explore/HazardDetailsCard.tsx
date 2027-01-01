@@ -35,7 +35,7 @@ function ParamRow({ label, value, note }: { label: string; value: string | null;
 function SectionHeader({ icon: Icon, label }: { icon: React.ElementType; label: string }) {
   return (
     <div className="flex items-center gap-2 mb-3">
-      <div className="flex h-7 w-7 items-center justify-center rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] text-[var(--accent)]">
+      <div className="flex h-7 w-7 items-center justify-center rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] text-[var(--accent-text)]">
         <Icon className="h-3.5 w-3.5" />
       </div>
       <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--muted-foreground)]">{label}</span>
@@ -160,7 +160,7 @@ export function HazardDetailsCard({ geodata }: { geodata: GeodataResult | null }
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold">{alert.eventLabel || alert.eventType}</span>
-                    <span className="rounded-full border border-current px-2 py-0.5 text-xs uppercase tracking-[0.12em] font-semibold opacity-80 cursor-default pointer-events-none select-none">
+                    <span className="rounded-full border border-current px-2 py-0.5 text-xs uppercase tracking-[0.12em] font-semibold cursor-default pointer-events-none select-none">
                       {alert.alertLevel}
                     </span>
                   </div>

@@ -40,8 +40,8 @@ export function ResultsPanel({
     <div className="flex flex-col gap-4 p-4 h-full">
       {/* Status banner */}
       {renderedOnGlobe && (
-        <div className="p-3 rounded-lg bg-[color:var(--surface-success)] border border-[color:var(--border-success)]">
-          <p className="text-sm font-medium text-[color:var(--foreground-success)]">
+        <div className="p-3 rounded-lg bg-[color:var(--success-soft)] border border-[color:var(--success-border)]">
+          <p className="text-sm font-medium text-[color:var(--foreground)]">
             ✓ Features are now visible on the globe
           </p>
         </div>

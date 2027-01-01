@@ -99,7 +99,7 @@ async function classifyImage(file: File): Promise<{ summary: string; buckets: La
   const total = counts.vegetation + counts.water + counts.urban + counts.barren;
   const buckets: LandCoverBucket[] = [
     { label: "Vegetation", value: total ? Math.round((counts.vegetation / total) * 100) : 0, confidence: 0.52, color: "var(--color-success)" },
-    { label: "Water", value: total ? Math.round((counts.water / total) * 100) : 0, confidence: 0.48, color: "var(--accent)" },
+    { label: "Water", value: total ? Math.round((counts.water / total) * 100) : 0, confidence: 0.48, color: "var(--accent-text)" },
     { label: "Urban", value: total ? Math.round((counts.urban / total) * 100) : 0, confidence: 0.44, color: "var(--muted-foreground)" },
     { label: "Barren/Industrial", value: total ? Math.round((counts.barren / total) * 100) : 0, confidence: 0.4, color: "var(--color-warning)" },
   ]
@@ -146,7 +146,7 @@ export function ImageUpload({ onClassify, previewUrl }: ImageUploadProps) {
       </CardHeader>
       <CardContent className="space-y-4">
         <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-dashed border-[color:var(--accent-strong)] bg-[var(--accent-soft)] px-4 py-6 text-sm text-[var(--foreground-soft)]">
-          <Upload className="h-4 w-4 text-[var(--accent)]" />
+          <Upload className="h-4 w-4 text-[var(--accent-text)]" />
           <span>{fileName || "Upload PNG, JPG, or TIFF imagery for land cover classification."}</span>
           <Input type="file" accept=".png,.jpg,.jpeg,.tif,.tiff" className="hidden" aria-label="Upload satellite imagery for classification" onChange={handleFile} />
         </label>

@@ -205,7 +205,7 @@ export function ElevationProfile({
                     borderRadius: 16,
                   }}
                 />
-                <Area type="monotone" dataKey="elevation" stroke="#00e5ff" fill="url(#elevationFill)" />
+                <Area type="monotone" dataKey="elevation" stroke="var(--accent-text)" fill="url(#elevationFill)" />
               </AreaChart>
             </SafeResponsiveContainer>
           ) : null}

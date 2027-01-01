@@ -139,7 +139,7 @@ export function FactorBreakdown({ score, title = "Factor breakdown", initialExpa
                 />
                 <Bar dataKey="score" radius={[8, 8, 0, 0]}>
                   {orderedFactors.map((factor) => (
-                    <Cell key={factor.key} fill={factor.score > 80 ? "var(--color-success)" : factor.score > 60 ? "var(--accent)" : "var(--color-warning)"} />
+                    <Cell key={factor.key} fill={factor.score > 80 ? "var(--color-success)" : factor.score > 60 ? "var(--accent-text)" : "var(--color-warning)"} />
                   ))}
                 </Bar>
               </BarChart>

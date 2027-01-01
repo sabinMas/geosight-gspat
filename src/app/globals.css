@@ -14,20 +14,27 @@
   --background-elevated: #ffffff;
   --foreground: #1a2940;
   --foreground-soft: rgba(26, 41, 64, 0.95);
-  --muted-foreground: rgba(80, 105, 135, 0.80);
+  --muted-foreground: #45597a;
   --color-primary: #53ddff;
-  --color-warning: #da9200;
-  --color-success: #2f9d69;
-  --color-text-muted: rgba(80, 105, 135, 0.78);
+  --color-warning: #a86f00;
+  --color-success: #24845a;
+  --color-text-muted: #45597a;
+  /* The bright brand colour is for fills. Words, icons and outlines use
+     --accent-text, and words on a solid --accent fill use --on-accent.
+     tests/unit/readable-colors.test.ts holds these to 4.5:1 and 3:1. */
   --accent: #53ddff;
+  --accent-text: var(--accent-on-light, #0a5a7a);
+  --on-accent: #0a1a2a;
   --accent-strong: rgba(83, 221, 255, 0.24);
   --accent-soft: rgba(83, 221, 255, 0.12);
   --accent-hover: rgba(83, 221, 255, 0.18);
-  --accent-foreground: #0a5a7a;
+  --accent-foreground: var(--accent-text);
   --warning-border: rgba(218, 146, 0, 0.24);
   --warning-soft: rgba(218, 146, 0, 0.12);
   --warning-hover: rgba(218, 146, 0, 0.18);
   --warning-foreground: #7a4b00;
+  /* The warning tint on a solid base, for notes that float over the map. */
+  --warning-solid: #faf0dc;
   --danger-border: rgba(209, 86, 86, 0.22);
   --danger-soft: rgba(209, 86, 86, 0.1);
   --danger-foreground: #8e2e2e;
@@ -42,15 +49,19 @@
   --evidence-proxy-bg: rgba(218, 146, 0, 0.10);
   --evidence-proxy-border: rgba(218, 146, 0, 0.24);
   --evidence-proxy-fg: #7a4b00;
-  --ring: rgba(83, 221, 255, 0.28);
+  --ring: var(--accent-text);
   --border-soft: rgba(83, 221, 255, 0.16);
   --border-strong: rgba(83, 221, 255, 0.24);
-  --surface-panel: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(248, 251, 255, 0.9));
+  /* The edge of a box you type in, and anything else an outline alone shows. */
+  --border-control: #5d7896;
+  /* A plain colour, not a gradient: bg-[var(--surface-panel)] sets
+     background-color, which drops gradients and leaves the panel see-through. */
+  --surface-panel: rgba(252, 253, 255, 0.97);
   --surface-soft: rgba(255, 255, 255, 0.88);
   --surface-raised: rgba(250, 252, 255, 0.98);
   --surface-overlay: rgba(245, 250, 255, 0.92);
   --surface-overlay-opaque: linear-gradient(180deg, rgba(255, 255, 255, 0.99), rgba(248, 251, 255, 0.98));
-  --surface-overlay-light: rgba(255, 255, 255, 0.3);
+  --surface-overlay-light: rgba(250, 252, 255, 0.96);
   --shadow-panel: 0 22px 56px rgba(26, 41, 64, 0.12);
   --shadow-soft: 0 10px 24px rgba(26, 41, 64, 0.08);
   --hero-grid: rgba(83, 221, 255, 0.08);
@@ -63,12 +74,13 @@ html[data-theme="dark"] {
   --background-elevated: #243551;
   --foreground: #e0e6ed;
   --foreground-soft: rgba(224, 230, 237, 0.92);
-  --muted-foreground: rgba(190, 204, 224, 0.82);
+  --muted-foreground: #adbcd3;
   --color-primary: #53ddff;
   --color-warning: #ffab00;
   --color-success: #5be49b;
-  --color-text-muted: rgba(190, 204, 224, 0.78);
+  --color-text-muted: #adbcd3;
   --accent: #53ddff;
+  --accent-text: var(--accent-on-dark, #53ddff);
   --accent-strong: rgba(83, 221, 255, 0.34);
   --accent-soft: rgba(83, 221, 255, 0.14);
   --accent-hover: rgba(83, 221, 255, 0.2);
@@ -77,6 +89,7 @@ html[data-theme="dark"] {
   --warning-soft: rgba(255, 171, 0, 0.12);
   --warning-hover: rgba(255, 171, 0, 0.18);
   --warning-foreground: #fff0c8;
+  --warning-solid: #3a3626;
   --danger-border: rgba(244, 104, 104, 0.28);
   --danger-soft: rgba(244, 104, 104, 0.12);
   --danger-foreground: #ffd7d7;
@@ -91,15 +104,16 @@ html[data-theme="dark"] {
   --evidence-proxy-bg: rgba(255, 171, 0, 0.10);
   --evidence-proxy-border: rgba(255, 171, 0, 0.28);
   --evidence-proxy-fg: #ffe0a3;
-  --ring: rgba(83, 221, 255, 0.46);
+  --ring: var(--accent-text);
   --border-soft: rgba(83, 221, 255, 0.18);
   --border-strong: rgba(83, 221, 255, 0.32);
-  --surface-panel: linear-gradient(180deg, rgba(26, 41, 64, 0.92), rgba(18, 30, 45, 0.88));
+  --border-control: #7c9ab0;
+  --surface-panel: rgba(22, 35, 54, 0.96);
   --surface-soft: rgba(26, 41, 64, 0.72);
   --surface-raised: rgba(20, 32, 48, 0.9);
-  --surface-overlay: rgba(10, 18, 28, 0.78);
+  --surface-overlay: rgba(10, 18, 28, 0.88);
   --surface-overlay-opaque: linear-gradient(180deg, rgba(26, 41, 64, 0.98), rgba(18, 30, 45, 0.96));
-  --surface-overlay-light: rgba(255, 255, 255, 0.3);
+  --surface-overlay-light: rgba(20, 32, 48, 0.95);
   --shadow-panel: 0 24px 64px rgba(0, 0, 0, 0.48);
   --shadow-soft: 0 12px 28px rgba(0, 0, 0, 0.24);
   --hero-grid: rgba(83, 221, 255, 0.08);
@@ -176,13 +190,23 @@ a {
 
 a:focus-visible,
 button:focus-visible,
+summary:focus-visible,
+[role="button"]:focus-visible,
 [role="radio"]:focus-visible,
+[role="slider"]:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
-  border-radius: 0.5rem;
+}
+
+/* A plain band between the control and its outline, so the outline also shows
+   over satellite imagery. */
+a:focus-visible,
+button:focus-visible,
+[role="slider"]:focus-visible {
+  box-shadow: 0 0 0 4px var(--background-elevated);
 }
 
 :focus:not(:focus-visible) {

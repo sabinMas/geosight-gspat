@@ -226,7 +226,7 @@ export function MobileChrome({
           <>
             <span aria-hidden="true" className="text-center leading-none text-[var(--foreground)]">
               <span className="block text-sm font-semibold leading-none tabular-nums">{scoreValue}</span>
-              <span className="text-[10px] leading-none">/100</span>
+              <span className="text-xs leading-none">/100</span>
             </span>
             <span className="sr-only">Score {scoreValue} out of 100</span>
           </>
@@ -248,7 +248,7 @@ export function MobileChrome({
           {title}
         </div>
         {wayBack ? (
-          <div className="flex items-center gap-1 text-xs font-medium text-[var(--accent)]" aria-live="polite">
+          <div className="flex items-center gap-1 text-xs font-medium text-[var(--accent-text)]" aria-live="polite">
             {arrowDeg !== null ? (
               <Navigation2
                 aria-hidden="true"
@@ -441,7 +441,7 @@ export function MobileChrome({
           "fixed right-3 z-30 flex h-12 w-12 items-center justify-center rounded-full border bg-[var(--background-elevated)] shadow-[var(--shadow-panel)] transition",
           "bottom-[calc(var(--phone-controls)+1rem)]",
           tracking
-            ? "border-[color:var(--accent-strong)] text-[var(--accent)]"
+            ? "border-[color:var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
             : "border-[color:var(--border-soft)] text-[var(--foreground)]",
         )}
       >

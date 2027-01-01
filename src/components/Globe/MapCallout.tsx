@@ -97,14 +97,14 @@ export function MapCallout({
           <>
             {topStrength ? (
               <div className="flex items-start gap-2 text-xs leading-5 text-[var(--foreground-soft)]">
-                <span className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-[var(--color-success)]" />
-                <span className="line-clamp-2">{topStrength}</span>
+                <span className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-[var(--color-success)]" aria-hidden />
+                <span className="line-clamp-2"><span className="font-semibold">Good:</span> {topStrength}</span>
               </div>
             ) : null}
             {topWatchout ? (
               <div className="flex items-start gap-2 text-xs leading-5 text-[var(--foreground-soft)]">
-                <span className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-[var(--color-warning)]" />
-                <span className="line-clamp-2">{topWatchout}</span>
+                <span className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-[var(--color-warning)]" aria-hidden />
+                <span className="line-clamp-2"><span className="font-semibold">Watch for:</span> {topWatchout}</span>
               </div>
             ) : null}
             {!topStrength && !topWatchout && !loading ? (

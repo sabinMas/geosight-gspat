@@ -29,7 +29,7 @@ export default function DemosPage() {
           </p>
           <p className="mt-2 text-sm" style={{ color: "var(--muted-foreground)" }}>
             Want to wander instead?{" "}
-            <Link href="/discoveries" className="font-semibold underline" style={{ color: "var(--accent)" }}>
+            <Link href="/discoveries" className="font-semibold underline" style={{ color: "var(--accent-text)" }}>
               Browse LiDAR discoveries
             </Link>
             .
@@ -69,7 +69,7 @@ export default function DemosPage() {
                 >
                   <div className="text-center">
                     <div className="mb-3 inline-flex items-center justify-center h-14 w-14 rounded-full border transition group-hover:bg-[var(--accent-soft)]" style={{ borderColor: "var(--accent)" }}>
-                      <Play className="h-5 w-5 fill-current" style={{ color: "var(--accent)" }} />
+                      <Play className="h-5 w-5 fill-current" style={{ color: "var(--accent-text)" }} />
                     </div>
                     <p className="text-sm font-semibold" style={{ color: "var(--foreground)" }}>
                       Play demo

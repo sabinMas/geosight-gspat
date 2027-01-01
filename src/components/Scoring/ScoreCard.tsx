@@ -92,7 +92,7 @@ export function ScoreCard({ score, title = "Site score", profile, onOpenDetails 
             ) : null}
             <div className="absolute inset-0 flex flex-col items-center justify-center">
               <div className="text-3xl font-semibold text-[var(--foreground)]">{total ?? "–"}</div>
-              <div className="text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
+              <div className="text-xs uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
                 {total === null ? "No score" : "/ 100"}
               </div>
             </div>

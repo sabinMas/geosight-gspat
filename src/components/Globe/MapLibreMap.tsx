@@ -841,7 +841,7 @@ export function MapLibreMap({
         >
           Map layers
           {layerCount > 0 ? (
-            <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs text-[var(--accent)]">
+            <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs text-[var(--accent-text)]">
               {layerCount}
             </span>
           ) : null}
@@ -858,7 +858,7 @@ export function MapLibreMap({
                   <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl px-2 py-2 hover:bg-[var(--surface-soft)]">
                     <input
                       type="checkbox"
-                      className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent)]"
+                      className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent-text)]"
                       checked={overlays.includes(overlay.id)}
                       onChange={() => toggleOverlay(overlay.id)}
                     />
@@ -889,7 +889,7 @@ export function MapLibreMap({
                   Drag a divider between satellite imagery and the ground under the trees.
                 </span>
               </span>
-              <span className="shrink-0 text-xs font-semibold text-[var(--accent)]">
+              <span className="shrink-0 text-xs font-semibold text-[var(--accent-text)]">
                 {swipeOn ? "On" : "Off"}
               </span>
             </button>
@@ -909,7 +909,7 @@ export function MapLibreMap({
                   Tilt the map to see ridges and valleys in 3D. Drag with two fingers, or right-drag, to look around.
                 </span>
               </span>
-              <span className="shrink-0 text-xs font-semibold text-[var(--accent)]">
+              <span className="shrink-0 text-xs font-semibold text-[var(--accent-text)]">
                 {terrainOn ? "On" : "Off"}
               </span>
             </button>
@@ -934,7 +934,7 @@ export function MapLibreMap({
               <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl px-2 py-2 hover:bg-[var(--surface-soft)]">
                 <input
                   type="checkbox"
-                  className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent)]"
+                  className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent-text)]"
                   checked={publicLandOn}
                   onChange={() => setPublicLandOn((on) => !on)}
                 />
@@ -972,7 +972,7 @@ export function MapLibreMap({
               <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl px-2 py-2 hover:bg-[var(--surface-soft)]">
                 <input
                   type="checkbox"
-                  className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent)]"
+                  className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent-text)]"
                   checked={walkingOn}
                   onChange={() => setWalkingOn((on) => !on)}
                 />
@@ -1000,7 +1000,7 @@ export function MapLibreMap({
       </div>
 
       <div className="geosight-map-footer pointer-events-none absolute inset-x-0 bottom-9 z-10 flex justify-center px-20 lg:bottom-[calc(var(--map-floor)+7.5rem)] lg:left-[var(--map-left)] lg:right-[var(--map-right)] lg:pl-0 lg:pr-16">
-        <p className="rounded-full bg-black/55 px-3 py-1 text-center text-[11px] leading-tight text-white/90">
+        <p className="rounded-full bg-black/70 px-3 py-1 text-center text-xs leading-tight text-white">
           {anyOverlay && !insideUs ? "LiDAR layers cover the US for now. " : null}
           {anyOverlay && insideUs && spotSurvey ? `${spotSurvey}. ` : null}
           {NOT_FOR_NAVIGATION_NOTE}

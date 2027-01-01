@@ -315,7 +315,7 @@ export function DemoRunner({ scenario, dataReady, onOpenCard, onForestSwipe, onS
             <div className="flex min-w-0 items-center gap-2">
               <span className="shrink-0 text-base">{scenario.icon}</span>
               <span className="eyebrow truncate">{scenario.label} tour</span>
-              <span className="shrink-0 rounded-full bg-[var(--surface-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--muted-foreground)]">
+              <span className="shrink-0 rounded-full bg-[var(--surface-soft)] px-2 py-0.5 text-xs font-medium text-[var(--muted-foreground)]">
                 {stepIndex + 1}/{steps.length}
               </span>
             </div>

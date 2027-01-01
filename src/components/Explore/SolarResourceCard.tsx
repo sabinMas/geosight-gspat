@@ -102,8 +102,8 @@ function SkyDome({ points, currentHour }: { points: { hour: number; elevation: n
       {/* Sky gradient */}
       <defs>
         <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.18" />
-          <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.03" />
+          <stop offset="0%" stopColor="var(--accent-text)" stopOpacity="0.18" />
+          <stop offset="100%" stopColor="var(--accent-text)" stopOpacity="0.03" />
         </linearGradient>
       </defs>
       {/* Horizon line */}
@@ -135,13 +135,13 @@ function SkyDome({ points, currentHour }: { points: { hour: number; elevation: n
       )}
       {/* Sun arc */}
       {arcPath && (
-        <path d={arcPath} fill="none" stroke="var(--accent)" strokeWidth={1.5} strokeLinecap="round" />
+        <path d={arcPath} fill="none" stroke="var(--accent-text)" strokeWidth={1.5} strokeLinecap="round" />
       )}
       {/* Sun dot */}
       {sunPos && (
         <>
-          <circle cx={sunPos.x} cy={sunPos.y} r={7} fill="var(--accent)" opacity={0.18} />
-          <circle cx={sunPos.x} cy={sunPos.y} r={4} fill="var(--accent)" />
+          <circle cx={sunPos.x} cy={sunPos.y} r={7} fill="var(--accent-text)" opacity={0.18} />
+          <circle cx={sunPos.x} cy={sunPos.y} r={4} fill="var(--accent-text)" />
         </>
       )}
       {!sunPos && (
@@ -227,17 +227,17 @@ function SunPathSection({ lat, lng }: { lat: number; lng: number }) {
           {/* Current time marker */}
           <ReferenceLine
             x={sliderHour}
-            stroke="var(--accent)"
+            stroke="var(--accent-text)"
             strokeWidth={1.5}
             strokeDasharray="4 3"
           />
           <Line
             type="monotone"
             dataKey="elevation"
-            stroke="var(--accent)"
+            stroke="var(--accent-text)"
             strokeWidth={2}
             dot={false}
-            activeDot={{ r: 3, fill: "var(--accent)" }}
+            activeDot={{ r: 3, fill: "var(--accent-text)" }}
           />
         </ComposedChart>
       </ResponsiveContainer>
@@ -255,7 +255,7 @@ function SunPathSection({ lat, lng }: { lat: number; lng: number }) {
           step={0.25}
           value={sliderHour}
           onChange={(e) => setSliderHour(Number(e.target.value))}
-          className="w-full accent-[var(--accent)] h-1.5 rounded-full cursor-pointer"
+          className="w-full accent-[var(--accent-text)] h-1.5 rounded-full cursor-pointer"
         />
       </div>
 
@@ -419,7 +419,7 @@ export function SolarResourceCard({ geodata }: SolarResourceCardProps) {
                 formatter={(value) => (value != null ? [`${Number(value).toFixed(2)} kWh/m²/day`, "GHI"] : ["—", "GHI"])}
                 cursor={{ fill: "var(--surface-raised)" }}
               />
-              <Bar dataKey="ghi" fill="var(--accent)" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="ghi" fill="var(--accent-text)" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
           {solar.bestMonth && solar.worstMonth && (

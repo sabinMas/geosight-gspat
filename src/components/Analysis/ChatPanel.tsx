@@ -506,11 +506,11 @@ export function ChatPanel({
                   <div className="space-y-3">
                     {message.mode === "fallback" ? (
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="inline-flex items-center rounded-full border border-[color:var(--warning-border)] bg-[var(--warning-soft)] px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--warning-foreground)]">
+                        <span className="inline-flex items-center rounded-full border border-[color:var(--warning-border)] bg-[var(--warning-soft)] px-2 py-0.5 text-xs font-medium uppercase tracking-[0.14em] text-[var(--warning-foreground)]">
                           Built-in summary
                         </span>
                         <span
-                          className="text-[10px] text-[var(--muted-foreground)]"
+                          className="text-xs text-[var(--muted-foreground)]"
                           title={message.fallbackReason}
                         >
                           AI is unavailable right now, so this answer comes from the data alone.
