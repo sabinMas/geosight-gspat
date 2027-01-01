@@ -11,6 +11,7 @@ import { WeatherForecastCard } from "@/components/Explore/WeatherForecastCard";
 import { WorkspaceLibrary } from "@/components/Explore/WorkspaceLibrary";
 import { WorkspaceToolRail } from "@/components/Explore/WorkspaceToolRail";
 import { FactorBreakdown } from "@/components/Scoring/FactorBreakdown";
+import { TerrainViewer } from "@/components/Terrain/TerrainViewer";
 import { getVisibleCardsForMode } from "@/lib/app-mode";
 import { buildLocationTrends } from "@/lib/data-trends";
 import { getProfileById } from "@/lib/profiles";
@@ -137,6 +138,15 @@ describe("computer cards", () => {
     for (const text of [cards.active, cards.trip, cards.outdoor, cards.weather, cards.hazard]) {
       expect(text).not.toMatch(/\d ?(mi|ft|mph|in|°F)\b/);
     }
+  });
+
+  it("keep the terrain card to what it does: one slider and what it changes", () => {
+    const props = { exaggeration: 1.8, onExaggerationChange: noop };
+    const text = words(TerrainViewer, props);
+    expect(text).toContain("Hill height on the 3D globe: 1.8 times");
+    expect(text).not.toMatch(/intake|grading|presentation|exaggerat/i);
+    // "Fly around" belongs to the globe, which has its own button.
+    expect(renderToStaticMarkup(createElement(TerrainViewer, props))).not.toContain("<button");
   });
 
   it("don't talk like an internal tool", () => {
