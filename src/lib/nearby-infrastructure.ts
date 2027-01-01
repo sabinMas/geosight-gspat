@@ -197,7 +197,7 @@ export function readInfrastructure(
 export async function fetchNearbyInfrastructure(
   center: Coordinates,
   countRadiusKm: number | null,
-  options: Pick<OverpassOptions, "fetchImpl" | "hedgeMs"> = {},
+  options: Pick<OverpassOptions, "fetchImpl" | "hedgeMs" | "signal"> = {},
 ): Promise<NearbyInfrastructure> {
   const json = await fetchOverpass(buildInfrastructureQuery(center, countRadiusKm), 60 * 60 * 6, {
     ...options,

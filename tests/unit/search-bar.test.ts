@@ -22,10 +22,17 @@ function find(node: ReactNode, fits: (element: ReactElement<Props>) => boolean):
 }
 
 describe("a slow typed search", () => {
+  // Node 20, which CI runs, has no navigator.
+  const ownNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   beforeAll(() => {
     Object.assign(globalThis, { window: { setTimeout: () => 0, clearTimeout: () => undefined } });
+    Object.defineProperty(globalThis, "navigator", { value: { onLine: true }, configurable: true });
   });
-  afterAll(() => void Reflect.deleteProperty(globalThis, "window"));
+  afterAll(() => {
+    Reflect.deleteProperty(globalThis, "window");
+    if (ownNavigator) Object.defineProperty(globalThis, "navigator", ownNavigator);
+    else Reflect.deleteProperty(globalThis, "navigator");
+  });
 
   const typeAndGo = async (finish: "found" | "missing", tapMeanwhile: boolean) => {
     let answer = () => {};

@@ -322,7 +322,10 @@ export async function GET(request: NextRequest) {
   const neededPromise = Promise.allSettled([
     timed(fetchElevationWithSource({ lat, lng }), GEODATA_BUDGET_MS, "elevation"),
     timed(
-      fetchNearbyInfrastructure({ lat, lng }, MAP_COUNT_RADIUS_KM),
+      fetchNearbyInfrastructure({ lat, lng }, MAP_COUNT_RADIUS_KM, {
+        // Just before the limit, so the query stops too and the log names each server's reason.
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUTS.infrastructure - 100),
+      }),
       PROVIDER_TIMEOUTS.infrastructure,
       "infrastructure",
     ),

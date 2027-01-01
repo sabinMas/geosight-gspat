@@ -129,11 +129,18 @@ export async function fetchOverpass(
   if (patient) endpoints.push(endpoints[0]);
   const controllers = endpoints.map(() => new AbortController());
   const errors: string[] = [];
+  /** Servers still working on this query. Sending a second copy only makes them refuse both. */
+  const unanswered = new Set<string>();
   let settled = false;
 
   const attempt = async (index: number): Promise<OverpassJson> => {
     const endpoint = endpoints[index];
     const controller = controllers[index];
+    if (unanswered.has(endpoint)) {
+      errors.push(`${new URL(endpoint).host}: still working on the first try`);
+      throw new Error("still working on the first try");
+    }
+    unanswered.add(endpoint);
     const timeout = setTimeout(() => controller.abort("timeout"), OVERPASS_PER_MIRROR_TIMEOUT_MS);
     try {
       const response = await fetchImpl(endpoint, {
@@ -143,6 +150,7 @@ export async function fetchOverpass(
         signal: controller.signal,
         next: { revalidate: cacheSeconds },
       } as RequestInit);
+      unanswered.delete(endpoint);
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
