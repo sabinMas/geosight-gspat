@@ -480,9 +480,48 @@ textarea {
     bottom: calc(var(--phone-controls) + 0.5rem);
   }
 }
+
+/* On a computer the side panels float over a full-width map. Everything that
+   floats on the map keeps --map-left and --map-right from its edges, so it
+   stays in the open part whether the panels are open or folded. The lower
+   edge stacks upwards: the location card, then --map-floor, where the
+   coordinates (left) and the map buttons (right) start. */
+:root {
+  /* Extra room the discovery tour's card takes above the location card. */
+  --map-tour-card: 0px;
+}
+.map-frame {
+  --map-left: 1rem;
+  --map-right: 1rem;
+  --map-floor: 1rem;
+}
 @media (min-width: 1024px) {
-  /* Sit above the 3D/2D switch pill in the lower right corner. */
+  .map-frame {
+    --map-right: 5rem;
+    --map-floor: calc(1.25rem + var(--map-tour-card));
+  }
+  .map-frame[data-right-panel="open"] {
+    --map-right: calc(380px + 1rem);
+  }
   .geosight-map .maplibregl-ctrl-bottom-right {
-    bottom: 9.5rem;
+    right: calc(var(--map-right) - 10px);
+    bottom: calc(var(--map-floor) + 10.25rem);
+  }
+  .geosight-map .maplibregl-ctrl-bottom-left {
+    left: calc(var(--map-left) - 10px);
+    bottom: calc(var(--map-floor) + 3rem);
+  }
+  /* The 3D globe's data credits. */
+  .cesium-viewer .cesium-viewer-bottom {
+    left: var(--map-left);
+  }
+}
+@media (min-width: 1280px) {
+  .map-frame {
+    --map-left: 5rem;
+    --map-floor: calc(6rem + var(--map-tour-card));
+  }
+  .map-frame[data-left-panel="open"] {
+    --map-left: 21rem;
   }
 }

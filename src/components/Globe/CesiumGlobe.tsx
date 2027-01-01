@@ -1922,7 +1922,7 @@ export function CesiumGlobe({
       }}
     >
       {terrainUnavailable ? (
-        <div className="pointer-events-none absolute left-1/2 top-4 z-20 -translate-x-1/2 rounded-full border border-[color:var(--warning-border)] bg-[var(--warning-soft)] px-4 py-2 text-xs font-medium text-[var(--warning-foreground)] shadow-[var(--shadow-panel)]">
+        <div className="pointer-events-none absolute left-1/2 top-4 z-20 -translate-x-1/2 lg:left-[calc((100%+var(--map-left)-var(--map-right))/2)] lg:top-16 rounded-full border border-[color:var(--warning-border)] bg-[var(--warning-soft)] px-4 py-2 text-xs font-medium text-[var(--warning-foreground)] shadow-[var(--shadow-panel)]">
           Terrain data unavailable — showing flat globe
         </div>
       ) : null}
@@ -1938,9 +1938,9 @@ export function CesiumGlobe({
         </div>
       ) : null}
 
-      {/* Zoom controls — positioned above DataLayers button (bottom-10) */}
+      {/* Zoom controls, above the 2D/3D switch */}
       {!driveMode ? (
-        <div className="pointer-events-auto absolute bottom-[calc(var(--phone-controls)+4.5rem)] right-4 z-10 flex flex-col lg:bottom-24 gap-1">
+        <div className="pointer-events-auto absolute bottom-[calc(var(--phone-controls)+4.5rem)] right-4 z-10 flex flex-col lg:bottom-[calc(var(--map-floor)+10.25rem)] lg:right-[var(--map-right)] lg:items-end gap-1">
           <button
             type="button"
             title="Zoom in"
@@ -1963,7 +1963,7 @@ export function CesiumGlobe({
       ) : null}
 
       {!driveMode && !captureMode ? (
-        <div className="pointer-events-none absolute bottom-[calc(var(--phone-controls)+9.5rem)] right-4 z-10 lg:bottom-44">
+        <div className="pointer-events-none absolute bottom-[calc(var(--phone-controls)+9.5rem)] right-4 z-10 lg:bottom-[calc(var(--map-floor)+15.25rem)] lg:right-[var(--map-right)]">
           <OrbitFlyoverButton
             viewerRef={viewerRef}
             viewerReady={viewerReady}

@@ -148,7 +148,6 @@ interface DataLayersProps {
   onChange: (layers: LayerState) => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  rightPanelOpen?: boolean;
   importedLayers?: ImportedLayer[];
   activeImportedLayerId?: string | null;
   onToggleImportedLayerVisibility?: (id: string) => void;
@@ -177,7 +176,6 @@ export function DataLayers({
   onChange,
   open: controlledOpen,
   onOpenChange,
-  rightPanelOpen = false,
   importedLayers = [],
   activeImportedLayerId = null,
   onToggleImportedLayerVisibility,
@@ -311,7 +309,7 @@ export function DataLayers({
   };
 
   return (
-    <div ref={rootRef} className={`absolute top-4 z-40 transition-all duration-300 ease-out ${rightPanelOpen ? "xl:right-[calc(380px+1rem)]" : "xl:right-16"}`}>
+    <div ref={rootRef} className="absolute top-4 z-40 transition-all duration-300 ease-out lg:right-[var(--map-right)]">
       <div className="relative">
         {open ? (
           <div

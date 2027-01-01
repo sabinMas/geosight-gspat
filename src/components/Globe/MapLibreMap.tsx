@@ -45,6 +45,7 @@ import {
 } from "@/lib/walking-rings";
 import { isInOrNearUs } from "@/lib/us-territory";
 import { phoneMapPadding, phoneSpotLift } from "@/lib/phone-sheet";
+import { cn } from "@/lib/utils";
 import { USER_ACCURACY_SOURCE_ID, accuracyCircle, distanceKm, type UserFix } from "@/lib/way-back";
 
 interface MapLibreMapProps {
@@ -352,6 +353,8 @@ export function MapLibreMap({
   const swipeContainerRef = useRef<HTMLDivElement | null>(null);
   const swipeMapRef = useRef<maplibregl.Map | null>(null);
   const swipeOnRef = useRef(false);
+  /** The part of the map the side panels leave open. */
+  const openMapRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
   const swipePercentRef = useRef(SWIPE_DEFAULT);
   const publicLandOnRef = useRef(false);
@@ -632,7 +635,7 @@ export function MapLibreMap({
   const moveDivider = useCallback((clientX: number) => {
     const rect = containerRef.current?.getBoundingClientRect();
     if (!rect) return;
-    setSwipePercent(swipePercentFromPointer(clientX, rect));
+    setSwipePercent(swipePercentFromPointer(clientX, rect, openMapRef.current?.getBoundingClientRect()));
   }, []);
 
   // Sync selected point marker.
@@ -787,11 +790,11 @@ export function MapLibreMap({
               <span aria-hidden="true">⇆</span>
             </div>
           </div>
-          <div className="pointer-events-none absolute inset-x-3 top-20 z-[3] flex justify-between text-xs font-semibold text-white">
+          <div ref={openMapRef} className="pointer-events-none absolute inset-x-3 top-20 z-[3] flex justify-between lg:left-[var(--map-left)] lg:right-[var(--map-right)] lg:top-32 lg:pl-40 text-xs font-semibold text-white">
             <span className="rounded-full bg-black/60 px-3 py-1">Forest (satellite)</span>
             <span className="rounded-full bg-black/60 px-3 py-1">Bare earth (3DEP LiDAR)</span>
           </div>
-          <div className="absolute inset-x-0 top-28 z-[3] flex justify-center px-3">
+          <div className="absolute inset-x-0 top-28 z-[3] flex justify-center px-3 lg:left-[var(--map-left)] lg:right-[var(--map-right)] lg:top-40 lg:pl-40 lg:pr-0">
             <div className="flex items-center gap-2 rounded-full bg-black/65 py-1 pl-3 pr-1 text-xs text-white">
               <span>
                 {swipeNeedsZoom
@@ -823,7 +826,12 @@ export function MapLibreMap({
         </>
       ) : null}
 
-      <div className="pointer-events-none absolute right-3 top-32 z-20 flex flex-col items-end gap-2">
+      <div
+        className={cn(
+          "pointer-events-none absolute right-3 top-32 z-20 flex flex-col items-end gap-2 lg:right-[var(--map-right)] lg:top-16",
+          panelOpen && "lg:z-[31]",
+        )}
+      >
         <button
           type="button"
           onClick={() => setPanelOpen((open) => !open)}
@@ -842,7 +850,7 @@ export function MapLibreMap({
         {panelOpen ? (
           <div
             id="lidar-layer-panel"
-            className="pointer-events-auto max-h-[calc(100dvh-12rem)] w-[min(18rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-panel)] p-3 text-sm text-[var(--foreground)] shadow-xl backdrop-blur"
+            className="pointer-events-auto max-h-[calc(100dvh-12rem)] lg:max-h-[calc(100dvh-16.5rem)] w-[min(18rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-panel)] p-3 text-sm text-[var(--foreground)] shadow-xl backdrop-blur"
           >
             <ul className="space-y-1">
               {LIDAR_OVERLAYS.map((overlay) => (
@@ -991,7 +999,7 @@ export function MapLibreMap({
         ) : null}
       </div>
 
-      <div className="geosight-map-footer pointer-events-none absolute inset-x-0 bottom-9 z-10 flex justify-center px-20">
+      <div className="geosight-map-footer pointer-events-none absolute inset-x-0 bottom-9 z-10 flex justify-center px-20 lg:bottom-[calc(var(--map-floor)+7.5rem)] lg:left-[var(--map-left)] lg:right-[var(--map-right)] lg:pl-0 lg:pr-16">
         <p className="rounded-full bg-black/55 px-3 py-1 text-center text-[11px] leading-tight text-white/90">
           {anyOverlay && !insideUs ? "LiDAR layers cover the US for now. " : null}
           {anyOverlay && insideUs && spotSurvey ? `${spotSurvey}. ` : null}
@@ -1002,7 +1010,7 @@ export function MapLibreMap({
       {locateError ? (
         <div
           role="alert"
-          className="absolute inset-x-3 top-20 z-30 mx-auto max-w-sm rounded-xl bg-[var(--surface-panel)] p-3 text-sm text-[var(--foreground)] shadow-xl"
+          className="absolute inset-x-3 top-20 z-30 lg:left-[var(--map-left)] lg:right-[var(--map-right)] mx-auto max-w-sm rounded-xl bg-[var(--surface-panel)] p-3 text-sm text-[var(--foreground)] shadow-xl"
         >
           <div className="flex items-start gap-3">
             <p className="flex-1">{locateError}</p>

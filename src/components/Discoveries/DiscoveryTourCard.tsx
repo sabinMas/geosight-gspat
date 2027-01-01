@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import {
@@ -41,6 +41,7 @@ export function DiscoveryTourCard({ onGo, onShownChange }: DiscoveryTourCardProp
   const [current, setCurrent] = useState<LidarDiscovery | null>(null);
   /** On a phone, "Look for" waits behind a tap so the card stays small. */
   const [lookForOpen, setLookForOpen] = useState(false);
+  const cardRef = useRef<HTMLDivElement | null>(null);
 
   // Read the starting place once; after that the card owns which place is shown.
   useEffect(() => {
@@ -59,6 +60,22 @@ export function DiscoveryTourCard({ onGo, onShownChange }: DiscoveryTourCardProp
     };
   }, [shown, onShownChange]);
 
+  // On a computer the card's height depends on the text, so measure it and
+  // lift the map buttons that much.
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!shown || !card || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => {
+      root.style.setProperty("--map-tour-card", `${Math.round(card.offsetHeight) + 12}px`);
+    });
+    observer.observe(card);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--map-tour-card");
+    };
+  }, [shown]);
+
   if (!current) return null;
 
   const index = LIDAR_DISCOVERIES.findIndex((discovery) => discovery.id === current.id);
@@ -75,8 +92,10 @@ export function DiscoveryTourCard({ onGo, onShownChange }: DiscoveryTourCardProp
 
   return (
     <div
+      ref={cardRef}
       // On a phone it sits just above the brief sheet, and the sheet slides over it.
-      className="pointer-events-auto fixed bottom-[calc(var(--phone-sheet-peek)+0.5rem)] left-1/2 z-[31] w-[min(26rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-2xl border border-[color:var(--border-soft)] bg-[var(--background-elevated)] p-2 text-sm text-[var(--foreground)] shadow-xl backdrop-blur lg:bottom-8 lg:z-40 lg:p-4"
+      // On a computer it sits above the location card, between the side panels.
+      className="pointer-events-auto fixed bottom-[calc(var(--phone-sheet-peek)+0.5rem)] left-1/2 z-[31] w-[min(26rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-2xl border border-[color:var(--border-soft)] bg-[var(--background-elevated)] p-2 text-sm text-[var(--foreground)] shadow-xl backdrop-blur lg:bottom-20 lg:left-[var(--map-left)] lg:right-[var(--map-right)] lg:z-40 lg:mx-auto lg:w-auto lg:max-w-2xl lg:translate-x-0 lg:p-4 xl:bottom-24"
       role="region"
       aria-label="LiDAR discovery tour"
     >
