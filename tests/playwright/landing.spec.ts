@@ -153,6 +153,8 @@ test.describe("finding a place", () => {
     expect(params.get("location")).toBe(PEAK.name);
     expect(params.get("lat")).toBe("46.8523");
   });
+});
+
 test("the intro video is left off phones and waits when people ask for less motion", async ({ page }) => {
   const video = page.locator('video[title="GeoSight introduction"]');
 
