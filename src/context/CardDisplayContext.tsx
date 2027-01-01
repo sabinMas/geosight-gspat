@@ -4,6 +4,8 @@ import { createContext, useContext } from "react";
 
 interface CardDisplayContextValue {
   defaultCollapsed: boolean;
+  /** Opened by hand: starts unfolded, and can still be folded. */
+  openedByHand?: boolean;
 }
 
 const CardDisplayContext = createContext<CardDisplayContextValue>({

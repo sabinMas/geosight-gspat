@@ -171,6 +171,49 @@ test.describe("map controls on a computer", () => {
   });
 });
 
+test.describe("cards and chat on a computer", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test.beforeEach(async ({ page }) => {
+    await answerBriefs(page);
+    await page.goto(
+      "/explore?lens=hunt-planner&lat=48.7207&lng=-120.6706&location=Harts%20Pass&view=2d",
+    );
+    await expect(page.getByRole("button", { name: "Open full source details" })).toBeVisible({
+      timeout: 90_000,
+    });
+  });
+
+  test("a card opened from Panels shows up with Hunt on", async ({ page }) => {
+    await page.getByRole("button", { name: /^Panels/ }).first().click();
+    await page.getByPlaceholder("Search panels").fill("fire history");
+    await page.getByRole("button", { name: "Open in workbench" }).first().click();
+    await expect(page.locator("#workspace-card-fire-history")).toBeVisible({ timeout: 30_000 });
+  });
+
+  test("Open full source details opens them", async ({ page }) => {
+    await page.getByRole("button", { name: "Open full source details" }).click();
+    await expect(page.locator("#workspace-card-source-awareness")).toBeVisible({ timeout: 30_000 });
+  });
+
+  test("the chat keeps an overview's question and answer, also after another tab", async ({ page }) => {
+    await page.route("**/api/analyze", (route) =>
+      route.fulfill({ json: { answer: "A high pass with a track to it.", fallbackMode: true } }),
+    );
+    const panel = page.locator("#evidence-panel");
+    await panel.getByRole("button", { name: "Ask GeoSight", exact: true }).click();
+    await panel.getByPlaceholder(/Ask anything about this place/).fill("Give me a quick overview of this spot");
+    await panel.locator('button[type="submit"]').click();
+    const answer = panel.getByText("A high pass with a track to it.");
+    await expect(answer).toBeVisible({ timeout: 30_000 });
+    await panel.getByRole("button", { name: "Results", exact: true }).click();
+    await expect(answer).toHaveCount(0);
+    await panel.getByRole("button", { name: "Ask GeoSight", exact: true }).click();
+    await expect(answer).toBeVisible();
+    await expect(panel.getByText("Give me a quick overview of this spot")).toBeVisible();
+  });
+});
+
 test.describe("the brief on a phone", () => {
   test.use({ serviceWorkers: "block" });
 

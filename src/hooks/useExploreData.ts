@@ -14,12 +14,14 @@ import { fetchWithTimeout } from "@/lib/network";
 import { calculateProfileScore } from "@/lib/scoring";
 import { getVisibleCardsForMode } from "@/lib/app-mode";
 import { getExplorerLensById } from "@/lib/explorer-lenses";
+import { cardsForLens, shownCards } from "@/lib/lens-cards";
 import {
   detectWorkspaceIntent,
-  getPrimaryCardForIntent,
+  getSuggestedCardIdForIntent,
   getSuggestedCardsForShell,
   type WorkspaceIntent,
 } from "@/lib/workspace-intent";
+import { useChatSession } from "@/hooks/useChatSession";
 import { useNearbyPlaces } from "@/hooks/useNearbyPlaces";
 import { useNpsTrails } from "@/hooks/useNpsTrails";
 import { useSavedSites } from "@/hooks/useSavedSites";
@@ -140,10 +142,10 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
   } = useNearbyPlaces(selectedPoint, selectedLocationName, state.locationReady);
   const {
     cards: allCards,
-    visibility,
+    visibility: switchedOn,
+    addedCardIds,
     primaryCards: allPrimaryCards,
     workspaceCards: allWorkspaceCards,
-    isCardVisible,
     setCardVisible,
     reorderCards,
   } = useWorkspaceCards(activeProfile.id, appMode);
@@ -163,17 +165,19 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
 
   const workspaceCards = useMemo(() => {
     const { activeLensId } = state;
-    if (appMode !== "explorer" || !activeLensId) return modeWorkspaceCards;
-    const lens = getExplorerLensById(activeLensId);
-    if (!lens) return modeWorkspaceCards;
-    const lensCardSet = new Set(lens.defaultCards);
-    return modeWorkspaceCards.filter((card) => lensCardSet.has(card.id));
-  }, [appMode, modeWorkspaceCards, state]);
+    const lens = appMode === "explorer" && activeLensId ? getExplorerLensById(activeLensId) : undefined;
+    return cardsForLens(modeWorkspaceCards, lens?.defaultCards ?? null, addedCardIds);
+  }, [addedCardIds, appMode, modeWorkspaceCards, state]);
 
   const allWorkspaceCardsModeFiltered = useMemo(
     () => cards.filter((card) => card.zone === "workspace"),
     [cards],
   );
+  const visibility = useMemo(
+    () => shownCards(switchedOn, allWorkspaceCardsModeFiltered, workspaceCards),
+    [allWorkspaceCardsModeFiltered, switchedOn, workspaceCards],
+  );
+  const isCardVisible = (cardId: WorkspaceCardId) => Boolean(visibility[cardId]);
 
   const allWorkspaceCardIds = useMemo(
     () => allWorkspaceCardsModeFiltered.map((card) => card.id),
@@ -217,6 +221,7 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
   );
 
 
+  const chatSession = useChatSession(selectedPoint);
   const effectiveClassification = useMemo(
     () =>
       uploadedClassification.length
@@ -715,7 +720,7 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
     const intent = detectWorkspaceIntent(question);
     setLastIntent(intent);
     setShellMode("guided");
-    setActivePrimaryCardId(getPrimaryCardForIntent(intent));
+    setActivePrimaryCardId("chat");
 
     const suggested = getSuggestedCardsForShell({
       cards: allWorkspaceCardsModeFiltered,
@@ -725,7 +730,12 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
       hasImagery: Boolean(previewUrl),
     })[0];
 
-    if (suggested && !visibility[suggested.id]) {
+    // Only a card about what they asked; the list also holds general ones.
+    if (
+      suggested &&
+      suggested.id === getSuggestedCardIdForIntent(intent) &&
+      !visibility[suggested.id]
+    ) {
       setCardVisible(suggested.id, true);
       openCard(suggested.id);
     }
@@ -800,6 +810,7 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
     handleQuestionIntent,
     sites,
     addSite,
+    chatSession,
     effectiveClassification,
     locationTrends,
     subsurfaceDatasets,

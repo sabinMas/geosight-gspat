@@ -397,6 +397,7 @@ export function ExploreWorkspace() {
       return;
     }
 
+    setDesktopRightPanelOpen(true);
     setShellMode("guided");
     setViewMode("board");
     setWorkspaceNotice({
@@ -406,6 +407,7 @@ export function ExploreWorkspace() {
   }, [locationReady, setShellMode, setViewMode]);
 
   const handleOpenBoardMode = useCallback(() => {
+    setDesktopRightPanelOpen(true);
     openAdvancedBoard();
 
     if (typeof window === "undefined") {
@@ -423,7 +425,23 @@ export function ExploreWorkspace() {
     }
   }, [openAdvancedBoard]);
 
+  /** How often each card was opened by hand, and the last one, to bring into view. */
+  const [openedCards, setOpenedCards] = useState<Partial<Record<WorkspaceCardId, number>>>({});
+  const [lastOpenedCard, setLastOpenedCard] = useState<{ id: WorkspaceCardId } | null>(null);
+
+  useEffect(() => {
+    if (!lastOpenedCard) return;
+    document
+      .getElementById(`workspace-card-${lastOpenedCard.id}`)
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [lastOpenedCard]);
+
   const openCard = useCallback((cardId: WorkspaceCardId) => {
+    // It opens unfolded, in a panel that's open, and scrolls into view.
+    setDesktopRightPanelOpen(true);
+    setOpenedCards((current) => ({ ...current, [cardId]: (current[cardId] ?? 0) + 1 }));
+    setLastOpenedCard({ id: cardId });
+
     if (data.shellMode === "board") {
       if (!visibility[cardId]) {
         setCardVisible(cardId, true);
@@ -463,6 +481,7 @@ export function ExploreWorkspace() {
   // "chat" is a primary-zone card so it needs setActivePrimaryCardId, not openCard.
   useEffect(() => {
     registerOpenChat(() => {
+      setDesktopRightPanelOpen(true);
       data.setActivePrimaryCardId("chat");
       if (data.shellMode !== "guided") setShellMode("guided");
     });
@@ -495,6 +514,7 @@ export function ExploreWorkspace() {
   );
 
   const handleOpenLibraryMode = useCallback(() => {
+    setDesktopRightPanelOpen(true);
     openLibrary();
   }, [openLibrary]);
 
@@ -1491,6 +1511,7 @@ export function ExploreWorkspace() {
         }
 
         if (card.zone === "primary") {
+          setDesktopRightPanelOpen(true);
           data.setActivePrimaryCardId(card.id);
           if (data.shellMode === "minimal") {
             data.setShellMode("guided");
@@ -1673,6 +1694,17 @@ export function ExploreWorkspace() {
     setRightPanelOpen(desktopRightPanelOpen);
   }, [desktopRightPanelOpen, setRightPanelOpen]);
 
+  const openWorkspaceCards = stackedOpenBoardCards.map((card) => {
+    const timesOpened = openedCards[card.id] ?? 0;
+    return (
+      <div key={`${card.id}-${timesOpened}`} id={`workspace-card-${card.id}`}>
+        <CardDisplayProvider value={{ defaultCollapsed: true, openedByHand: timesOpened > 0 }}>
+          <ExploreWorkspacePanel cardId={card.id} state={state} data={data} onOpenCard={openCard} />
+        </CardDisplayProvider>
+      </div>
+    );
+  });
+
   // Card content rendered in right panel (desktop) or inline below globe (mobile)
   const rightPanelContent = (
     <div ref={rightPanelContentRef} className="space-y-3 p-3">
@@ -1757,15 +1789,7 @@ export function ExploreWorkspace() {
             <Sparkles className="h-4 w-4 text-[var(--accent)]" />
             Supporting panel
           </div>
-          {stackedOpenBoardCards.map((card) => (
-            <ExploreWorkspacePanel
-              key={card.id}
-              cardId={card.id}
-              state={state}
-              data={data}
-              onOpenCard={openCard}
-            />
-          ))}
+          {openWorkspaceCards}
         </section>
       ) : null}
 
@@ -1788,15 +1812,7 @@ export function ExploreWorkspace() {
           >
             {stackedOpenBoardCards.length > 0 ? (
               <div className="space-y-4">
-                {stackedOpenBoardCards.map((card) => (
-                  <ExploreWorkspacePanel
-                    key={card.id}
-                    cardId={card.id}
-                    state={state}
-                    data={data}
-                    onOpenCard={openCard}
-                  />
-                ))}
+                {openWorkspaceCards}
               </div>
             ) : attributeTableOpen ? (
               <div className="flex min-h-[120px] items-center justify-center rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-4 text-sm text-[var(--muted-foreground)]">

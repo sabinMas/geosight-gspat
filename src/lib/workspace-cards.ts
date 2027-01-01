@@ -911,6 +911,9 @@ function getModeVisibility(cardId: WorkspaceCardId): { explorer: boolean; pro: b
     "air-quality",
     "earthquake-history",
     "fire-history",
+    // Opened by "Why score" and "Open full source details".
+    "factor-breakdown",
+    "source-awareness",
     // Domain-specific cards for explorer lenses (energy, weather, disaster)
     "solar-resource",
     "thermal-load",

@@ -57,9 +57,9 @@ export function WorkspaceCardShell({
   defaultCollapsed: defaultCollapsedProp,
   errorAction,
 }: WorkspaceCardShellProps) {
-  const { defaultCollapsed: contextCollapsed } = useCardDisplay();
+  const { defaultCollapsed: contextCollapsed, openedByHand } = useCardDisplay();
   const startCollapsed = defaultCollapsedProp ?? contextCollapsed;
-  const [collapsed, setCollapsed] = useState(startCollapsed);
+  const [collapsed, setCollapsed] = useState(startCollapsed && !openedByHand);
 
   const collapsible = startCollapsed; // only collapsible if it started collapsed
 
