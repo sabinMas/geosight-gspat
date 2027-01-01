@@ -223,7 +223,7 @@ test.describe("lenses and keys on a computer", () => {
     await page.goto(
       "/explore?lens=general-explore&lat=48.7207&lng=-120.6706&location=Harts%20Pass&view=2d",
     );
-    const picker = page.getByRole("radiogroup", { name: "Lens" });
+    const picker = page.getByRole("radiogroup", { name: "Lens", exact: true });
     const lens = (name: string) => picker.getByRole("radio", { name, exact: true });
     await expect(lens("Discover")).toHaveAttribute("aria-checked", "true", { timeout: 90_000 });
     await expect(picker.getByRole("radio")).toHaveCount(3);
@@ -237,6 +237,15 @@ test.describe("lenses and keys on a computer", () => {
 
     await page.keyboard.press("2");
     await expect(lens("Trail")).toHaveAttribute("aria-checked", "true");
+    await expect(page).toHaveURL(/lens=trail-scout/);
+
+    // The older ones are folded away, and take the lens off.
+    await page.getByText("Older lenses", { exact: true }).click();
+    await page.getByRole("radiogroup", { name: "Older lenses" }).getByRole("radio", { name: "Emergency Response" }).click();
+    await expect(page).toHaveURL(/profile=emergency-response/);
+    await expect(page).not.toHaveURL(/lens=/);
+    await expect(picker.getByRole("radio", { checked: true })).toHaveCount(0);
+    await lens("Trail").click();
     await expect(page).toHaveURL(/lens=trail-scout/);
 
     // M opens Map Style and nothing else.

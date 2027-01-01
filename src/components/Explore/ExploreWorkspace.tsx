@@ -77,6 +77,7 @@ import { Sidebar } from "@/components/Shell/Sidebar";
 import { isExplorerMode } from "@/lib/app-mode";
 import { WALKTHROUGH_STEPS } from "@/lib/demos/walkthrough";
 import { EXPLORER_LENSES, getExplorerLensById, lensNameFor } from "@/lib/explorer-lenses";
+import { toLensParam } from "@/lib/lenses";
 import { ClientErrorBoundary } from "@/components/ui/client-error-boundary";
 import { NoMapNotice } from "@/components/Globe/NoMapNotice";
 import { browserSupportsWebGL } from "@/lib/webgl";
@@ -110,7 +111,7 @@ import {
   type GeoSightProject,
 } from "@/lib/project";
 import { DISCOVERY_PARAM, discoveryById } from "@/lib/lidar-discoveries";
-import { getProfileById } from "@/lib/profiles";
+import { getProfileById, PROFILES } from "@/lib/profiles";
 import { shortPlaceName } from "@/lib/saved-places";
 import { formatHeight, unitsFor } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -119,6 +120,7 @@ import {
   CaptureFigureOptions,
   DrawnShape,
   GlobeViewSnapshot,
+  MissionProfile,
   RegionSelection,
   WorkspaceCardId,
 } from "@/types";
@@ -475,6 +477,20 @@ export function ExploreWorkspace() {
       const params = new URLSearchParams(window.location.search);
       params.set("lens", lens.id);
       params.delete("profile");
+      window.history.replaceState(window.history.state, "", `?${params.toString()}`);
+    },
+    [setActiveLensId, setActiveProfile],
+  );
+
+  /** Turns on one of the older profiles, which takes the lens off. */
+  const selectOlderLens = useCallback(
+    (profile: MissionProfile) => {
+      setActiveLensId(toLensParam(profile.id) ?? null);
+      setActiveProfile(profile);
+
+      const params = new URLSearchParams(window.location.search);
+      params.set("profile", profile.id);
+      params.delete("lens");
       window.history.replaceState(window.history.state, "", `?${params.toString()}`);
     },
     [setActiveLensId, setActiveProfile],
@@ -1758,6 +1774,12 @@ export function ExploreWorkspace() {
       selectedRegion={state.selectedRegion}
       onSelectLens={(lensId) => {
         selectLens(lensId);
+        setSidebarOpen(false);
+      }}
+      olderLenses={PROFILES}
+      activeOlderId={lensOn ? null : state.activeProfile.id}
+      onSelectOlder={(profile) => {
+        selectOlderLens(profile);
         setSidebarOpen(false);
       }}
       onSelectRegion={(region) => {

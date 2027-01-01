@@ -9,6 +9,9 @@ interface SidebarProps {
   lenses: ExplorerLens[];
   activeLensId: string | null;
   onSelectLens: (lensId: string) => void;
+  olderLenses: MissionProfile[];
+  activeOlderId: string | null;
+  onSelectOlder: (profile: MissionProfile) => void;
   onSelectRegion: (region: RegionSelection) => void;
   quickRegions: RegionSelection[];
   quickRegionsLoading: boolean;
@@ -20,6 +23,9 @@ export function Sidebar({
   lenses,
   activeLensId,
   onSelectLens,
+  olderLenses,
+  activeOlderId,
+  onSelectOlder,
   onSelectRegion,
   quickRegions,
   quickRegionsLoading,
@@ -42,7 +48,14 @@ export function Sidebar({
             Lens
           </h2>
           <div className="px-2 pb-3">
-            <LensPicker lenses={lenses} activeLensId={activeLensId} onSelectLens={onSelectLens} />
+            <LensPicker
+              lenses={lenses}
+              activeLensId={activeLensId}
+              onSelectLens={onSelectLens}
+              olderLenses={olderLenses}
+              activeOlderId={activeOlderId}
+              onSelectOlder={onSelectOlder}
+            />
           </div>
         </div>
 
