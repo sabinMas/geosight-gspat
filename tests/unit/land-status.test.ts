@@ -1,3 +1,6 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { FieldBrief } from "@/components/Mobile/FieldBrief";
 import { buildLandStatusUrl, describeLandStatus, needsLandStatus, summarizeLandStatus } from "@/lib/land-status";
 import type { GeodataResult } from "@/types";
 
@@ -69,6 +72,9 @@ describe("land status lookup", () => {
     const geodata = {} as GeodataResult;
     expect(needsLandStatus(geodata, { lat: 47.43, lng: -121.77 })).toBe(true);
     expect(needsLandStatus(geodata, { lat: 48.85, lng: 2.35 })).toBe(false);
+    // Banff and Chihuahua are inside the map tiles' box but not in the US.
+    expect(needsLandStatus(geodata, { lat: 51.18, lng: -115.57 })).toBe(false);
+    expect(needsLandStatus(geodata, { lat: 28.63, lng: -106.08 })).toBe(false);
     expect(needsLandStatus({ landStatus: summarizeLandStatus([]) } as GeodataResult, { lat: 47.43, lng: -121.77 })).toBe(false);
   });
 });
@@ -91,5 +97,34 @@ describe("describeLandStatus for trails", () => {
       "Mount Rainier National Park · National Park Service",
     );
     expect(describeLandStatus(status).detail).toContain("Hunting isn't allowed");
+  });
+});
+
+describe("land status near the border", () => {
+  it("says PAD-US is US only when the spot may be across the line", () => {
+    const nothing = summarizeLandStatus([]);
+    expect(describeLandStatus(nothing, "hunt", { lat: 47.43, lng: -121.77 }).detail).toBe(
+      "Treat it as private unless you know otherwise.",
+    );
+    // Across the river from El Paso.
+    expect(describeLandStatus(nothing, "hunt", { lat: 31.69, lng: -106.42 }).detail).toContain("covers the US only");
+  });
+});
+
+describe("the brief's land box", () => {
+  const brief = (lat: number, lng: number, extra: object = {}) =>
+    ({ coordinates: { lat, lng }, sources: {}, weatherForecast: [], climate: {}, ...extra }) as unknown as GeodataResult;
+  const render = (geodata: GeodataResult, landCheck: "outside" | "done") =>
+    renderToStaticMarkup(
+      createElement(FieldBrief, { geodata, loading: false, savedBriefAt: null, lensId: "hunt-planner", landCheck }),
+    );
+
+  it("never tells someone in Banff to treat it as private US land", () => {
+    for (const geodata of [brief(51.18, -115.57), brief(51.18, -115.57, { landStatus: summarizeLandStatus([]) })]) {
+      const html = render(geodata, "outside");
+      expect(html).toContain("PAD-US, which covers the US only");
+      expect(html).not.toContain("Treat it as private");
+    }
+    expect(render(brief(47.43, -121.77, { landStatus: summarizeLandStatus([]) }), "done")).toContain("Treat it as private");
   });
 });

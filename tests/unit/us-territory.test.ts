@@ -1,4 +1,4 @@
-import { isInUsTerritory } from "@/lib/us-territory";
+import { isInOrNearUs, isInUsTerritory } from "@/lib/us-territory";
 
 const insideUs: Array<[string, number, number]> = [
   ["Seattle", 47.61, -122.33],
@@ -84,5 +84,31 @@ describe("isInUsTerritory", () => {
 
   it("rejects non-finite input", () => {
     expect(isInUsTerritory(Number.NaN, -100)).toBe(false);
+  });
+});
+
+describe("isInOrNearUs", () => {
+  it.each([
+    ["Niagara Falls NY", 43.09, -79.04],
+    ["Calais ME", 45.18, -67.28],
+    ["Eagle Pass TX", 28.71, -100.5],
+    ["Lajitas TX", 29.26, -103.77],
+    ["Boundary Waters MN", 48.35, -92.1],
+    ["Point Roberts WA", 48.99, -123.06],
+    ["Seattle", 47.61, -122.33],
+  ])("keeps %s, which the simplified outline can miss", (_name, lat, lng) => {
+    expect(isInOrNearUs(lat, lng)).toBe(true);
+  });
+
+  it.each([
+    ["Banff", 51.18, -115.57],
+    ["Vancouver", 49.28, -123.1],
+    ["Toronto", 43.65, -79.38],
+    ["Monterrey", 25.67, -100.31],
+    ["Chihuahua", 28.63, -106.08],
+    ["Havana", 23.11, -82.37],
+    ["Paris", 48.85, 2.35],
+  ])("leaves out %s", (_name, lat, lng) => {
+    expect(isInOrNearUs(lat, lng)).toBe(false);
   });
 });

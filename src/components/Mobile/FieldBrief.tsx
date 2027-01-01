@@ -294,26 +294,29 @@ function Forecast({ geodata, saved }: { geodata: GeodataResult; saved: boolean }
 /** What PAD-US maps under the spot. Never says the land is legal to use. */
 function LandBox({ geodata, check, use = "hunt" }: { geodata: GeodataResult; check: LandCheck; use?: LandUse }) {
   const status = geodata.landStatus;
+  const outside = check === "outside";
   const rulesNote = use === "hunt" ? " and the state's hunting rules" : "";
-  if (!status) {
-    const reason =
-      check === "outside"
-        ? "Land status isn't checked outside the US yet."
-        : check === "failed"
-          ? "Couldn't reach PAD-US just now."
-          : check === "checking"
-            ? "Checking PAD-US for land status…"
-            : "Land status wasn't saved with this brief.";
+  // Older saved briefs can hold an empty PAD-US answer for a spot abroad, so "outside" wins.
+  if (!status || outside) {
+    const reason = outside
+      ? "Land status comes from PAD-US, which covers the US only."
+      : check === "failed"
+        ? "Couldn't reach PAD-US just now."
+        : check === "checking"
+          ? "Checking PAD-US for land status…"
+          : "Land status wasn't saved with this brief.";
     return (
       <p className="text-sm text-[var(--muted-foreground)]">
         {reason}{" "}
-        {use === "hunt"
-          ? "Confirm the ground is mapped as public and read the state's hunting rules before you go."
-          : "Check signs on the ground for who owns it before you go."}
+        {outside
+          ? "Check local maps and rules for who owns it before you go."
+          : use === "hunt"
+            ? "Confirm the ground is mapped as public and read the state's hunting rules before you go."
+            : "Check signs on the ground for who owns it before you go."}
       </p>
     );
   }
-  const { headline, detail } = describeLandStatus(status, use);
+  const { headline, detail } = describeLandStatus(status, use, geodata.coordinates);
   return (
     <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
       <p className="text-sm font-semibold text-[var(--foreground)]">{headline}</p>
@@ -327,17 +330,19 @@ function LandBox({ geodata, check, use = "hunt" }: { geodata: GeodataResult; che
 
 /** Low passes in nearby ridges, from bare-earth elevation. */
 function SaddleBox({ check, saddles }: { check: SaddleCheck; saddles: Saddle[] }) {
-  if (check === "idle" || check === "outside") return null;
+  if (check === "idle") return null;
   const status =
     check === "checking"
       ? "Looking for saddles in the ridges nearby…"
       : check === "offline"
         ? "Saddles need signal to look up."
-        : check === "failed"
-          ? "Couldn't read the elevation data for saddles just now."
-          : saddles.length === 0
-            ? "No clear saddles within about half a mile."
-            : null;
+        : check === "outside"
+          ? "Saddles come from USGS 3DEP elevation, which covers the US only."
+          : check === "failed"
+            ? "Couldn't read the elevation data for saddles just now."
+            : saddles.length === 0
+              ? "No clear saddles within about half a mile."
+              : null;
   return (
     <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
       <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">Saddles nearby</div>
@@ -371,7 +376,7 @@ function ViewBox({ check, view, onRun }: { check: ViewCheck; view: Viewshed | nu
       : check === "offline"
         ? "The view check needs signal."
         : check === "outside"
-          ? "The view check uses USGS 3DEP elevation, which covers the US."
+          ? "The view check uses USGS 3DEP elevation, which covers the US only."
           : check === "failed"
             ? "Couldn't read the elevation data for the view just now."
             : null;

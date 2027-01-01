@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { Coordinates } from "@/types";
-import { isInsideUs3depBounds } from "@/lib/map-layers";
+import { isInOrNearUs } from "@/lib/us-territory";
 import { getSpotGrid, spotGridKey } from "@/lib/spot-grid";
 import { computeViewshed, type Viewshed } from "@/lib/viewshed";
 
@@ -32,7 +32,7 @@ export function useViewshed(coords: Coordinates | null): {
 
   const run = useCallback(() => {
     if (!coords || !key) return;
-    if (!isInsideUs3depBounds(coords.lat, coords.lng)) {
+    if (!isInOrNearUs(coords.lat, coords.lng)) {
       setState({ key, check: "outside", view: null });
       return;
     }
