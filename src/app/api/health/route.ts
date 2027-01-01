@@ -1,5 +1,7 @@
+import { fetchOverpass } from "@/lib/overpass";
 import { NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
+import { FIRMS_ACTIVE_SOURCES, isFirmsSourceCurrent } from "@/lib/nasa-firms";
 
 interface ProviderStatus {
   status: "ok" | "slow" | "down";
@@ -74,6 +76,11 @@ async function buildHealthStatus(): Promise<HealthResponse> {
     // Seismic
     ["usgs-seismic", () => checkUSGSSeismic()],
   ];
+
+  const firmsKey = process.env.NASA_FIRMS_MAP_KEY;
+  if (firmsKey) {
+    checks.push(["nasa-firms", () => checkFirms(firmsKey)]);
+  }
 
   await Promise.all(
     checks.map(async ([name, checkFn]) => {
@@ -162,13 +169,51 @@ const checkGDACSAlerts = () => probe("GDACS", "https://www.gdacs.org/gdacsapi/ap
 const checkOpenStreetMap = () =>
   probe("OpenStreetMap", "https://api.openstreetmap.org/api/0.6/capabilities");
 
-const checkOverpass = () => probe("Overpass", "https://overpass-api.de/api/status");
+/**
+ * Asks the servers the app uses for one map node, the way the app asks. The
+ * status pages can say "ok" while queries fail, so this runs a real query. One
+ * working server is enough, because lookups move on to the next one.
+ */
+const checkOverpass = async () => {
+  const start = Date.now();
+  const seattle = { lat: 47.6, lng: -122.3 };
+  await fetchOverpass("[out:json][timeout:3];node(1);out ids;", 0, { near: seattle, hedgeMs: 700 });
+  return Date.now() - start;
+};
 
 const checkUSGSSeismic = () =>
   probe(
     "USGS seismic design maps",
     "https://earthquake.usgs.gov/ws/designmaps/asce7-22.json?latitude=38&longitude=-120&riskCategory=II&siteClass=D&title=GeoSight%20health",
   );
+
+/**
+ * FIRMS keeps answering for a satellite that has been switched off, with empty
+ * tables, so this looks at the newest date each one has instead of the status.
+ * The messages never include the URL, which holds the key.
+ */
+async function checkFirms(apiKey: string): Promise<number> {
+  const start = Date.now();
+  let csv: string;
+  try {
+    const response = await fetch(
+      `https://firms.modaps.eosdis.nasa.gov/api/data_availability/csv/${apiKey}/ALL`,
+      {
+        headers: { "User-Agent": HEALTH_USER_AGENT },
+        cache: "no-store",
+        signal: AbortSignal.timeout(3000),
+      },
+    );
+    csv = response.ok ? await response.text() : "";
+  } catch {
+    throw new Error("NASA FIRMS unreachable");
+  }
+  const stale = FIRMS_ACTIVE_SOURCES.filter((source) => !isFirmsSourceCurrent(csv, source, new Date()));
+  if (stale.length > 0) {
+    throw new Error(`NASA FIRMS has no recent data from ${stale.join(" or ")}`);
+  }
+  return Date.now() - start;
+}
 
 export async function GET() {
   try {

@@ -929,25 +929,38 @@ export interface EarthquakeHistorySummary {
   yearsSearched: number;
 }
 
+export interface PastFire {
+  name: string;
+  year: number;
+  /** Size of the whole fire, including any part outside the search radius. */
+  acres: number;
+}
+
 export interface FireSeasonYear {
   year: number;
-  detectionCount: number;
-  maxBrightnessK: number | null;
-  gdacsAlerts: number;
+  /** Null when that year didn't load. Zero means none are on the fire maps. */
+  fireCount: number | null;
+  acres: number | null;
 }
 
 export interface FireHistorySummary {
+  /** Oldest first, the current year last. */
   byYear: FireSeasonYear[];
   hotYears: number[];
-  totalDetections: number;
+  largestFires: PastFire[];
+  totalFires: number;
   yearsSearched: number;
+  firstYear: number;
+  lastYear: number;
+  radiusMiles: number;
+  minAcres: number;
   /**
-   * "ok" when every year came back, "partial" when some years failed,
-   * "unavailable" when none did (no key, or NASA FIRMS refused every call).
-   * A failed year is listed in unavailableYears, never counted as zero fires.
+   * "ok" when every year came back, "partial" when some failed, "unavailable"
+   * when all did, and "not_covered" where GeoSight has no fire maps (outside the
+   * United States). Only "ok" and "partial" say anything about fires.
    */
-  status?: "ok" | "partial" | "unavailable";
-  unavailableYears?: number[];
+  status: "ok" | "partial" | "unavailable" | "not_covered";
+  unavailableYears: number[];
 }
 
 // ---------------------------------------------------------------------------
