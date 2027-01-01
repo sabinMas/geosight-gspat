@@ -2,6 +2,7 @@ import {
   buildCatalogQueryUrl,
   buildElevationImageUrl,
   describeSpotSurvey,
+  fetchLidarTerrain,
   formatResolution,
   lidarTerrainFrom,
   mergeLidarTerrain,
@@ -135,8 +136,62 @@ describe("describeSpotSurvey", () => {
     expect(describeSpotSurvey(null, "none")).toBe("No 1 m LiDAR found here");
   });
 
+  it("doesn't call it a no when USGS didn't answer", () => {
+    expect(describeSpotSurvey(tenMeter, "failed")).toBe("Couldn't reach USGS to check for LiDAR");
+    expect(describeSpotSurvey(null, "failed")).toBe("Couldn't reach USGS to check for LiDAR");
+  });
+
   it("says nothing when the check isn't known", () => {
     expect(describeSpotSurvey(tenMeter, "unknown")).toBeNull();
     expect(describeSpotSurvey(null, "lidar")).toBeNull();
+  });
+});
+
+describe("fetchLidarTerrain", () => {
+  const spot = { lat: 47.38, lng: -121.69 };
+  const realFetch = global.fetch;
+  beforeEach(() => {
+    jest.spyOn(console, "warn").mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    global.fetch = realFetch;
+    jest.restoreAllMocks();
+  });
+
+  const answer = (image: () => Response | Promise<Response>, query: () => Response | Promise<Response>) => {
+    const mock = jest.fn(async (url: RequestInfo | URL) => (String(url).includes("/exportImage") ? image() : query()));
+    global.fetch = mock as unknown as typeof fetch;
+    return mock;
+  };
+  const goodImage = () => new Response(tiff(plane, 3, 3));
+  const json = (body: unknown, status = 200) => () => new Response(JSON.stringify(body), { status });
+  const timeout = () => Promise.reject(new Error("timed out"));
+
+  it("finds LiDAR, or says none only when the USGS catalog answered", async () => {
+    answer(goodImage, json(catalog));
+    await expect(fetchLidarTerrain(spot)).resolves.toMatchObject({ status: "lidar", terrain: { surveyYear: 2021 } });
+    answer(goodImage, json(tenMeterOnly));
+    await expect(fetchLidarTerrain(spot)).resolves.toEqual({ status: "none" });
+    answer(timeout, json({ features: [] }));
+    await expect(fetchLidarTerrain(spot)).resolves.toEqual({ status: "none" });
+  });
+
+  it("reports a failed check when USGS times out or errors", async () => {
+    answer(timeout, timeout);
+    await expect(fetchLidarTerrain(spot)).resolves.toEqual({ status: "failed" });
+    answer(goodImage, json({}, 503));
+    await expect(fetchLidarTerrain(spot)).resolves.toEqual({ status: "failed" });
+    // ArcGIS puts its own errors in a 200.
+    answer(goodImage, json({ error: { code: 500, message: "Error performing query operation" } }));
+    await expect(fetchLidarTerrain(spot)).resolves.toEqual({ status: "failed" });
+    // The catalog lists LiDAR here but the elevation never came.
+    answer(timeout, json(catalog));
+    await expect(fetchLidarTerrain(spot)).resolves.toEqual({ status: "failed" });
+  });
+
+  it("doesn't ask USGS about Banff", async () => {
+    const mock = answer(goodImage, json(catalog));
+    await expect(fetchLidarTerrain({ lat: 51.18, lng: -115.57 })).resolves.toEqual({ status: "none" });
+    expect(mock).not.toHaveBeenCalled();
   });
 });

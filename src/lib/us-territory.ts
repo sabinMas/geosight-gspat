@@ -169,6 +169,42 @@ function pointInRing(lng: number, lat: number, ring: Ring) {
   return inside;
 }
 
+/** How far the simplified outline can sit from the real border. */
+const OUTLINE_SLACK_KM = 20;
+const KM_PER_DEGREE = 111.32;
+
+function kmToSegment(
+  lat: number,
+  lng: number,
+  [lngA, latA]: readonly [number, number],
+  [lngB, latB]: readonly [number, number],
+) {
+  const kmPerLng = KM_PER_DEGREE * Math.cos((lat * Math.PI) / 180);
+  const ax = (lngA - lng) * kmPerLng;
+  const ay = (latA - lat) * KM_PER_DEGREE;
+  const dx = (lngB - lngA) * kmPerLng;
+  const dy = (latB - latA) * KM_PER_DEGREE;
+  const length2 = dx * dx + dy * dy;
+  const t = length2 === 0 ? 0 : Math.min(1, Math.max(0, -(ax * dx + ay * dy) / length2));
+  return Math.hypot(ax + t * dx, ay + t * dy);
+}
+
+/**
+ * In the US, or close enough to the outline that it could be. Use this before
+ * telling someone a US-only source doesn't cover their spot: the outline
+ * leaves out real US ground such as Niagara Falls NY, Calais ME, Eagle Pass
+ * TX and part of Big Bend. Banff and most of northern Mexico are well clear.
+ */
+export function isInOrNearUs(lat: number, lng: number) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+  return (
+    isInUsTerritory(lat, lng) ||
+    US_RINGS.some((ring) =>
+      ring.some((point, i) => kmToSegment(lat, lng, point, ring[(i + 1) % ring.length]) <= OUTLINE_SLACK_KM),
+    )
+  );
+}
+
 export function isInUsTerritory(lat: number, lng: number) {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
   return US_RINGS.some((ring) => pointInRing(lng, lat, ring));

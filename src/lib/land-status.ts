@@ -1,4 +1,4 @@
-import { isInsideUs3depBounds } from "@/lib/map-layers";
+import { isInOrNearUs, isInUsTerritory } from "@/lib/us-territory";
 import type { Coordinates, GeodataResult } from "@/types";
 
 /**
@@ -177,7 +177,7 @@ export async function fetchLandStatus(center: Coordinates, timeoutMs = 15_000): 
 
 /** True until this device has looked up PAD-US for a US spot. */
 export function needsLandStatus(geodata: GeodataResult | null | undefined, center: Coordinates) {
-  return Boolean(geodata) && !geodata?.landStatus && isInsideUs3depBounds(center.lat, center.lng);
+  return Boolean(geodata) && !geodata?.landStatus && isInOrNearUs(center.lat, center.lng);
 }
 
 export function mergeLandStatus(geodata: GeodataResult, landStatus: LandStatus): GeodataResult {
@@ -197,12 +197,16 @@ export type LandUse = "hunt" | "trail";
 export function describeLandStatus(
   status: LandStatus,
   use: LandUse = "hunt",
+  spot: Coordinates | null = null,
 ): { headline: string; detail: string | null } {
   const unit = status.units[0];
   if (!unit) {
     return {
       headline: "Not mapped as public land in PAD-US",
-      detail: "Treat it as private unless you know otherwise.",
+      detail:
+        spot && !isInUsTerritory(spot.lat, spot.lng)
+          ? "This spot is at the edge of the US, and PAD-US covers the US only. Treat it as private unless you know otherwise."
+          : "Treat it as private unless you know otherwise.",
     };
   }
   const where = [unit.name, unit.manager].filter(Boolean).join(" · ");

@@ -12,7 +12,6 @@ import {
   US_3DEP_BOUNDS,
   USGS_ATTRIBUTION,
   basemapStyle,
-  isInsideUs3depBounds,
   lidarSourceId,
   lidarTileUrl,
   overlayTileUrl,
@@ -44,6 +43,7 @@ import {
   describeWalkingPace,
   walkingRingLabels,
 } from "@/lib/walking-rings";
+import { isInOrNearUs } from "@/lib/us-territory";
 import { USER_ACCURACY_SOURCE_ID, accuracyCircle, type UserFix } from "@/lib/way-back";
 
 interface MapLibreMapProps {
@@ -52,6 +52,8 @@ interface MapLibreMapProps {
   globeViewMode: GlobeViewMode;
   /** Survey year and resolution under the selected spot, when known. */
   spotSurvey?: string | null;
+  /** Set when USGS didn't answer the LiDAR check, to ask it again. */
+  onRetrySurvey?: () => void;
   /** Ground slope at the selected spot, for walking-time rings. */
   spotSlopeDegrees?: number | null;
   /** Live GPS fix while the phone is following the user, drawn as a blue dot. */
@@ -327,6 +329,7 @@ export function MapLibreMap({
   selectedRegion,
   globeViewMode,
   spotSurvey = null,
+  onRetrySurvey,
   spotSlopeDegrees = null,
   userFix = null,
   onPointSelect,
@@ -686,7 +689,7 @@ export function MapLibreMap({
     );
   }, []);
 
-  const insideUs = isInsideUs3depBounds(selectedPoint.lat, selectedPoint.lng);
+  const insideUs = isInOrNearUs(selectedPoint.lat, selectedPoint.lng);
   const swipeNeedsZoom = swipeOn && zoom < 6;
   const anyOverlay = overlays.length > 0;
   const layerCount =
@@ -766,6 +769,15 @@ export function MapLibreMap({
                       ? `Your spot: ${spotSurvey}.`
                       : "1 m LiDAR where flown, otherwise about 10 m."}
               </span>
+              {onRetrySurvey && insideUs && !swipeNeedsZoom ? (
+                <button
+                  type="button"
+                  onClick={onRetrySurvey}
+                  className="min-h-11 rounded-full bg-white/15 px-4 font-semibold"
+                >
+                  Try again
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => setSwipeOn(false)}
@@ -865,6 +877,15 @@ export function MapLibreMap({
                 <span className="mb-1 block font-semibold text-[var(--foreground)]">
                   Your spot: {spotSurvey}.
                 </span>
+              ) : null}
+              {onRetrySurvey && insideUs ? (
+                <button
+                  type="button"
+                  onClick={onRetrySurvey}
+                  className="mb-1 block min-h-11 rounded-full border border-[color:var(--border-soft)] px-4 font-semibold text-[var(--foreground)]"
+                >
+                  Try again
+                </button>
               ) : null}
               {LIDAR_SOURCE_NOTE} They show once you zoom in past county level.
             </p>

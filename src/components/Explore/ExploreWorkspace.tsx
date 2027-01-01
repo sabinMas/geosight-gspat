@@ -2111,6 +2111,7 @@ export function ExploreWorkspace() {
                   selectedRegion={state.selectedRegion}
                   globeViewMode={state.globeViewMode}
                   spotSurvey={describeSpotSurvey(data.geodata?.terrainDerivatives, data.lidarCheck)}
+                  onRetrySurvey={data.lidarCheck === "failed" ? data.retryLidarCheck : undefined}
                   spotSlopeDegrees={data.geodata?.terrainDerivatives?.slopeDegrees ?? null}
                   userFix={userFix}
                   onPointSelect={(coords) => {
@@ -2127,6 +2128,7 @@ export function ExploreWorkspace() {
                       selectedRegion={state.selectedRegion}
                       globeViewMode={state.globeViewMode}
                       spotSurvey={describeSpotSurvey(data.geodata?.terrainDerivatives, data.lidarCheck)}
+                      onRetrySurvey={data.lidarCheck === "failed" ? data.retryLidarCheck : undefined}
                       spotSlopeDegrees={data.geodata?.terrainDerivatives?.slopeDegrees ?? null}
                       userFix={userFix}
                       onPointSelect={(coords) => {
