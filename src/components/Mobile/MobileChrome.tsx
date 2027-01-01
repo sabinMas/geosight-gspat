@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ChevronLeft,
@@ -12,6 +12,7 @@ import {
   Navigation2,
   Sparkles,
   WifiOff,
+  X,
 } from "lucide-react";
 import { SearchBar } from "@/components/Shell/SearchBar";
 import { MobileBottomSheet } from "@/components/Mobile/MobileBottomSheet";
@@ -23,6 +24,8 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { BRIEF_TABS, defaultBriefTab, type BriefTab } from "@/lib/brief-tabs";
 import type { LandCheck } from "@/lib/land-status";
+import { findSavedBrief } from "@/lib/offline-briefs";
+import { describeFollowing, locateAction } from "@/lib/phone-locate";
 import { NO_BRIEF_WATCH, watchBrief, type SheetSnap } from "@/lib/phone-sheet";
 import {
   arrowRotation,
@@ -54,7 +57,7 @@ interface MobileChromeProps {
   spot?: Coordinates | null;
   /** Every GPS fix while following, with its accuracy; null when following stops. */
   onUserPositionChange?: (fix: UserFix | null) => void;
-  /** Called with the first GPS fix after the user taps the locate button. */
+  /** Called with the user's position when it should become the spot. */
   onUseMyLocation?: (coords: Coordinates) => void;
   onOpenChat: () => void;
   geodata?: GeodataResult | null;
@@ -117,10 +120,17 @@ export function MobileChrome({
   }, []);
   const [tracking, setTracking] = useState(false);
   const [locateMessage, setLocateMessage] = useState<string | null>(null);
+  /** "Following you… Brief here instead", while a spot somewhere else is open. */
+  const [followNoteOpen, setFollowNoteOpen] = useState(false);
   const [fix, setFix] = useState<UserFix | null>(null);
   const watchId = useRef<number | null>(null);
   const awaitingFirstFix = useRef(false);
   const online = useOnlineStatus();
+  // Read when the first fix lands, which can be well after the tap.
+  const openSpotRef = useRef<Coordinates | null>(null);
+  useEffect(() => {
+    openSpotRef.current = locationReady ? spot : null;
+  }, [locationReady, spot]);
 
   const stopTracking = useCallback(() => {
     if (watchId.current !== null && typeof navigator !== "undefined") {
@@ -128,6 +138,7 @@ export function MobileChrome({
       watchId.current = null;
     }
     setTracking(false);
+    setFollowNoteOpen(false);
     setFix(null);
     onUserPositionChange?.(null);
   }, [onUserPositionChange]);
@@ -151,12 +162,15 @@ export function MobileChrome({
         if (awaitingFirstFix.current) {
           awaitingFirstFix.current = false;
           setLocateMessage(null);
-          onUseMyLocation?.(coords);
+          const action = locateAction(nextFix, openSpotRef.current);
+          if (action === "brief") onUseMyLocation?.(coords);
+          setFollowNoteOpen(action === "offer");
         }
       },
       (positionError) => {
         awaitingFirstFix.current = false;
         setTracking(false);
+        setFollowNoteOpen(false);
         setFix(null);
         onUserPositionChange?.(null);
         if (watchId.current !== null) {
@@ -165,7 +179,7 @@ export function MobileChrome({
         watchId.current = null;
         setLocateMessage(
           positionError.code === positionError.PERMISSION_DENIED
-            ? "Location is off for this site. Allow it in your browser settings to brief where you stand."
+            ? "Location is off for this site. Allow it in your browser settings to see where you are."
             : "Couldn't get a GPS fix. Try again with a clearer view of the sky.",
         );
       },
@@ -180,6 +194,16 @@ export function MobileChrome({
   const wayToSpot = tracking && fix && spot && locationReady ? describeWayToSpot(fix, spot) : null;
   const wayBack =
     wayToSpot && fix ? [wayToSpot, describeAccuracy(fix.accuracyM)].filter(Boolean).join(" · ") : null;
+  const followNoteShown = followNoteOpen && fix !== null;
+  // With no signal, only offer a brief here if one is saved on this phone.
+  const fixLat = fix ? Number(fix.lat.toFixed(3)) : null;
+  const fixLng = fix ? Number(fix.lng.toFixed(3)) : null;
+  const canBriefHere = useMemo(
+    () =>
+      online ||
+      (followNoteShown && fixLat !== null && fixLng !== null && findSavedBrief(fixLat, fixLng) !== null),
+    [online, followNoteShown, fixLat, fixLng],
+  );
   const compassHeading = useCompassHeading(tracking);
   // Point the arrow with the compass, or with the direction of travel while walking.
   const facing = compassHeading ?? fix?.headingDeg ?? null;
@@ -333,7 +357,7 @@ export function MobileChrome({
         </div>
       </div>
 
-      {!online || locateMessage ? (
+      {!online || locateMessage || followNoteShown ? (
         <div className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+3.75rem)] z-30 flex flex-col items-center gap-2 px-3">
           {!online ? (
             <div
@@ -352,6 +376,35 @@ export function MobileChrome({
             >
               {locateMessage}
             </button>
+          ) : null}
+          {followNoteShown ? (
+            <div className="pointer-events-auto flex max-w-sm items-start gap-1 rounded-2xl bg-[var(--background-elevated)] py-1 pl-4 pr-1 text-sm text-[var(--foreground)] shadow-[var(--shadow-panel)]">
+              <div className="min-w-0 flex-1 py-2">
+                <p role="status">
+                  {describeFollowing({ canBriefHere, onGlobe: mapEngine === "cesium" })}
+                </p>
+                {canBriefHere ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFollowNoteOpen(false);
+                      onUseMyLocation?.({ lat: fix.lat, lng: fix.lng });
+                    }}
+                    className="mt-2 min-h-11 rounded-full border border-[color:var(--border-strong)] px-4 font-semibold"
+                  >
+                    Brief here instead
+                  </button>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                onClick={() => setFollowNoteOpen(false)}
+                aria-label="Dismiss"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
           ) : null}
         </div>
       ) : null}
@@ -375,7 +428,13 @@ export function MobileChrome({
       <button
         type="button"
         onClick={() => (tracking ? stopTracking() : startTracking())}
-        aria-label={tracking ? "Stop following my location" : "Brief where I'm standing"}
+        aria-label={
+          tracking
+            ? "Stop following my location"
+            : locationReady
+              ? "Show where I am"
+              : "Brief where I'm standing"
+        }
         className={cn(
           "fixed right-3 z-30 flex h-12 w-12 items-center justify-center rounded-full border bg-[var(--background-elevated)] shadow-[var(--shadow-panel)] transition",
           "bottom-[calc(var(--phone-controls)+1rem)]",
