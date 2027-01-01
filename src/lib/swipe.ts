@@ -13,13 +13,18 @@ export function clampSwipe(percent: number): number {
   return Math.min(SWIPE_MAX, Math.max(SWIPE_MIN, percent));
 }
 
-/** Divider position under a pointer, given the map's bounding box. */
+/**
+ * Divider position under a pointer, given the map's bounding box. `open` is the
+ * part of the map nothing covers, so the handle can't be dropped under a panel.
+ */
 export function swipePercentFromPointer(
   clientX: number,
   rect: { left: number; width: number },
+  open: { left: number; width: number } = rect,
 ): number {
   if (rect.width <= 0) return SWIPE_DEFAULT;
-  return clampSwipe(((clientX - rect.left) / rect.width) * 100);
+  const x = Math.min(open.left + open.width, Math.max(open.left, clientX));
+  return clampSwipe(((x - rect.left) / rect.width) * 100);
 }
 
 /** Clip for the left-hand (forest) map: show everything left of the divider. */

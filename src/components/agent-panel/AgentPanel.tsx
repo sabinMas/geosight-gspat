@@ -45,13 +45,12 @@ function AgentPanelDrawer() {
       <div
         id="geosight-agent-panel"
         className={cn(
-          "fixed bottom-4 z-40 w-[420px] max-w-[calc(100vw-2rem)] transform-gpu transition-all duration-300 ease-out md:right-6",
-          rightPanelOpen ? "xl:right-[calc(380px+1rem)]" : "xl:right-16",
-          "right-4",
+          "map-frame fixed bottom-4 right-4 z-40 w-[420px] max-w-[calc(100vw-2rem)] transform-gpu transition-all duration-300 ease-out md:right-6 lg:right-[var(--map-right)]",
           panelOpen
             ? "translate-y-0 opacity-100"
             : "pointer-events-none translate-y-4 opacity-0",
         )}
+        data-right-panel={rightPanelOpen ? "open" : "closed"}
         aria-hidden={!panelOpen}
         inert={!panelOpen}
       >
@@ -92,11 +91,11 @@ function AgentPanelDrawer() {
           type="button"
           variant="secondary"
           className={cn(
-            // Phones use the Ask button in the bottom sheet instead.
-            "fixed bottom-4 z-50 hidden h-12 rounded-full lg:inline-flex border border-[color:var(--border-soft)] bg-[var(--surface-overlay-light)] px-4 shadow-[var(--shadow-panel)] transition-all duration-300 ease-out md:px-5 backdrop-blur-lg",
-            rightPanelOpen ? "xl:right-[calc(380px+1rem)]" : "xl:right-16",
-            "right-4",
+            // Phones use the Ask button in the bottom sheet instead. On a
+            // computer it sits above the location card and under the 2D/3D switch.
+            "map-frame fixed z-50 hidden h-12 lg:bottom-[calc(5rem+var(--map-tour-card))] lg:right-[var(--map-right)] xl:bottom-[calc(6rem+var(--map-tour-card))] rounded-full lg:inline-flex border border-[color:var(--border-soft)] bg-[var(--surface-overlay-light)] px-4 shadow-[var(--shadow-panel)] transition-all duration-300 ease-out md:px-5 backdrop-blur-lg",
           )}
+          data-right-panel={rightPanelOpen ? "open" : "closed"}
           onClick={() => {
             if (panelOpen) setPanelOpen(false);
             openChat();

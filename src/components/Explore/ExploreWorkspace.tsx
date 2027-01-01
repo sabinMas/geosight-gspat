@@ -244,6 +244,10 @@ export function ExploreWorkspace() {
   useEffect(() => {
     setWebglAvailable(browserSupportsWebGL());
   }, []);
+  /** The 3D globe couldn't start, so the 2D map stands in for it. */
+  const [globeFailed, setGlobeFailed] = useState(false);
+  const [globeTry, setGlobeTry] = useState(0);
+  const flatMap = state.mapEngine === "maplibre" || globeFailed;
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [keyboardShortcutsOpen, setKeyboardShortcutsOpen] = useState(false);
   const [toolReferenceOpen, setToolReferenceOpen] = useState(false);
@@ -313,6 +317,19 @@ export function ExploreWorkspace() {
       setTimeout(() => setCopiedLink(false), 2000);
     });
   }, []);
+
+  const { setMapEngine } = state;
+  const showMap = useCallback(
+    (engine: "cesium" | "maplibre") => {
+      // Pressing 3D again after the globe failed gives it another go.
+      if (globeFailed) {
+        setGlobeFailed(false);
+        setGlobeTry((current) => current + 1);
+      }
+      setMapEngine(engine);
+    },
+    [globeFailed, setMapEngine],
+  );
 
   const [workspaceNotice, setWorkspaceNotice] = useState<{
     tone: "info" | "warning";
@@ -1811,7 +1828,11 @@ export function ExploreWorkspace() {
   );
 
   return (
-    <div className="fixed inset-0 flex flex-col overflow-hidden bg-[var(--background)]">
+    <div
+      className="map-frame fixed inset-0 flex flex-col overflow-hidden bg-[var(--background)]"
+      data-left-panel={desktopSidebarOpen ? "open" : "closed"}
+      data-right-panel={desktopRightPanelOpen ? "open" : "closed"}
+    >
       <h1 className="sr-only">
         {state.locationReady ? state.selectedLocationName : "GeoSight map"}
       </h1>
@@ -2126,6 +2147,8 @@ export function ExploreWorkspace() {
                 />
               ) : (
                 <GlobeErrorBoundary
+                  key={globeTry}
+                  onError={() => setGlobeFailed(true)}
                   fallback={
                     <MapLibreMap
                       selectedPoint={state.selectedPoint}
@@ -2187,13 +2210,13 @@ export function ExploreWorkspace() {
           </ClientErrorBoundary>
 
           {/* Globe controls — pill cluster bottom-right (desktop only) */}
-          <div className="absolute bottom-12 right-4 z-20 hidden flex-col overflow-hidden rounded-[2rem] border border-[color:var(--border-soft)] bg-[var(--surface-overlay)] shadow-[var(--shadow-panel)] backdrop-blur-xl lg:flex">
+          <div className="absolute bottom-[calc(var(--map-floor)+3.75rem)] right-[var(--map-right)] z-20 hidden flex-col overflow-hidden rounded-[2rem] border border-[color:var(--border-soft)] bg-[var(--surface-overlay)] shadow-[var(--shadow-panel)] backdrop-blur-xl lg:flex">
             <button
               type="button"
               aria-pressed={state.mapEngine === "cesium"}
               aria-label="Switch to 3D globe"
               title="3D globe (Cesium)"
-              onClick={() => state.setMapEngine("cesium")}
+              onClick={() => showMap("cesium")}
               className={cn(
                 "flex h-11 w-11 items-center justify-center transition duration-150",
                 state.mapEngine === "cesium"
@@ -2209,7 +2232,7 @@ export function ExploreWorkspace() {
               aria-pressed={state.mapEngine === "maplibre"}
               aria-label="Switch to 2D map"
               title="2D flat map (MapLibre)"
-              onClick={() => state.setMapEngine("maplibre")}
+              onClick={() => showMap("maplibre")}
               className={cn(
                 "flex h-11 w-11 items-center justify-center transition duration-150",
                 state.mapEngine === "maplibre"
@@ -2227,14 +2250,12 @@ export function ExploreWorkspace() {
             globeViewMode={state.globeViewMode}
             onChange={state.setGlobeViewMode}
             subsurfaceRenderMode={state.subsurfaceRenderMode}
-            sidebarOpen={desktopSidebarOpen}
           />
           <DataLayers
             layers={state.layers}
             onChange={state.setLayers}
             open={layersPanelOpen}
             onOpenChange={setLayersPanelOpen}
-            rightPanelOpen={desktopRightPanelOpen}
             importedLayers={state.importedLayers}
             activeImportedLayerId={state.activeImportedLayerId}
             onToggleImportedLayerVisibility={state.toggleImportedLayerVisibility}
@@ -2273,12 +2294,10 @@ export function ExploreWorkspace() {
             />
           ) : null}
 
-          <div className={cn(
-            "absolute top-1/2 -translate-y-1/2 z-20 hidden lg:block transition-all duration-300 ease-out",
-            desktopSidebarOpen ? "xl:left-[21rem]" : "xl:left-16",
-            "left-4",
-          )} data-walkthrough="drawing-tools">
-            <div className="rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--surface-overlay-light)] px-2.5 py-3 shadow-[var(--shadow-panel)] backdrop-blur-lg flex flex-col items-center gap-2">
+          {/* Centred between the Map Style button and the LiDAR button; it scrolls
+              on a short screen instead of covering them. */}
+          <div className="pointer-events-none absolute bottom-[calc(var(--map-floor)+10.25rem)] left-[var(--map-left)] top-[4.5rem] z-20 hidden items-center transition-all duration-300 ease-out lg:flex">
+            <div data-walkthrough="drawing-tools" className="pointer-events-auto max-h-full overflow-y-auto scrollbar-thin rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--surface-overlay-light)] px-2.5 py-3 shadow-[var(--shadow-panel)] backdrop-blur-lg flex flex-col items-center gap-2">
               <DrawingToolbar
                 drawingTool={state.drawingTool}
                 onSelectTool={state.setDrawingTool}
@@ -2326,9 +2345,9 @@ export function ExploreWorkspace() {
             </div>
           ) : null}
 
-          {/* Cursor coordinates — left of location card */}
-          {state.selectedPoint && (
-            <div className="absolute bottom-4 left-4 z-20 hidden lg:flex items-center gap-2 rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--surface-panel)] px-4 py-2.5 shadow-[var(--shadow-panel)] backdrop-blur-lg text-xs text-[var(--muted-foreground)] tabular-nums">
+          {/* The spot's coordinates on the 2D map; the 3D globe has its own readout there */}
+          {state.selectedPoint && flatMap && (
+            <div className="absolute bottom-[var(--map-floor)] left-[var(--map-left)] z-20 hidden lg:flex items-center gap-2 rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--surface-panel)] px-4 py-2.5 shadow-[var(--shadow-panel)] backdrop-blur-lg text-xs text-[var(--muted-foreground)] tabular-nums">
               <span>
                 {Math.abs(state.selectedPoint.lat).toFixed(4)}°{state.selectedPoint.lat >= 0 ? "N" : "S"}
               </span>
@@ -2346,8 +2365,9 @@ export function ExploreWorkspace() {
           {/* Floating location footer card */}
           {(state.locationReady || data.loading) ? (
             <div className={cn(
-              "absolute bottom-4 z-20 hidden lg:flex items-center gap-3",
-              "left-1/2 -translate-x-1/2",
+              "absolute bottom-8 z-20 hidden xl:flex items-center gap-3",
+              "left-[calc((100%+var(--map-left)-var(--map-right))/2)] -translate-x-1/2",
+              "max-w-[calc(100%-var(--map-left)-var(--map-right))]",
               "rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--surface-panel)] px-4 py-2.5 shadow-[var(--shadow-panel)] backdrop-blur-lg",
               "animate-in fade-in slide-in-from-bottom-2 duration-300",
             )}>
@@ -2408,20 +2428,20 @@ export function ExploreWorkspace() {
             id="evidence-panel"
             tabIndex={-1}
             className={cn(
-              "hidden flex-col border-t border-[color:var(--border-soft)] lg:flex",
-              "xl:absolute xl:right-0 xl:top-0 xl:bottom-0 xl:border-t-0 xl:border-l xl:overflow-y-auto",
-              "xl:bg-[var(--background)] xl:shadow-lg xl:z-20",
-              "xl:transition-all xl:duration-300 xl:ease-out",
+              "hidden flex-col border-[color:var(--border-soft)] lg:flex",
+              "lg:absolute lg:right-0 lg:top-0 lg:bottom-0 lg:border-l lg:overflow-y-auto",
+              "lg:bg-[var(--background)] lg:shadow-lg lg:z-20",
+              "lg:transition-all lg:duration-300 lg:ease-out",
               desktopRightPanelOpen
-                ? "xl:w-[380px]"
-                : "xl:w-16 xl:items-center"
+                ? "lg:w-[380px]"
+                : "lg:w-16 lg:items-center"
             )}
             role="region"
             aria-label="Analysis cards and workspace panels"
             data-demo-id="demo-panel"
           >
             {/* Collapse toggle button (desktop only) */}
-            <div className="hidden xl:flex shrink-0 justify-center px-2 py-2 border-b border-[color:var(--border-soft)]">
+            <div className="hidden lg:flex shrink-0 justify-center px-2 py-2 border-b border-[color:var(--border-soft)]">
               <Button
                 type="button"
                 variant="ghost"
@@ -2445,7 +2465,7 @@ export function ExploreWorkspace() {
       {/* ── Bottom bar for 1024 to 1279 wide. Phones have the sheet, wider screens the floating location card ── */}
       <footer
         role="toolbar"
-        className="hidden shrink-0 flex-col gap-3 border-t border-[color:var(--border-soft)] bg-[var(--background-elevated)] px-4 py-3 lg:flex xl:hidden"
+        className="hidden shrink-0 items-center gap-3 border-t border-[color:var(--border-soft)] bg-[var(--background-elevated)] px-4 py-3 lg:flex xl:hidden"
         aria-label="Workspace actions"
       >
         <div className="min-w-0 flex-1 xl:max-w-[28rem]" data-walkthrough="score-card" data-demo-id="demo-score">
@@ -2469,7 +2489,7 @@ export function ExploreWorkspace() {
           )}
         </div>
 
-        <div className="ml-auto flex flex-nowrap shrink-0 items-center gap-3 self-end xl:self-auto">
+        <div className="ml-auto flex flex-nowrap shrink-0 items-center gap-3">
           {data.sites.length > 0 && (
             <Link
               href="/saved"
@@ -2565,7 +2585,7 @@ export function ExploreWorkspace() {
       {workspaceNotice ? (
         <div
           className={cn(
-            "fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full border px-4 py-2 text-sm backdrop-blur-sm",
+            "fixed bottom-20 left-1/2 z-50 -translate-x-1/2 lg:left-[calc((100vw+var(--map-left)-var(--map-right))/2)] rounded-full border px-4 py-2 text-sm backdrop-blur-sm",
             workspaceNotice.tone === "warning"
               ? "border-[color:var(--warning-border)] bg-[var(--warning-soft)] text-[var(--warning-foreground)]"
               : "border-[color:var(--accent-strong)] bg-[var(--accent-soft)] text-[var(--accent-foreground)]",
@@ -2579,7 +2599,7 @@ export function ExploreWorkspace() {
 
       {data.rateLimitToast ? (
         <div
-          className="fixed bottom-36 left-1/2 z-50 -translate-x-1/2 rounded-full border border-[color:var(--warning-border)] bg-[var(--warning-soft)] px-4 py-2 text-sm text-[var(--warning-foreground)] backdrop-blur-sm"
+          className="fixed bottom-36 left-1/2 z-50 -translate-x-1/2 lg:left-[calc((100vw+var(--map-left)-var(--map-right))/2)] rounded-full border border-[color:var(--warning-border)] bg-[var(--warning-soft)] px-4 py-2 text-sm text-[var(--warning-foreground)] backdrop-blur-sm"
           role="status"
           aria-live="polite"
         >
@@ -2709,7 +2729,7 @@ export function ExploreWorkspace() {
         fieldAccessFailed={data.fieldAccessFailed}
         landCheck={data.landCheck}
         mapEngine={state.mapEngine}
-        onMapEngineChange={state.setMapEngine}
+        onMapEngineChange={showMap}
         keepSheetDown={discoveryShown || activeDemoScenario !== null}
         onOpenSavedBrief={(coords, name) => {
           state.setInitError(null);

@@ -39,6 +39,8 @@ export function GlobeLidarPanel({ viewerRef, viewerReady, hidden = false, forest
   const [swipeOn, setSwipeOn] = useState(false);
   const [swipePercent, setSwipePercent] = useState(SWIPE_DEFAULT);
   const frameRef = useRef<HTMLDivElement | null>(null);
+  /** The part of the map the side panels leave open. */
+  const openMapRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
 
   // Restore the saved choice after mount, to avoid an SSR mismatch.
@@ -73,13 +75,13 @@ export function GlobeLidarPanel({ viewerRef, viewerReady, hidden = false, forest
   const moveDivider = useCallback((clientX: number) => {
     const rect = frameRef.current?.getBoundingClientRect();
     if (!rect) return;
-    setSwipePercent(swipePercentFromPointer(clientX, rect));
+    setSwipePercent(swipePercentFromPointer(clientX, rect, openMapRef.current?.getBoundingClientRect()));
   }, []);
 
   if (hidden) return null;
 
   return (
-    <div ref={frameRef} className={cn("pointer-events-none absolute inset-0 z-20", panelOpen && "max-lg:z-[31]")}>
+    <div ref={frameRef} className={cn("pointer-events-none absolute inset-0 z-20", panelOpen && "z-[31]")}>
       {swipeOn ? (
         <>
           <div className="absolute inset-y-0 w-0" style={{ left: `${swipePercent}%` }}>
@@ -120,11 +122,11 @@ export function GlobeLidarPanel({ viewerRef, viewerReady, hidden = false, forest
               <span aria-hidden="true">⇆</span>
             </div>
           </div>
-          <div className="absolute inset-x-3 top-20 flex justify-between text-xs font-semibold text-white">
+          <div ref={openMapRef} className="absolute inset-x-3 top-20 flex justify-between lg:left-[var(--map-left)] lg:right-[var(--map-right)] lg:top-32 lg:pl-40 text-xs font-semibold text-white">
             <span className="rounded-full bg-black/60 px-3 py-1">Forest (satellite)</span>
             <span className="rounded-full bg-black/60 px-3 py-1">Bare earth (3DEP LiDAR)</span>
           </div>
-          <div className="absolute inset-x-0 top-28 flex justify-center px-3">
+          <div className="absolute inset-x-0 top-28 flex justify-center px-3 lg:left-[var(--map-left)] lg:right-[var(--map-right)] lg:top-40 lg:pl-40 lg:pr-0">
             <div className="pointer-events-auto flex items-center gap-2 rounded-full bg-black/65 py-1 pl-3 pr-1 text-xs text-white">
               <span>Bare earth covers the US. 1 m LiDAR where flown, otherwise about 10 m.</span>
               <button
@@ -139,11 +141,11 @@ export function GlobeLidarPanel({ viewerRef, viewerReady, hidden = false, forest
         </>
       ) : null}
 
-      <div className="absolute bottom-[calc(var(--phone-controls)+1rem)] left-4 flex flex-col items-start gap-2 lg:bottom-20">
+      <div className="absolute bottom-[calc(var(--phone-controls)+1rem)] left-4 flex flex-col items-start gap-2 lg:bottom-[calc(var(--map-floor)+6.75rem)] lg:left-[var(--map-left)]">
         {panelOpen ? (
           <div
             id="globe-lidar-panel"
-            className="pointer-events-auto max-h-[calc(100dvh-var(--phone-controls)-9rem)] w-[min(18rem,calc(100vw-2rem))] overflow-y-auto lg:max-h-[calc(100dvh-14rem)] rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-panel)] p-3 text-sm text-[var(--foreground)] shadow-xl backdrop-blur"
+            className="pointer-events-auto max-h-[calc(100dvh-var(--phone-controls)-9rem)] w-[min(18rem,calc(100vw-2rem))] overflow-y-auto lg:max-h-[calc(100dvh-23.5rem-var(--map-tour-card))] rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-panel)] p-3 text-sm text-[var(--foreground)] shadow-xl backdrop-blur"
           >
             <ul className="space-y-1">
               {LIDAR_OVERLAYS.map((overlay) => (

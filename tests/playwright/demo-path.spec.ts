@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { DEMO_SCENARIOS, demoStepsFor } from "@/lib/demo-scenarios";
 import { LIDAR_DISCOVERIES } from "@/lib/lidar-discoveries";
 import { answerBriefs } from "./phone-fixtures";
@@ -84,6 +84,92 @@ for (const view of ["3d", "2d"] as const) {
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
   });
 }
+
+test.describe("map controls on a computer", () => {
+  test.use({ serviceWorkers: "block" });
+
+  const spotUrl = (view: "2d" | "3d") =>
+    `/explore?lens=hunt-planner&lat=48.7207&lng=-120.6706&location=Harts%20Pass&view=${view}`;
+
+  test.beforeEach(async ({ page }) => {
+    await answerBriefs(page);
+  });
+
+  /** Buttons over the map, and the floating Ask button, that something else covers. */
+  const coveredControls = (page: Page) =>
+    page.evaluate(() => {
+      const buttons = Array.from(
+        document.querySelectorAll<HTMLButtonElement>(
+          '#main-content button, button[aria-controls="geosight-agent-panel"]',
+        ),
+      );
+      return buttons
+        .filter((button) => {
+          const box = button.getBoundingClientRect();
+          // The drawing tools scroll on a short screen; their first one stands for them.
+          const tools = button.closest('[data-walkthrough="drawing-tools"]');
+          if (box.width === 0 || button.disabled) return false;
+          if (tools && tools.querySelector("button") !== button) return false;
+          const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          return !top || !button.contains(top);
+        })
+        .map((button) => button.getAttribute("aria-label") ?? button.textContent ?? "?");
+    });
+
+  for (const view of ["3d", "2d"] as const) {
+    test(`nothing covers them on the ${view.toUpperCase()} view, side panels open or folded`, async ({ page }) => {
+      await page.goto(spotUrl(view));
+      const mapButton = page.getByRole("button", { name: view === "3d" ? /^LiDAR layers/ : /^Map layers/ });
+      const noMap = page.getByText(/can't draw maps|globe unavailable/i).first();
+      await expect(mapButton.or(noMap).first()).toBeVisible({ timeout: 90_000 });
+      await expect(page.locator('button[aria-controls="geosight-agent-panel"]')).toBeVisible({
+        timeout: 60_000,
+      });
+
+      const checkEverySize = async () => {
+        for (const [width, height] of [
+          [1024, 768],
+          [1280, 720],
+          [1440, 900],
+          [1920, 1080],
+        ]) {
+          await page.setViewportSize({ width, height });
+          await expect.poll(() => coveredControls(page), { timeout: 15_000, message: `at ${width}` }).toEqual([]);
+          // The map itself must have room too.
+          const map = await page.locator("#main-content").boundingBox();
+          expect(map?.height ?? 0).toBeGreaterThan(400);
+        }
+      };
+      await checkEverySize();
+      await page.getByRole("button", { name: "Collapse workspace panel" }).click();
+      await page.getByRole("button", { name: "Collapse evidence panel" }).click();
+      await checkEverySize();
+    });
+  }
+
+  test("the 2D/3D switch and the LiDAR button work with both side panels open", async ({ page }) => {
+    await page.goto(spotUrl("3d"));
+    const to2d = page.getByRole("button", { name: "Switch to 2D map" });
+    const to3d = page.getByRole("button", { name: "Switch to 3D globe" });
+    await expect(page.getByRole("button", { name: "Collapse workspace panel" })).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByRole("button", { name: "Collapse evidence panel" })).toBeVisible();
+
+    await expect(async () => {
+      await to2d.click({ timeout: 5_000 });
+      await expect(to2d).toHaveAttribute("aria-pressed", "true", { timeout: 2_000 });
+    }).toPass({ timeout: 60_000 });
+    await to3d.click();
+    await expect(to3d).toHaveAttribute("aria-pressed", "true");
+
+    const lidar = page.getByRole("button", { name: /^LiDAR layers/ });
+    const noGlobe = page.getByText(/can't draw maps|globe unavailable/i).first();
+    await expect(lidar.or(noGlobe).first()).toBeVisible({ timeout: 60_000 });
+    test.skip(!(await lidar.isVisible()), "This browser can't draw the 3D globe.");
+    await lidar.click();
+    await expect(lidar).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByText("Forest vs bare earth")).toBeVisible();
+  });
+});
 
 test.describe("the brief on a phone", () => {
   test.use({ serviceWorkers: "block" });
