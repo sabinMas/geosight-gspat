@@ -52,6 +52,8 @@ interface MobileChromeProps {
   lookingUp?: boolean;
   /** Why that place didn't open, in plain words. */
   lookupError?: string | null;
+  /** Goes up with each picked spot; see SearchBar. */
+  pickCount?: number;
   /** Called when the person edits the search text. */
   onSearchEdit?: () => void;
   /** The selected spot, for the "way back" line while following your position. */
@@ -85,6 +87,7 @@ export function MobileChrome({
   lookupQuery = "",
   lookingUp = false,
   lookupError = null,
+  pickCount,
   onSearchEdit,
   spot = null,
   onUserPositionChange,
@@ -354,6 +357,7 @@ export function MobileChrome({
             compact
             placeholder="Search a place"
             submitLabel="Go"
+            pickCount={pickCount}
             syncValue={locationReady ? locationName : lookupQuery}
             onLocate={onLocate}
             onEdit={onSearchEdit}

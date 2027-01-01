@@ -1997,6 +1997,7 @@ export function ExploreWorkspace() {
           <SearchBar
             compact
             submitLabel={state.locationReady ? "Update" : "Analyze"}
+            pickCount={state.pickCount}
             syncValue={
               state.locationReady
                 ? state.selectedLocationDisplayName
@@ -2786,6 +2787,7 @@ export function ExploreWorkspace() {
         lookupQuery={state.init.locationQuery}
         lookingUp={state.initStatus === "resolving"}
         lookupError={state.initError}
+        pickCount={state.pickCount}
         onSearchEdit={() => state.setInitError(null)}
         onOpenChat={() => {
           primeAgent("geo-analyst");

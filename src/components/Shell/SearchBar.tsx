@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, KeyboardEvent, useCallback, useEffect, useId, useState } from "react";
+import { FormEvent, KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Crosshair, Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,6 +34,8 @@ interface SearchBarProps {
   onEdit?: () => void;
   onSearchFallback?: (query: string) => Promise<{ handled: boolean; error?: string }>;
   placeholder?: string;
+  /** Goes up with each picked spot, so a slow search can't replace one picked while it ran. */
+  pickCount?: number;
   submitLabel?: string;
   syncValue?: string;
 }
@@ -47,6 +49,7 @@ export function SearchBar({
   onEdit,
   onSearchFallback,
   placeholder = "Search a place",
+  pickCount = 0,
   submitLabel = "Explore",
   syncValue,
 }: SearchBarProps) {
@@ -61,6 +64,10 @@ export function SearchBar({
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [error, setError] = useState<string | null>(null);
+  const pickCountRef = useRef(pickCount);
+  useEffect(() => {
+    pickCountRef.current = pickCount;
+  }, [pickCount]);
 
   useEffect(() => {
     if (syncValue === undefined) return;
@@ -159,10 +166,14 @@ export function SearchBar({
     }
 
     setLoading(true);
+    const picksBefore = pickCountRef.current;
+    const pickedAnother = () => pickCountRef.current !== picksBefore;
     try {
       const resolved = await resolveLocationFromQuery(trimmed);
+      if (pickedAnother()) return;
       handleSelectSuggestion(resolved);
     } catch (err) {
+      if (pickedAnother()) return;
       if (onSearchFallback) {
         const fallbackResult = await onSearchFallback(trimmed);
         if (fallbackResult.handled) { setError(null); return; }

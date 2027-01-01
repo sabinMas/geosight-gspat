@@ -27,6 +27,13 @@ describe("describeHeatSpots", () => {
     expect(summary?.detail).toMatch(/Nearest 70 mi NE\./);
   });
 
+  it("doesn't put a counted one outside its own circle", () => {
+    expect(describeHeatSpots(reading(3, 49.9, 0), "mi")?.detail).toBe(
+      "Satellite heat spots within about 30 mi, last 5 days. Nearest about 30 mi N.",
+    );
+    expect(describeHeatSpots(reading(0, 50.4, 0), "mi")?.detail).toContain("Nearest 31 mi N.");
+  });
+
   it("says how far it looked when it found nothing", () => {
     expect(describeHeatSpots(reading(0, null), "mi")?.detail).toMatch(/None within about 90 mi either/);
   });

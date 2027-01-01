@@ -173,12 +173,19 @@ describe("locateElement", () => {
 });
 
 describe("the nearby card", () => {
-  const render = (props: { source: "live" | "unavailable"; error?: string | null }) =>
+  const render = (props: { source: "live" | "unavailable"; error?: string | null; loading?: boolean }) =>
     renderToStaticMarkup(
       createElement(NearbyPlacesList, {
         category: "trail", categories: [{ value: "trail", label: "Trails" }], places: [], onCategoryChange: () => undefined, ...props,
       }),
     );
+
+  it("says it's asking only while it asks", () => {
+    expect(render({ source: "unavailable", loading: true })).toContain("Asking OpenStreetMap");
+    const noPlace = render({ source: "unavailable" });
+    expect(noPlace).not.toContain("Asking");
+    expect(noPlace).toContain("Pick a place");
+  });
 
   it("tells an empty map apart from no answer", () => {
     const empty = render({ source: "live" });

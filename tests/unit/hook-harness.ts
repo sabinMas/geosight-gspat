@@ -43,6 +43,7 @@ export function mockReact() {
       });
       return [own.value, own.set];
     },
+    useId: () => "id",
     useRef: (initial: unknown) => slot(() => ({ value: { current: initial } })).value,
     useMemo,
     useCallback: (fn: unknown, deps?: readonly unknown[]) => useMemo(() => fn, deps),

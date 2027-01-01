@@ -48,7 +48,9 @@ export function countNearbyHeatSpots(hazards: FireReading): { count: number | nu
 export function describeNearestHeatSpot(hazards: FireReading, units: Units): string | null {
   const km = hazards.nearestFireKm ?? null;
   if (km === null) return null;
-  const distance = units === "mi" ? describeDistance(km) : `${km.toFixed(1)} km`;
+  // The last half mile of the 50 km circle rounds to 31 mi, past the "about 30 mi" it's counted in.
+  const miles = km <= ACTIVE_FIRE_RADIUS_KM && km * 0.621371 >= 30.5 ? RADIUS_LABEL.mi : describeDistance(km);
+  const distance = units === "mi" ? miles : `${km.toFixed(1)} km`;
   const bearing = hazards.nearestFireBearingDeg;
   return typeof bearing === "number" ? `${distance} ${compassPoint(bearing)}` : distance;
 }
