@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { Coordinates, GeodataResult } from "@/types";
 import { OldFeaturesBox } from "@/components/Mobile/OldFeaturesBox";
 import { describeAlertLine } from "@/lib/alert-wording";
@@ -8,7 +8,7 @@ import { describeSavedAge } from "@/lib/offline-briefs";
 import { formatResolution } from "@/lib/lidar-terrain";
 import { describeHeatSpots } from "@/lib/fire-detections";
 import { cn } from "@/lib/utils";
-import { BRIEF_TABS, defaultBriefTab, type BriefTab } from "@/lib/brief-tabs";
+import { BRIEF_TABS, type BriefTab } from "@/lib/brief-tabs";
 import { describeLandStatus, type LandCheck, type LandUse } from "@/lib/land-status";
 import { describeDaylight } from "@/lib/daylight";
 import { useSaddles, type SaddleCheck } from "@/hooks/useSaddles";
@@ -26,7 +26,8 @@ interface FieldBriefProps {
   savedBriefAt: number | null;
   fieldAccessFailed?: boolean;
   landCheck?: LandCheck;
-  lensId?: string | null;
+  tab: BriefTab;
+  onTabChange: (tab: BriefTab) => void;
   /** The pin itself. The brief's own coordinates are rounded, and a saved brief can be for another spot. */
   spot?: Coordinates | null;
   /** The place name, for sharing the spot and naming its GPX waypoint. */
@@ -567,14 +568,11 @@ export function FieldBrief({
   savedBriefAt,
   fieldAccessFailed = false,
   landCheck = "unknown",
-  lensId = null,
+  tab,
+  onTabChange,
   spot = null,
   spotName = null,
 }: FieldBriefProps) {
-  const [tab, setTab] = useState<BriefTab>(() => defaultBriefTab(lensId));
-  useEffect(() => {
-    setTab(defaultBriefTab(lensId));
-  }, [lensId]);
   const pin = geodata ? (spot ?? geodata.coordinates) : null;
   const saddleState = useSaddles(pin, tab === "hunt");
   const viewState = useViewshed(pin);
@@ -677,7 +675,7 @@ export function FieldBrief({
             id={`brief-tab-${item.id}`}
             aria-selected={tab === item.id}
             aria-controls="brief-tabpanel"
-            onClick={() => setTab(item.id)}
+            onClick={() => onTabChange(item.id)}
             className={cn(
               "min-h-11 rounded-full text-sm font-medium transition",
               tab === item.id

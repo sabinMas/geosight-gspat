@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { DEMO_SCENARIOS } from "@/lib/demo-scenarios";
+import { LIDAR_DISCOVERIES } from "@/lib/lidar-discoveries";
+import { answerBriefs } from "./phone-fixtures";
 
 // The 60-second demo path: the demos page, then the Franklin tour, step by
 // step, on the 3D globe and on the 2D map.
@@ -67,3 +69,92 @@ for (const view of ["3d", "2d"] as const) {
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
   });
 }
+
+test.describe("the brief on a phone", () => {
+  test.use({ serviceWorkers: "block" });
+
+  const spotUrl = (view: "2d" | "3d", extra = "") =>
+    `/explore?lens=hunt-planner&lat=48.7207&lng=-120.6706&location=Harts%20Pass&view=${view}${extra}`;
+
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await answerBriefs(page);
+  });
+
+  test("opens by itself once, and can be tapped, dragged and reached by keyboard", async ({ page }) => {
+    await page.goto(spotUrl("2d"));
+    const sheet = page.getByRole("region", { name: "Brief for this spot" });
+    const open = page.getByRole("button", { name: "Open the brief" });
+    const more = page.getByRole("button", { name: "Show the whole brief" });
+    const close = page.getByRole("button", { name: "Close the brief" });
+
+    // The brief arrives and the sheet opens to half, on the tab they picked.
+    await expect(more).toBeVisible({ timeout: 90_000 });
+    await expect(more).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("tab", { name: "Hunt" })).toHaveAttribute("aria-selected", "true");
+    await expect(sheet).not.toContainText("Field Research");
+    await expect.poll(async () => (await sheet.boundingBox())?.y ?? 0).toBeGreaterThan(380);
+
+    // All the way up: the whole brief, once, and no old toolbar underneath.
+    await more.click();
+    await expect(close).toBeVisible();
+    await expect(page.getByRole("tablist", { name: "Brief view" })).toHaveCount(1);
+    await expect(page.locator("#brief-tabpanel")).toHaveCount(1);
+    await expect(page.getByRole("toolbar", { name: "Workspace actions" })).toBeHidden();
+
+    // Down again: it stays down, and what's hidden can't be reached.
+    await close.click();
+    await expect(open).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator("#phone-brief")).toHaveAttribute("inert", "");
+    await page.waitForTimeout(1_000);
+    await expect(open).toBeVisible();
+    const handle = await open.boundingBox();
+    expect(handle?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+    // The place name works as well as the handle, and so does the keyboard.
+    await sheet.getByText("Harts Pass", { exact: true }).click();
+    await expect(more).toBeVisible();
+    await more.focus();
+    await page.keyboard.press("Enter");
+    await expect(close).toBeVisible();
+    await close.click();
+    await expect(open).toBeVisible();
+
+    // One long pull on the row goes all the way up.
+    await expect.poll(async () => (await sheet.boundingBox())?.height ?? 0).toBeLessThan(140);
+    const name = await sheet.getByText("Harts Pass", { exact: true }).boundingBox();
+    if (!name) throw new Error("The place name isn't on the sheet.");
+    await page.mouse.move(name.x + 20, name.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(name.x + 20, name.y - 300, { steps: 8 });
+    await page.mouse.move(name.x + 20, name.y - 620, { steps: 8 });
+    await page.mouse.up();
+    await expect(close).toBeVisible();
+  });
+
+  test("the handle works while a discovery card shows, and nothing covers the map buttons", async ({ page }) => {
+    await page.goto(spotUrl("2d", `&discovery=${LIDAR_DISCOVERIES[0].id}`));
+    await expect(page.getByRole("region", { name: "LiDAR discovery tour" })).toBeVisible({ timeout: 90_000 });
+
+    // Playwright refuses to click a button that something else covers.
+    await page.getByRole("button", { name: "Brief where I'm standing" }).click({ trial: true });
+    await page.getByRole("button", { name: "Switch to 3D globe" }).click({ trial: true });
+    await page.getByRole("button", { name: "Next discovery" }).click({ trial: true });
+    await page.getByRole("button", { name: "Open the brief" }).click();
+    await expect(page.getByRole("button", { name: "Show the whole brief" })).toBeVisible();
+  });
+
+  test("the 3D globe's LiDAR button stays clear of the sheet", async ({ page }) => {
+    await page.goto(spotUrl("3d"));
+    await expect(page.getByRole("button", { name: "Show the whole brief" })).toBeVisible({ timeout: 90_000 });
+    const lidar = page.getByRole("button", { name: /^LiDAR layers/ });
+    const noGlobe = page.getByText(/3D globe unavailable|WebGL/i).filter({ visible: true }).first();
+    await expect(lidar.or(noGlobe).first()).toBeVisible({ timeout: 60_000 });
+    test.skip(!(await lidar.isVisible()), "This browser can't draw the 3D globe.");
+
+    await page.getByRole("button", { name: "Show the whole brief" }).click();
+    await page.getByRole("button", { name: "Close the brief" }).click();
+    await lidar.click();
+    await expect(lidar).toHaveAttribute("aria-expanded", "true");
+  });
+});

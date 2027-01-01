@@ -451,20 +451,33 @@ textarea {
   }
 }
 
+:root {
+  /* Height of the phone's brief sheet when it's down. */
+  --phone-sheet-peek: calc(7.25rem + env(safe-area-inset-bottom, 0px));
+  /* Extra room the discovery tour's card takes above the sheet while it shows. */
+  --phone-tour-card: 0px;
+  /* Everything that floats over the map's lower edge on a phone sits above this. */
+  --phone-controls: calc(var(--phone-sheet-peek) + var(--phone-tour-card));
+}
+
 /* On phones the bottom sheet covers the lower edge of the map, so lift the
    map controls and footer above it. The sheet already has its own locate button. */
 @media (max-width: 1023px) {
   .geosight-map .maplibregl-ctrl-bottom-right {
-    bottom: calc(min(140px, 22vh) + env(safe-area-inset-bottom, 0px) + 4.25rem);
+    bottom: calc(var(--phone-controls) + 4.25rem);
   }
   .geosight-map .maplibregl-ctrl-bottom-left {
-    bottom: calc(min(140px, 22vh) + env(safe-area-inset-bottom, 0px) + 0.5rem);
+    bottom: calc(var(--phone-controls) + 0.5rem);
   }
   .geosight-map .maplibregl-ctrl-geolocate {
     display: none;
   }
+  /* The 3D globe's data credits. */
+  .cesium-viewer .cesium-viewer-bottom {
+    bottom: var(--phone-controls);
+  }
   .geosight-map .geosight-map-footer {
-    bottom: calc(min(140px, 22vh) + env(safe-area-inset-bottom, 0px) + 0.5rem);
+    bottom: calc(var(--phone-controls) + 0.5rem);
   }
 }
 @media (min-width: 1024px) {

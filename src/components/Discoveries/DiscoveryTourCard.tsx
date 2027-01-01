@@ -10,10 +10,16 @@ import {
   stepDiscovery,
   type LidarDiscovery,
 } from "@/lib/lidar-discoveries";
+import { cn } from "@/lib/utils";
+
+const PHONE_BUTTON =
+  "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--foreground)] hover:bg-[var(--surface-soft)]";
 
 interface DiscoveryTourCardProps {
   /** Move the explorer to a place: select the spot and load its brief. */
   onGo: (discovery: LidarDiscovery) => void;
+  /** Called when the card shows or closes. */
+  onShownChange?: (shown: boolean) => void;
 }
 
 function setDiscoveryParam(id: string | null) {
@@ -30,15 +36,28 @@ function setDiscoveryParam(id: string | null) {
  * the place, says what to look for and steps to the next or previous place
  * without going back to the gallery.
  */
-export function DiscoveryTourCard({ onGo }: DiscoveryTourCardProps) {
+export function DiscoveryTourCard({ onGo, onShownChange }: DiscoveryTourCardProps) {
   const searchParams = useSearchParams();
   const [current, setCurrent] = useState<LidarDiscovery | null>(null);
+  /** On a phone, "Look for" waits behind a tap so the card stays small. */
+  const [lookForOpen, setLookForOpen] = useState(false);
 
   // Read the starting place once; after that the card owns which place is shown.
   useEffect(() => {
     setCurrent(discoveryById(searchParams.get(DISCOVERY_PARAM)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const shown = current !== null;
+  useEffect(() => {
+    onShownChange?.(shown);
+    // Lift the phone's map buttons so they sit above the card, not under it.
+    const root = document.documentElement;
+    if (shown) root.style.setProperty("--phone-tour-card", "4.75rem");
+    return () => {
+      root.style.removeProperty("--phone-tour-card");
+    };
+  }, [shown, onShownChange]);
 
   if (!current) return null;
 
@@ -56,11 +75,35 @@ export function DiscoveryTourCard({ onGo }: DiscoveryTourCardProps) {
 
   return (
     <div
-      className="pointer-events-auto fixed bottom-24 left-1/2 z-40 w-[min(26rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-panel)] p-4 text-sm text-[var(--foreground)] shadow-xl backdrop-blur lg:bottom-8"
+      // On a phone it sits just above the brief sheet, and the sheet slides over it.
+      className="pointer-events-auto fixed bottom-[calc(var(--phone-sheet-peek)+0.5rem)] left-1/2 z-[31] w-[min(26rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-2xl border border-[color:var(--border-soft)] bg-[var(--background-elevated)] p-2 text-sm text-[var(--foreground)] shadow-xl backdrop-blur lg:bottom-8 lg:z-40 lg:p-4"
       role="region"
       aria-label="LiDAR discovery tour"
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-center gap-1 lg:hidden">
+        <button
+          type="button"
+          onClick={() => setLookForOpen((open) => !open)}
+          aria-expanded={lookForOpen}
+          aria-controls="discovery-look-for"
+          className="min-h-11 min-w-0 flex-1 rounded-xl px-2 text-left"
+        >
+          <span className="block truncate font-semibold">{current.name}</span>
+          <span className="block truncate text-xs text-[var(--muted-foreground)]">
+            {lookForOpen ? "Hide what to look for" : "Tap for what to look for"}
+          </span>
+        </button>
+        <button type="button" onClick={() => go(-1)} aria-label="Previous discovery" className={PHONE_BUTTON}>
+          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+        </button>
+        <button type="button" onClick={() => go(1)} aria-label="Next discovery" className={PHONE_BUTTON}>
+          <ChevronRight className="h-5 w-5" aria-hidden="true" />
+        </button>
+        <button type="button" onClick={close} aria-label="Close the discovery tour" className={PHONE_BUTTON}>
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+      <div className="hidden items-start justify-between gap-3 lg:flex">
         <div className="min-w-0">
           <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
             LiDAR discovery {index + 1} of {LIDAR_DISCOVERIES.length}
@@ -77,11 +120,20 @@ export function DiscoveryTourCard({ onGo }: DiscoveryTourCardProps) {
           <X className="h-4 w-4" />
         </button>
       </div>
-      <p className="mt-2 leading-6 text-[var(--muted-foreground)]">
+      <p
+        id="discovery-look-for"
+        className={cn(
+          "px-2 pb-1 leading-6 text-[var(--muted-foreground)] lg:mt-2 lg:block lg:p-0",
+          !lookForOpen && "hidden",
+        )}
+      >
         <span className="font-semibold text-[var(--foreground)]">Look for: </span>
-        {current.lookFor}
+        {current.lookFor}{" "}
+        <a href="/discoveries" className="font-medium text-[var(--accent)] underline lg:hidden">
+          All places
+        </a>
       </p>
-      <div className="mt-3 flex items-center justify-between gap-2">
+      <div className="mt-3 hidden items-center justify-between gap-2 lg:flex">
         <button
           type="button"
           onClick={() => go(-1)}
