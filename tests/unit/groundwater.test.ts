@@ -18,7 +18,7 @@ describe("getNearbyGroundwaterWells", () => {
           ? [
               {
                 geometry: { coordinates: [-121.21, 38.41] },
-                properties: { monitoring_location_id: "USGS-384", value: "", time: "2026-12-11T17:30:00+00:00" },
+                properties: { monitoring_location_id: "USGS-384", value: "", time: "2026-12-11", time_of_day: null },
               },
             ]
           : [],
@@ -30,6 +30,8 @@ describe("getNearbyGroundwaterWells", () => {
     expect(urls.some((url) => url.includes("waterservices"))).toBe(false);
     // An empty reading is unknown, not water at the surface.
     expect(result.nearestWell?.currentLevelFt).toBeNull();
+    // Same day everywhere in the US, not the evening before.
+    expect(result.nearestWell?.measurementDate).toBe("2026-12-11T12:00:00+00:00");
   });
 
   it("throws when USGS doesn't answer", async () => {

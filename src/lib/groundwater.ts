@@ -2,7 +2,7 @@ import { EXTERNAL_TIMEOUTS, fetchWithTimeout } from "@/lib/network";
 import { calculateDistanceKm } from "@/lib/nearby-places";
 import { Coordinates } from "@/types";
 import { isInUsTerritory } from "@/lib/us-territory";
-import { parseUsgsNumber, usgsWaterHeaders } from "@/lib/usgs-water-api";
+import { parseUsgsNumber, USGS_WATER_API, usgsWaterHeaders } from "@/lib/usgs-water-api";
 
 export interface GroundwaterWell {
   siteNumber: string;
@@ -23,10 +23,8 @@ export interface GroundwaterSummary {
   unanswered?: boolean;
 }
 
-const FIELD_MEASUREMENTS_ENDPOINT =
-  "https://api.waterdata.usgs.gov/ogcapi/v0/collections/field-measurements/items";
-const MONITORING_LOCATIONS_ENDPOINT =
-  "https://api.waterdata.usgs.gov/ogcapi/v0/collections/monitoring-locations/items";
+const FIELD_MEASUREMENTS_ENDPOINT = `${USGS_WATER_API}/field-measurements/items`;
+const MONITORING_LOCATIONS_ENDPOINT = `${USGS_WATER_API}/monitoring-locations/items`;
 const BOUNDING_BOX_HALF_SPAN_DEGREES = 0.5;
 const GROUNDWATER_PARAMETER_CODE = "72019";
 const EMPTY_RESULT: GroundwaterSummary = {
@@ -41,8 +39,10 @@ type ModernFeature = {
   };
   properties?: {
     monitoring_location_id?: string;
-    value?: string;
+    value?: string | null;
+    /** The day of the visit (UTC), with the hour apart from it when it is known. */
     time?: string;
+    time_of_day?: string | null;
   };
 };
 
@@ -83,12 +83,11 @@ function buildFieldMeasurementsQueryUrl(coords: Coordinates) {
   const south = coords.lat - BOUNDING_BOX_HALF_SPAN_DEGREES;
   const east = coords.lng + BOUNDING_BOX_HALF_SPAN_DEGREES;
   const north = coords.lat + BOUNDING_BOX_HALF_SPAN_DEGREES;
-  const start = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   const url = new URL(FIELD_MEASUREMENTS_ENDPOINT);
 
   url.searchParams.set("bbox", `${west},${south},${east},${north}`);
   url.searchParams.set("parameter_code", GROUNDWATER_PARAMETER_CODE);
-  url.searchParams.set("time", `${start}/..`);
+  url.searchParams.set("time", "P30D");
   url.searchParams.set("sortby", "-time");
   url.searchParams.set("limit", "200");
 
@@ -168,6 +167,12 @@ async function fetchMonitoringLocationMap(siteIds: string[]) {
   );
 }
 
+/** A bare date is midnight UTC, which shows as the day before in the US, so noon stands in for an unknown hour. */
+function measurementTime(properties: ModernFeature["properties"]) {
+  const day = properties?.time?.slice(0, 10);
+  return day ? `${day}T${properties?.time_of_day || "12:00:00+00:00"}` : null;
+}
+
 async function fetchGroundwater(coords: Coordinates) {
   const response = await fetchWithTimeout(
     buildFieldMeasurementsQueryUrl(coords),
@@ -221,7 +226,7 @@ async function fetchGroundwater(coords: Coordinates) {
         distanceKm: Number(calculateDistanceKm(coords, { lat, lng }).toFixed(1)),
         wellDepthFt: locationInfo?.wellDepthFt ?? null,
         currentLevelFt: parseUsgsNumber(feature.properties?.value),
-        measurementDate: feature.properties?.time ?? null,
+        measurementDate: measurementTime(feature.properties),
       };
     })
     .filter((well): well is GroundwaterWell => well !== null);
