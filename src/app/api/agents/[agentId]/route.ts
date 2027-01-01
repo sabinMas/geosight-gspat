@@ -321,7 +321,7 @@ function buildGeoScribeFallback(message: string, context?: GeoSightContext) {
     if (h.earthquakeCount30d !== null) lines.push(`| Earthquakes (30 d) | ${fmtInt(h.earthquakeCount30d)} |`);
     if (h.strongestEarthquakeMagnitude30d !== null) lines.push(`| Strongest quake | M${fmt(h.strongestEarthquakeMagnitude30d, "")} |`);
     if (h.nearestEarthquakeKm !== null) lines.push(`| Nearest quake | ${fmt(h.nearestEarthquakeKm, "km")} |`);
-    if (h.activeFireCount7d !== null) lines.push(`| Active fires (7 d) | ${fmtInt(h.activeFireCount7d)} |`);
+    if (h.activeFireCount7d !== null) lines.push(`| Active fires (5 d) | ${fmtInt(h.activeFireCount7d)} |`);
     if (h.nearestFireKm !== null) lines.push(`| Nearest fire | ${fmt(h.nearestFireKm, "km")} |`);
     if (fl?.floodZone) lines.push(`| Flood zone | ${fl.label ?? fl.floodZone} |`);
   }

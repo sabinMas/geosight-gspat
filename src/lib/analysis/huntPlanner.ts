@@ -51,7 +51,7 @@ export async function analyzeHuntPlanner(
     fireSummary.nearestFireKm !== null
       ? `${formatDistanceKm(fireSummary.nearestFireKm)} to nearest detection`
       : fireSummary.activeFireCount7d === 0
-        ? "No active detections in the last 7 days"
+        ? "No active detections in the last 5 days"
         : "Fire data temporarily unavailable";
 
   const fallbackNarrative = [
@@ -115,7 +115,7 @@ export async function analyzeHuntPlanner(
         icon: "fire",
         detail:
           fireSummary.activeFireCount7d !== null
-            ? `${fireSummary.activeFireCount7d} detections in the last 7 days.`
+            ? `${fireSummary.activeFireCount7d} detections in the last 5 days.`
             : "NASA FIRMS detections unavailable for this request.",
         riskLevel:
           fireSummary.nearestFireKm !== null

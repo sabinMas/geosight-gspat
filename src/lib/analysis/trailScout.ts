@@ -190,7 +190,7 @@ export async function analyzeTrailScout(
         icon: "fire",
         detail:
           fireSummary.activeFireCount7d !== null
-            ? `${fireSummary.activeFireCount7d} detections in the last 7 days near the route region.`
+            ? `${fireSummary.activeFireCount7d} detections in the last 5 days near the route region.`
             : "NASA FIRMS detections unavailable for this request.",
         riskLevel: fireSmokeRisk,
       }),
