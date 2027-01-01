@@ -2,7 +2,7 @@
 
 ## OpenStreetMap via Overpass
 
-Endpoint: `https://overpass-api.de/api/interpreter`. GeoSight uses Overpass for infrastructure, land-use, amenities, nearby places, recreation context, and commercial activity patterns. Coverage is global, but completeness depends on local mapper density. GeoSight treats Overpass as direct mapped context, not as a source of business quality or operating hours.
+Endpoints: `https://overpass.private.coffee/api/interpreter` first, then a regional server at `https://ovp.dresel.systems` for North America, South America and Europe. GeoSight uses Overpass for infrastructure, land-use, amenities, nearby places, recreation context, and commercial activity patterns. Coverage is global, but completeness depends on local mapper density. GeoSight treats Overpass as direct mapped context, not as a source of business quality or operating hours.
 
 ## Nominatim geocoding and reverse geocoding
 
@@ -35,6 +35,10 @@ Endpoint: `https://earthquake.usgs.gov/fdsnws/event/1/query.geojson`. GeoSight a
 ## NASA FIRMS
 
 Endpoint family: `https://firms.modaps.eosdis.nasa.gov`. GeoSight summarizes near-real-time VIIRS fire detections from the NOAA-20 and NOAA-21 satellites over the last 5 days when `NASA_FIRMS_MAP_KEY` is configured. Coverage is global. If the key is missing or FIRMS does not answer, GeoSight makes that unavailable state explicit rather than inventing fire data.
+
+## NIFC Wildfire Outlines
+
+Endpoint family: National Interagency Fire Center (NIFC) open data on ArcGIS. The wildfire history card uses it for mapped wildfires of 10 acres or more within 15 miles over the last 10 years. Coverage is United States only. Small fires, and some on private land, are often never mapped, so an empty result means none are on the maps, not that nothing burned. Outside the US, GeoSight says it has no fire maps.
 
 ## FEMA National Flood Hazard Layer
 
