@@ -945,6 +945,8 @@ export interface EarthquakeHistorySummary {
   countByYear: Record<string, number>;
   maxMag: number | null;
   totalCount: number;
+  /** True when USGS had more than one answer holds, so the counts are "at least". */
+  capped?: boolean;
   yearsSearched: number;
 }
 

@@ -43,6 +43,21 @@ function formatDate(iso: string): string {
   }
 }
 
+function countOf(count: number, word: string, atLeast = false): string {
+  return `${count.toLocaleString("en-US")}${atLeast ? "+" : ""} ${word}${count === 1 && !atLeast ? "" : "s"}`;
+}
+
+/** What the card says about the whole window, in one place so the grammar stays right. */
+export function describeQuakeHistory(history: EarthquakeHistorySummary) {
+  return {
+    events: countOf(history.totalCount, "event", history.capped),
+    earthquakes: countOf(history.totalCount, "earthquake", history.capped),
+    years: countOf(history.yearsSearched, "year"),
+    // "the last year", not "the last 1 year"
+    window: history.yearsSearched === 1 ? "year" : countOf(history.yearsSearched, "year"),
+  };
+}
+
 export function EarthquakeHistoryCard({
   geodata,
   lat,
@@ -114,6 +129,7 @@ export function EarthquakeHistoryCard({
     : [];
   const significantEvents = history ? history.events.filter((e) => e.mag >= 4).slice(0, 10) : [];
   const isExplorer = isExplorerMode(appMode);
+  const words = history ? describeQuakeHistory(history) : null;
 
   return (
     <WorkspaceCardShell
@@ -124,7 +140,7 @@ export function EarthquakeHistoryCard({
       loadingDescription="GeoSight is querying the USGS ComCat archive for the last 5 years of seismic activity within 500 km."
       error={!loading && (error || !history) ? (error ?? "USGS ComCat did not return a valid response for this location.") : null}
     >
-      {history ? (
+      {history && words ? (
         <>
         {history.maxMag !== null && (
           <div
@@ -134,8 +150,7 @@ export function EarthquakeHistoryCard({
               backgroundColor: `${magColor(history.maxMag)}18`,
             }}
           >
-            Max M{history.maxMag.toFixed(1)} · {history.totalCount} events in{" "}
-            {history.yearsSearched} years
+            Max M{history.maxMag.toFixed(1)} · {words.events} in {words.years}
           </div>
         )}
 
@@ -148,8 +163,8 @@ export function EarthquakeHistoryCard({
         {isExplorer && history.totalCount > 0 && history.maxMag !== null && (
           <p className="text-sm leading-6 text-[var(--muted-foreground)]">
             This area has seen{" "}
-            <span className="text-[var(--foreground)]">{history.totalCount} earthquakes</span> in
-            the last {history.yearsSearched} years. The biggest was{" "}
+            <span className="text-[var(--foreground)]">{words.earthquakes}</span> of
+            magnitude 2.5 or more within 500 km in the last {words.window}. The biggest was{" "}
             <span className="text-[var(--foreground)]">M{history.maxMag.toFixed(1)}</span>.
           </p>
         )}
@@ -166,6 +181,7 @@ export function EarthquakeHistoryCard({
           >
             <span className={`h-2 w-2 rounded-full ${globeMarkersOn ? "bg-[var(--accent)]" : "bg-[var(--muted-foreground)]"}`} />
             {globeMarkersOn ? "Epicenters on globe" : "Show epicenters on globe"}
+            {history.events.length < history.totalCount ? ` (${history.events.length} biggest)` : ""}
           </button>
         )}
 
@@ -191,6 +207,12 @@ export function EarthquakeHistoryCard({
                 </Bar>
               </BarChart>
             </SafeResponsiveContainer>
+            {history.capped ? (
+              <p className="mt-2 text-xs leading-5 text-[var(--muted-foreground)]">
+                USGS lists more than this for the area. The bars count only the{" "}
+                {history.totalCount.toLocaleString("en-US")} biggest.
+              </p>
+            ) : null}
           </div>
         )}
 
@@ -227,7 +249,7 @@ export function EarthquakeHistoryCard({
             tone="partial"
             eyebrow="Activity level"
             title="No significant earthquakes recorded nearby"
-            description={`No M2.5+ earthquakes were found within 500 km of this location in the past ${history.yearsSearched} years.`}
+            description={`No M2.5+ earthquakes were found within 500 km of this location in the past ${words.window}.`}
             compact
           />
         )}
