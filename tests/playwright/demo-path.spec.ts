@@ -258,6 +258,64 @@ test.describe("lenses and keys on a computer", () => {
   });
 });
 
+test.describe("saving, sharing and the 2D map on a computer", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test.beforeEach(async ({ page }) => {
+    await answerBriefs(page);
+  });
+
+  const url = "/explore?lens=trail-scout&lat=48.7207&lng=-120.6706&location=Harts%20Pass&view=2d";
+
+  test("Saved and Compare are in the top bar, and the search box keeps its room", async ({ page }) => {
+    await page.goto(url);
+    const header = page.getByRole("banner", { name: "GeoSight workspace header" });
+    const search = header.getByRole("combobox");
+    await expect(search).toBeVisible({ timeout: 90_000 });
+    for (const width of [1024, 1280, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(header.getByRole("link", { name: "Saved places" })).toBeInViewport();
+      await expect(header.getByRole("button", { name: "Compare saved places" })).toBeInViewport();
+      await expect(header.getByRole("button", { name: "Open command palette" })).toBeInViewport();
+      expect((await search.boundingBox())?.width ?? 0).toBeGreaterThan(120);
+    }
+    await expect(async () => {
+      await header.getByRole("button", { name: "Compare saved places" }).click();
+      await expect(page.getByText(/Save this place first/)).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
+  });
+
+  test("Share says what happened", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: () => (window.location.hash ? Promise.reject(new Error("no")) : Promise.resolve()) },
+      });
+    });
+    await page.goto(url);
+    const share = page.getByRole("button", { name: "Copy shareable link" });
+    await expect(async () => {
+      await share.click({ timeout: 5_000 });
+      await expect(page.getByText("Link copied", { exact: true })).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 90_000 });
+    await page.evaluate(() => window.history.replaceState(window.history.state, "", "#refuse"));
+    await share.click();
+    await expect(page.getByText(/Couldn't copy the link/)).toBeVisible();
+  });
+
+  test("the 2D map offers the globe instead of tools that do nothing", async ({ page }) => {
+    await page.goto(url);
+    const note = page.getByText("Drawing and extra layers work on the 3D globe.");
+    const noMap = page.getByText(/can't draw maps/);
+    await expect(note.or(noMap).first()).toBeVisible({ timeout: 90_000 });
+    test.skip(await noMap.isVisible(), "This browser can't draw maps, so there is nothing to offer.");
+    await expect(page.getByRole("button", { name: /draw area tool/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /map layers panel/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "Switch to 3D", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Switch to 3D globe" })).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
 test.describe("the brief on a phone", () => {
   test.use({ serviceWorkers: "block" });
 
