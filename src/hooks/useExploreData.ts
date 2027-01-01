@@ -163,11 +163,12 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
     [appMode, allWorkspaceCards],
   );
 
+  // Only the lens id: `state` is a new object on every render.
+  const { activeLensId } = state;
   const workspaceCards = useMemo(() => {
-    const { activeLensId } = state;
     const lens = appMode === "explorer" && activeLensId ? getExplorerLensById(activeLensId) : undefined;
     return cardsForLens(modeWorkspaceCards, lens?.defaultCards ?? null, addedCardIds);
-  }, [addedCardIds, appMode, modeWorkspaceCards, state]);
+  }, [activeLensId, addedCardIds, appMode, modeWorkspaceCards]);
 
   const allWorkspaceCardsModeFiltered = useMemo(
     () => cards.filter((card) => card.zone === "workspace"),
