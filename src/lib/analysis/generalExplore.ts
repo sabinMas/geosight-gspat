@@ -12,6 +12,7 @@ import {
   sampleTerrainSnapshot,
   toRiskLevel,
 } from "@/lib/analysis/shared";
+import { describeForecast, weatherConcerns } from "@/lib/weather-watch";
 
 function buildInterestScore(args: {
   landmarkCount: number;
@@ -93,18 +94,20 @@ export async function analyzeGeneralExplore(
   });
   const placeCharacter = classifyInterest(interestScore);
 
-  const weatherLoaded =
-    climateSnapshot.forecast.length > 0 || climateSnapshot.climate.currentTempC !== null;
+  // The short summary covers Open-Meteo's now, today and tomorrow only, and the
+  // National Weather Service backup has none, so storms come from the forecast.
+  const { weatherRiskSummary } = climateSnapshot.climate;
+  const concerns = weatherConcerns({ weatherForecast: climateSnapshot.forecast, climate: climateSnapshot.climate });
+  const stormy = concerns !== null && concerns.length > 0;
 
   const fallbackNarrative = [
     `${locationName} reads as a ${placeCharacter.toLowerCase()} place overall, with ${landmarks.length} mapped landmark${landmarks.length === 1 ? "" : "s"} and ${amenitySignals.parkCount} park-oriented stop${amenitySignals.parkCount === 1 ? "" : "s"} in the local context.`,
     `Terrain relief is about ${formatElevationFeet(terrain.reliefMeters)}, and mapped water is ${formatDistanceKm(nearestWater.distanceKm)} from the center.`,
     `Direct road access is ${formatDistanceKm(nearestRoad.distanceKm)} away, while the broader local fabric shows ${amenitySignals.commercialCount} commercial signal${amenitySignals.commercialCount === 1 ? "" : "s"} and ${amenitySignals.trailheadCount} outdoor access cue${amenitySignals.trailheadCount === 1 ? "" : "s"}.`,
-    climateSnapshot.climate.weatherRiskSummary
-      ? `Short-range conditions suggest ${climateSnapshot.climate.weatherRiskSummary.toLowerCase()}.`
-      : weatherLoaded
-        ? "The short-range forecast shows no rain, snow or storms. Official weather alerts weren't checked here."
-        : "The weather couldn't be checked just now.",
+    weatherRiskSummary && !stormy
+      ? `Short-range conditions suggest ${weatherRiskSummary.toLowerCase()}.`
+      : describeForecast(concerns),
+    "Official weather alerts weren't checked here.",
   ].join(" ");
 
   return {
@@ -155,14 +158,16 @@ export async function analyzeGeneralExplore(
       buildMetricRow({
         id: "general-weather",
         label: "Current conditions",
-        value: climateSnapshot.climate.weatherRiskSummary ?? (weatherLoaded ? "No storms in the forecast" : "Couldn't check the weather"),
+        value: stormy
+          ? concerns[0]
+          : weatherRiskSummary ?? (concerns === null ? "Couldn't check the forecast" : "No storms in the forecast"),
         icon: "water",
         detail:
           climateSnapshot.climate.currentTempC !== null
             ? `${Math.round(climateSnapshot.climate.currentTempC)} C now · AQI ${climateSnapshot.climate.airQualityIndex ?? "?"}`
             : "Current temp and AQI snapshot unavailable.",
         riskLevel:
-          climateSnapshot.climate.weatherRiskSummary
+          stormy || weatherRiskSummary
             ? "high"
             : toRiskLevel(climateSnapshot.climate.airQualityIndex, {
                 low: 50,

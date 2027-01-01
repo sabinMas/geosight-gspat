@@ -91,6 +91,21 @@ describe("describeWeatherRisk", () => {
     expect(describeWeatherRisk(geodata, NOW).value).toBe("Today: Heavy Snow");
   });
 
+  it.each([
+    ["days of heavy rain", { conditionLabel: "Rain", weatherCode: 65, precipitationMm: 70 }, "Today: Heavy rain, about 70 mm (2.8 in)"],
+    ["a wet day whose label says little", { conditionLabel: "Rain", weatherCode: 63, precipitationMm: 30 }, "Today: Heavy rain, about 30 mm (1.2 in)"],
+    ["violent showers", { conditionLabel: "Rain showers", weatherCode: 82, precipitationMm: 12 }, "Today: Heavy rain"],
+  ])("counts %s", (_name, overrides, expected) => {
+    const geodata = spot({ weatherForecast: [day(overrides)] });
+    expect(weatherConcerns(geodata)).toEqual([expected]);
+    expect(describeWeatherRisk(geodata, NOW).value).toBe(expected);
+    expect(buildOutdoorFit(geodata, NOW).verdict).not.toMatch(/looks good/i);
+  });
+
+  it("doesn't call an ordinary wet day heavy rain", () => {
+    expect(weatherConcerns(spot({ weatherForecast: [day({ conditionLabel: "Rain", weatherCode: 61, precipitationMm: 8 })] }))).toEqual([]);
+  });
+
   it("counts extreme cold, heat and wind", () => {
     expect(weatherConcerns(spot({ weatherForecast: [day({ lowTempC: -25 })] }))?.[0]).toMatch(/Very cold, down to -25°C \(-13°F\)/);
     expect(weatherConcerns(spot({ weatherForecast: [day({ highTempC: 41 })] }))?.[0]).toMatch(/Very hot/);

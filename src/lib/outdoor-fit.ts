@@ -65,7 +65,7 @@ export function buildOutdoorFit(geodata: GeodataResult, now: Date = new Date()):
     signals.push({
       label: "Weather",
       verdict: "No storms in the forecast",
-      detail: `No extreme temperatures or strong wind in the next 3 days either.${
+      detail: `No heavy rain, extreme temperatures or strong wind in the next 3 days either.${
         alerts.state === "none"
           ? " No National Weather Service alerts."
           : alerts.state === "outside"
