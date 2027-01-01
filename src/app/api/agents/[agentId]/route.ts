@@ -341,7 +341,12 @@ function buildGeoScribeFallback(message: string, context?: GeoSightContext) {
     lines.push(`| Signal | Value |`, `|---|---|`);
     if (d.countyName) lines.push(`| County | ${d.countyName}${d.stateCode ? `, ${d.stateCode}` : ""} |`);
     if (d.population) lines.push(`| Population | ${fmtInt(d.population)} |`);
-    if (d.medianHouseholdIncome) lines.push(`| Median household income | $${fmtInt(d.medianHouseholdIncome)} |`);
+    if (d.medianHouseholdIncome) {
+      const currency = geo?.sources?.demographics?.provider === "Eurostat" ? "€" : "$";
+      const label =
+        d.geographicGranularity === "county" ? "Median household income" : (d.incomeDefinition ?? "Income");
+      lines.push(`| ${label} | ${currency}${fmtInt(d.medianHouseholdIncome)} |`);
+    }
     if (d.medianHomeValue) lines.push(`| Median home value | $${fmtInt(d.medianHomeValue)} |`);
   }
 

@@ -164,6 +164,7 @@ function scoreContamination(geodata: GeodataResult): ResilienceDomain {
   }
 
   const { nearestSuperfundDistanceKm, superfundCount, triCount } = hazards;
+  const siteLabel = hazards.source === "eea" ? "Registered industrial site" : "Superfund site";
 
   if (nearestSuperfundDistanceKm !== null && nearestSuperfundDistanceKm <= 5) {
     return {
@@ -172,7 +173,7 @@ function scoreContamination(geodata: GeodataResult): ResilienceDomain {
       score: 15,
       weight,
       status: "risk",
-      detail: `Superfund site within ${nearestSuperfundDistanceKm.toFixed(1)} km`,
+      detail: `${siteLabel} within ${nearestSuperfundDistanceKm.toFixed(1)} km`,
     };
   }
 
@@ -183,7 +184,7 @@ function scoreContamination(geodata: GeodataResult): ResilienceDomain {
       score: 50,
       weight,
       status: "caution",
-      detail: `Superfund site ${nearestSuperfundDistanceKm.toFixed(1)} km away`,
+      detail: `${siteLabel} ${nearestSuperfundDistanceKm.toFixed(1)} km away`,
     };
   }
 
@@ -194,7 +195,7 @@ function scoreContamination(geodata: GeodataResult): ResilienceDomain {
       score: 90,
       weight,
       status: "good",
-      detail: "No EPA sites in search area",
+      detail: hazards.source === "eea" ? "No registered industrial sites in search area" : "No EPA sites in search area",
     };
   }
 
