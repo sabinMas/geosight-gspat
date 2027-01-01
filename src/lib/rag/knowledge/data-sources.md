@@ -2,7 +2,7 @@
 
 ## OpenStreetMap via Overpass
 
-Endpoint: `https://overpass-api.de/api/interpreter`. GeoSight uses Overpass for infrastructure, land-use, amenities, nearby places, recreation context, and commercial activity patterns. Coverage is global, but completeness depends on local mapper density. GeoSight treats Overpass as direct mapped context, not as a source of business quality or operating hours.
+Endpoints: `https://overpass.private.coffee/api/interpreter` first, then a regional server at `https://ovp.dresel.systems` for North America, South America and Europe. GeoSight uses Overpass for infrastructure, land-use, amenities, nearby places, recreation context, and commercial activity patterns. Coverage is global, but completeness depends on local mapper density. GeoSight treats Overpass as direct mapped context, not as a source of business quality or operating hours.
 
 ## Nominatim geocoding and reverse geocoding
 
