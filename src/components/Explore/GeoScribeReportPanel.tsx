@@ -6,6 +6,7 @@ import { TrustSummaryPanel } from "@/components/Source/TrustSummaryPanel";
 import { StatePanel } from "@/components/Status/StatePanel";
 import { MarkdownContent } from "@/components/ui/markdown-content";
 import { Button } from "@/components/ui/button";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import {
   buildExportFilename,
   downloadJsonFile,
@@ -41,20 +42,7 @@ export function GeoScribeReportPanel({
 }: GeoScribeReportPanelProps) {
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose, open]);
+  const dialogRef = useDialogFocus<HTMLElement>(open, onClose);
 
   useEffect(() => {
     setCopied(false);
@@ -79,7 +67,14 @@ export function GeoScribeReportPanel({
         onClick={onClose}
       />
 
-      <aside className="relative flex h-full w-full max-w-[760px] flex-col border-l border-[color:var(--border-soft)] bg-[var(--background-elevated)] shadow-[var(--shadow-panel)]">
+      <aside
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Site assessment report"
+        className="relative outline-none flex h-full w-full max-w-[760px] flex-col border-l border-[color:var(--border-soft)] bg-[var(--background-elevated)] shadow-[var(--shadow-panel)]"
+      >
         <div className="flex items-start justify-between gap-4 border-b border-[color:var(--border-soft)] px-5 py-4">
           <div className="min-w-0">
             <div className="eyebrow">GeoScribe report</div>

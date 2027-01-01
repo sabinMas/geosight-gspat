@@ -23,6 +23,7 @@ import {
 import { ThemeToggle } from "@/components/Theme/ThemeToggle";
 import { WalkthroughOverlay } from "@/components/Explore/WalkthroughOverlay";
 import { useAgentPanel } from "@/context/AgentPanelContext";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { getCurrentCoordinates, parseCoordinates } from "@/lib/cesium-search";
 import { LANDING_WALKTHROUGH_STEPS } from "@/lib/demos/walkthrough";
 import {
@@ -124,6 +125,7 @@ export function LandingPage() {
   const [locating, setLocating] = useState(false);
   const [walkthroughOpen, setWalkthroughOpen] = useState(false);
   const [demoPickerOpen, setDemoPickerOpen] = useState(false);
+  const demoPickerRef = useDialogFocus<HTMLElement>(demoPickerOpen, () => setDemoPickerOpen(false));
   const [suggestions, setSuggestions] = useState<LocationSearchResult[]>([]);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [suggestionsNote, setSuggestionsNote] = useState<string | null>(null);
@@ -682,7 +684,9 @@ export function LandingPage() {
             onClick={() => setDemoPickerOpen(false)}
           />
           <section
-            className="relative z-10 flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--background-elevated)] shadow-[var(--shadow-panel)]"
+            ref={demoPickerRef}
+            tabIndex={-1}
+            className="relative z-10 outline-none flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--background-elevated)] shadow-[var(--shadow-panel)]"
             role="dialog"
             aria-modal="true"
             aria-label="Choose a demo"

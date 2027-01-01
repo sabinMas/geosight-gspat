@@ -22,6 +22,7 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { cn } from "@/lib/utils";
 
 // ── Data ──────────────────────────────────────────────────────────────────────
@@ -200,6 +201,8 @@ function ToolCard({ tool }: { tool: ToolEntry }) {
 }
 
 export function ToolReferenceSheet({ open, onClose }: ToolReferenceSheetProps) {
+  const dialogRef = useDialogFocus<HTMLElement>(open, onClose);
+
   if (!open) return null;
 
   return (
@@ -212,7 +215,9 @@ export function ToolReferenceSheet({ open, onClose }: ToolReferenceSheetProps) {
       />
 
       <section
-        className="relative z-10 flex w-full max-w-3xl flex-col overflow-hidden rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--background-elevated)] shadow-[var(--shadow-panel)]"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative z-10 outline-none flex w-full max-w-3xl flex-col overflow-hidden rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--background-elevated)] shadow-[var(--shadow-panel)]"
         style={{ maxHeight: "min(90vh, 800px)" }}
         role="dialog"
         aria-modal="true"

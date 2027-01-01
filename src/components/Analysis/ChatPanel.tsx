@@ -502,6 +502,11 @@ export function ChatPanel({
 
         <div
           ref={messagesViewportRef}
+          role="log"
+          aria-label="Conversation"
+          // Holds the reading until the answer is whole, not word by word.
+          aria-busy={loading}
+          tabIndex={0}
           className="scrollbar-thin flex-1 space-y-4 overflow-y-auto overscroll-contain pr-1"
         >
           {messages.map((message) => {
@@ -571,6 +576,7 @@ export function ChatPanel({
 
         <form onSubmit={handleSubmit} className="space-y-3">
           <Textarea
+            aria-label="Your question"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             placeholder="Ask anything about this place…"
