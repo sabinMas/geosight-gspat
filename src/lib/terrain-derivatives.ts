@@ -95,6 +95,7 @@ export function deriveFromWindow(
     aspectDegrees: aspectDegrees ?? null,
     terrainRuggednessIndex: computeTRI(dem),
     relativeReliefM: computeRelativeRelief(dem),
+    centerElevationM: dem[4],
     sampleSpacingM: spacingM,
     ...meta,
   };

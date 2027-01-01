@@ -2,6 +2,7 @@ import {
   Coordinates,
   ElevationProfilePoint,
   ElevationProfileSummary,
+  TerrainDerivatives,
 } from "@/types";
 import { buildElevationTransect } from "@/lib/geospatial";
 import { EXTERNAL_TIMEOUTS, fetchWithTimeout } from "@/lib/network";
@@ -28,10 +29,11 @@ async function fetchElevationUsgs(coords: Coordinates) {
 }
 
 /** Which elevation model answered a lookup. */
-export type ElevationSource = "usgs-epqs" | "open-meteo-copernicus" | "opentopodata-srtm";
+export type ElevationSource = "usgs-epqs" | "usgs-3dep-10m" | "open-meteo-copernicus" | "opentopodata-srtm";
 
 export const ELEVATION_SOURCE_LABELS: Record<ElevationSource, string> = {
   "usgs-epqs": "USGS National Map EPQS",
+  "usgs-3dep-10m": "USGS 3DEP 10 m (via OpenTopoData)",
   "open-meteo-copernicus": "Open-Meteo Elevation (Copernicus DEM GLO-90)",
   "opentopodata-srtm": "OpenTopoData SRTM",
 };
@@ -169,13 +171,26 @@ export async function fetchElevations(points: Coordinates[]) {
   return (await fetchElevationsWithSource(points)).map((result) => result.value);
 }
 
+/**
+ * The best elevation for a brief. When USGS's point lookup didn't answer, the
+ * slope data for the same spot often did, and its middle cell is USGS 10 m
+ * elevation: nine times finer than the global model used otherwise.
+ */
+export function pickBriefElevation(
+  lookup: { value: number | null; source: ElevationSource | null } | null,
+  terrain: TerrainDerivatives | null,
+): { value: number | null; source: ElevationSource | null } {
+  if (lookup?.source === "usgs-epqs" && lookup.value !== null) return lookup;
+  const center = terrain?.source === "usgs_3dep_10m" ? terrain.centerElevationM : null;
+  if (typeof center === "number" && Number.isFinite(center)) {
+    return { value: Number(center.toFixed(1)), source: "usgs-3dep-10m" };
+  }
+  return lookup?.value != null ? lookup : { value: null, source: null };
+}
+
 export async function fetchElevationWithSource(coords: Coordinates) {
   const [result] = await fetchElevationsWithSource([coords]);
   return result ?? { value: null, source: null };
-}
-
-export async function fetchElevation(coords: Coordinates) {
-  return (await fetchElevationWithSource(coords)).value;
 }
 
 function buildElevationSummary(profile: ElevationProfilePoint[]): ElevationProfileSummary {
@@ -221,6 +236,15 @@ function buildElevationSummary(profile: ElevationProfilePoint[]): ElevationProfi
   };
 }
 
+function namesByUse(sources: Array<ElevationSource | null>): string[] {
+  const counts = new Map<ElevationSource, number>();
+  for (const source of sources) {
+    if (source) counts.set(source, (counts.get(source) ?? 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([source]) => ELEVATION_SOURCE_LABELS[source]);
+}
+
+/** Elevation along a straight line centered on the spot, west to east unless a bearing is given. */
 export async function fetchElevationProfile(
   center: Coordinates,
   options?: {
@@ -236,17 +260,17 @@ export async function fetchElevationProfile(
     options?.bearing ?? 90,
   );
 
-  const elevations = await fetchElevations(profile.map((point) => point.coordinates)).catch(
-    () => profile.map(() => null),
-  );
+  const elevations = await fetchElevationsWithSource(profile.map((point) => point.coordinates));
 
   const resolvedProfile = profile.map((point, index) => ({
     ...point,
-    elevation: elevations[index],
+    elevation: elevations[index].value,
   }));
 
   return {
     profile: resolvedProfile,
     summary: buildElevationSummary(resolvedProfile),
+    /** Every model that answered part of the line, most used first. */
+    sources: namesByUse(elevations.map((result) => result.source)),
   };
 }

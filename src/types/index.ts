@@ -751,6 +751,8 @@ export interface TerrainDerivatives {
   aspectDegrees: number | null;
   terrainRuggednessIndex: number | null;
   relativeReliefM: number | null;
+  /** Elevation at the spot itself, the middle of the 3x3 window. */
+  centerElevationM?: number | null;
   /** Which elevation model the 3x3 window came from. */
   source?: "usgs_3dep_10m" | "mapzen_30m" | "usgs_3dep_lidar";
   /** Native resolution of the elevation data at the center, in meters, when known. */

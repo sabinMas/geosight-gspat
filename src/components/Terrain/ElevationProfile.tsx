@@ -4,10 +4,35 @@ import { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { estimateRegionSpanKm } from "@/lib/geospatial";
 import { ExternalRequestTimeoutError, fetchWithTimeout } from "@/lib/network";
-import { formatDistanceKm } from "@/lib/stream-gauges";
 import { SafeResponsiveContainer } from "@/components/ui/safe-responsive-container";
 import { Area, AreaChart, Tooltip, XAxis, YAxis } from "recharts";
 import { Coordinates, ElevationProfilePoint, ElevationProfileSummary, RegionSelection } from "@/types";
+
+const FEET_PER_M = 3.28084;
+const MILES_PER_KM = 0.621371;
+
+function feetAndMeters(meters: number | null | undefined): string {
+  if (typeof meters !== "number") return "--";
+  return `${Math.round(meters * FEET_PER_M).toLocaleString("en-US")} ft (${Math.round(meters).toLocaleString("en-US")} m)`;
+}
+
+function milesAndKm(km: number | null | undefined): string {
+  return typeof km === "number" ? `${(km * MILES_PER_KM).toFixed(1)} mi (${km.toFixed(1)} km)` : "--";
+}
+
+/** What the line is, where its numbers came from, and what it can't show. */
+export function describeProfile(
+  profile: ElevationProfilePoint[],
+  summary: ElevationProfileSummary | null,
+  sources: string[],
+): string | null {
+  if (!summary || profile.length < 2 || sources.length === 0) return null;
+  return (
+    `A straight line from west to east through the spot, from ${profile.length} samples ` +
+    `${milesAndKm(summary.lengthKm / (profile.length - 1))} apart. Hills between samples don't show, so the real climb can be more. ` +
+    `Elevation from ${sources.join(" and ")}.`
+  );
+}
 
 interface ElevationProfileProps {
   center: Coordinates;
@@ -23,6 +48,7 @@ export function ElevationProfile({
   const [mounted, setMounted] = useState(false);
   const [profile, setProfile] = useState<ElevationProfilePoint[]>([]);
   const [summary, setSummary] = useState<ElevationProfileSummary | null>(null);
+  const [sources, setSources] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,6 +81,7 @@ export function ElevationProfile({
         const payload = (await response.json()) as {
           profile?: ElevationProfilePoint[];
           summary?: ElevationProfileSummary;
+          sources?: string[];
           note?: string;
         };
 
@@ -64,6 +91,7 @@ export function ElevationProfile({
 
         setProfile(payload.profile ?? []);
         setSummary(payload.summary ?? null);
+        setSources(payload.sources ?? []);
         setError(payload.note ?? null);
       } catch (err) {
         if (controller.signal.aborted) {
@@ -72,6 +100,7 @@ export function ElevationProfile({
 
         setProfile([]);
         setSummary(null);
+        setSources([]);
         setError(
           err instanceof ExternalRequestTimeoutError
             ? "Elevation sampling timed out. Try zooming in or retrying in a moment."
@@ -98,33 +127,36 @@ export function ElevationProfile({
       </CardHeader>
       <CardContent className="space-y-4">
         <p className="text-sm leading-6 text-[var(--foreground-soft)]">
-          Sampled transect across {locationName}. GeoSight uses USGS point elevations along the
-          active analysis region to estimate terrain rise, drop, and relief.
+          {describeProfile(profile, summary, sources) ?? `A straight line from west to east through ${locationName}.`}
         </p>
 
         <div className="grid gap-3 sm:grid-cols-4">
           <div className="rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-3">
             <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">Length</div>
-            <div className="mt-2 text-lg font-semibold text-[var(--foreground)]">
-              {formatDistanceKm(summary?.lengthKm, "--")}
+            <div className="mt-2 text-sm font-semibold leading-6 text-[var(--foreground)]">
+              {milesAndKm(summary?.lengthKm)}
             </div>
           </div>
           <div className="rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-3">
-            <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">Min</div>
-            <div className="mt-2 text-lg font-semibold text-[var(--foreground)]">
-              {summary?.minElevation ?? "--"} m
+            <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">Lowest</div>
+            <div className="mt-2 text-sm font-semibold leading-6 text-[var(--foreground)]">
+              {feetAndMeters(summary?.minElevation)}
             </div>
           </div>
           <div className="rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-3">
-            <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">Max</div>
-            <div className="mt-2 text-lg font-semibold text-[var(--foreground)]">
-              {summary?.maxElevation ?? "--"} m
+            <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">Highest</div>
+            <div className="mt-2 text-sm font-semibold leading-6 text-[var(--foreground)]">
+              {feetAndMeters(summary?.maxElevation)}
             </div>
           </div>
           <div className="rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-3">
-            <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">Gain / Loss</div>
-            <div className="mt-2 text-lg font-semibold text-[var(--foreground)]">
-              {summary?.elevationGain ?? "--"} / {summary?.elevationLoss ?? "--"} m
+            <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
+              Up and down between samples
+            </div>
+            <div className="mt-2 text-sm font-semibold leading-6 text-[var(--foreground)]">
+              Up {feetAndMeters(summary?.elevationGain)}
+              <br />
+              Down {feetAndMeters(summary?.elevationLoss)}
             </div>
           </div>
         </div>
@@ -151,9 +183,22 @@ export function ElevationProfile({
                     <stop offset="100%" stopColor="#00e5ff" stopOpacity={0.05} />
                   </linearGradient>
                 </defs>
-                <XAxis dataKey="step" stroke="#6b7d93" />
-                <YAxis stroke="#6b7d93" />
+                <XAxis
+                  dataKey="distanceKm"
+                  type="number"
+                  domain={[0, "dataMax"]}
+                  tickFormatter={(km: number) => `${(km * MILES_PER_KM).toFixed(1)} mi`}
+                  stroke="#6b7d93"
+                />
+                <YAxis
+                  width={70}
+                  domain={["auto", "auto"]}
+                  tickFormatter={(meters: number) => `${Math.round(meters * FEET_PER_M).toLocaleString("en-US")} ft`}
+                  stroke="#6b7d93"
+                />
                 <Tooltip
+                  labelFormatter={(km) => `${milesAndKm(Number(km))} from the west end`}
+                  formatter={(meters) => [feetAndMeters(Number(meters)), "Elevation"]}
                   contentStyle={{
                     background: "#081221",
                     border: "1px solid rgba(0,229,255,0.18)",
