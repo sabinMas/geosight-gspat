@@ -56,7 +56,8 @@ export function useNearbyPlaces(coords: Coordinates, locationName: string, ready
           {
             signal: controller.signal,
           },
-          12_000,
+          // A little longer than the server's own budget, so its answer arrives.
+          19_000,
         );
 
         const payload = (await response.json()) as {

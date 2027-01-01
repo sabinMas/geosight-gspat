@@ -1,6 +1,7 @@
 import { toBoundingBox } from "@/lib/geospatial";
 import { fetchFireHazardSummary } from "@/lib/nasa-firms";
-import { fetchNearbyInfrastructure, fetchNearbyPlaces } from "@/lib/overpass";
+import { fetchNearbyPlaces } from "@/lib/nearby-search";
+import { fetchNearbyInfrastructure } from "@/lib/overpass";
 import {
   LensAnalysisComputation,
   LensGeometryContext,

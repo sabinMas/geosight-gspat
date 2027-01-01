@@ -1,10 +1,7 @@
 import { toBoundingBox } from "@/lib/geospatial";
 import { fetchClimateSnapshot } from "@/lib/open-meteo";
-import {
-  buildAmenitySignals,
-  fetchNearbyInfrastructure,
-  fetchNearbyPlaces,
-} from "@/lib/overpass";
+import { fetchNearbyPlaces } from "@/lib/nearby-search";
+import { buildAmenitySignals, fetchNearbyInfrastructure } from "@/lib/overpass";
 import {
   LensAnalysisComputation,
   LensGeometryContext,

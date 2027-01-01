@@ -1,9 +1,4 @@
-import { BoundingBox, Coordinates, NearbyPlace, NearbyPlaceCategory } from "@/types";
-import {
-  calculateDistanceKm,
-  describeRelativeLocation,
-  shortLocationLabel,
-} from "@/lib/nearby-places";
+import { BoundingBox, Coordinates } from "@/types";
 
 /**
  * Public Overpass servers whose operators let websites and apps use them.
@@ -67,6 +62,8 @@ export interface OverpassOptions {
    * person asked for and is waiting on, not for the full brief.
    */
   patient?: boolean;
+  /** Gives up on every server when it aborts, for callers with their own time budget. */
+  signal?: AbortSignal;
   fetchImpl?: FetchLike;
   hedgeMs?: number;
   sameServerWaitMs?: number;
@@ -121,6 +118,7 @@ export async function fetchOverpass(
   {
     near = null,
     patient = false,
+    signal,
     fetchImpl = fetch,
     hedgeMs = OVERPASS_HEDGE_MS,
     sameServerWaitMs = OVERPASS_SAME_SERVER_WAIT_MS,
@@ -174,6 +172,16 @@ export async function fetchOverpass(
     let hedge: ReturnType<typeof setTimeout> | undefined;
     const begin = Date.now();
 
+    const giveUp = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(hedge);
+      controllers.forEach((controller) => controller.abort("gave up"));
+      reject(new Error(`Overpass lookup ran out of time (${errors.join("; ") || "no answer yet"})`));
+    };
+    if (signal?.aborted) return giveUp();
+    signal?.addEventListener("abort", giveUp, { once: true });
+
     const startNext = () => {
       clearTimeout(hedge);
       if (settled || started >= endpoints.length) return;
@@ -225,6 +233,8 @@ export type OverpassElement = {
   center?: { lat: number; lon: number };
   /** Present when the query asks for `out geom`. */
   geometry?: Array<{ lat: number; lon: number } | null>;
+  /** A relation's parts, each with its own line when the query asks for `out geom`. */
+  members?: Array<{ lat?: number; lon?: number; geometry?: Array<{ lat: number; lon: number } | null> }>;
   tags?: Record<string, string>;
 };
 
@@ -238,45 +248,6 @@ export type AmenitySignals = {
   commercialCount: number;
 };
 
-const CATEGORY_QUERIES: Record<NearbyPlaceCategory, { radiusMeters: number; body: string }> = {
-  trail: {
-    radiusMeters: 18000,
-    body: `
-      node["highway"="trailhead"](around:RADIUS,LAT,LNG);
-      way["highway"="path"]["name"](around:RADIUS,LAT,LNG);
-      way["route"="hiking"]["name"](around:RADIUS,LAT,LNG);
-      relation["route"="hiking"]["name"](around:RADIUS,LAT,LNG);
-    `,
-  },
-  hike: {
-    radiusMeters: 22000,
-    body: `
-      relation["route"="hiking"]["name"](around:RADIUS,LAT,LNG);
-      way["route"="hiking"]["name"](around:RADIUS,LAT,LNG);
-      node["tourism"="viewpoint"]["name"](around:RADIUS,LAT,LNG);
-      node["natural"="peak"]["name"](around:RADIUS,LAT,LNG);
-      node["waterway"="waterfall"]["name"](around:RADIUS,LAT,LNG);
-    `,
-  },
-  restaurant: {
-    radiusMeters: 8000,
-    body: `
-      node["amenity"~"restaurant|cafe|fast_food|bar|pub"]["name"](around:RADIUS,LAT,LNG);
-      way["amenity"~"restaurant|cafe|fast_food|bar|pub"]["name"](around:RADIUS,LAT,LNG);
-    `,
-  },
-  landmark: {
-    radiusMeters: 16000,
-    body: `
-      node["tourism"~"attraction|viewpoint|museum"]["name"](around:RADIUS,LAT,LNG);
-      way["tourism"~"attraction|museum"]["name"](around:RADIUS,LAT,LNG);
-      node["historic"]["name"](around:RADIUS,LAT,LNG);
-      node["leisure"="park"]["name"](around:RADIUS,LAT,LNG);
-      way["leisure"="park"]["name"](around:RADIUS,LAT,LNG);
-    `,
-  },
-};
-
 function clampCoordinate(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
 }
@@ -288,20 +259,6 @@ function sanitizeBoundingBox(bbox: BoundingBox) {
     west: clampCoordinate(bbox.west, -180, 180),
     east: clampCoordinate(bbox.east, -180, 180),
   };
-}
-
-function buildNearbyQuery(category: NearbyPlaceCategory, center: Coordinates) {
-  const template = CATEGORY_QUERIES[category];
-  return `
-    [out:json][timeout:20];
-    (
-      ${template.body
-        .replaceAll("RADIUS", String(template.radiusMeters))
-        .replaceAll("LAT", center.lat.toFixed(6))
-        .replaceAll("LNG", center.lng.toFixed(6))}
-    );
-    out tags center 30;
-  `;
 }
 
 export function getElementCoordinates(element: OverpassElement) {
@@ -320,84 +277,6 @@ export function getElementCoordinates(element: OverpassElement) {
   }
 
   return null;
-}
-
-function buildAttributes(category: NearbyPlaceCategory, tags: Record<string, string>) {
-  const attributes: string[] = [];
-
-  if (category === "restaurant") {
-    if (tags.cuisine) {
-      attributes.push(tags.cuisine.replaceAll(";", ", "));
-    }
-    if (tags.amenity) {
-      attributes.push(tags.amenity.replaceAll("_", " "));
-    }
-    if (tags.outdoor_seating === "yes") {
-      attributes.push("Outdoor seating");
-    }
-  } else if (category === "trail" || category === "hike") {
-    if (tags.route) {
-      attributes.push(tags.route.replaceAll("_", " "));
-    }
-    if (tags.highway) {
-      attributes.push(tags.highway.replaceAll("_", " "));
-    }
-    if (tags.surface) {
-      attributes.push(tags.surface.replaceAll("_", " "));
-    }
-    if (tags.sac_scale) {
-      attributes.push(`SAC ${tags.sac_scale}`);
-    }
-  } else {
-    if (tags.tourism) {
-      attributes.push(tags.tourism.replaceAll("_", " "));
-    }
-    if (tags.leisure) {
-      attributes.push(tags.leisure.replaceAll("_", " "));
-    }
-    if (tags.historic) {
-      attributes.push(tags.historic.replaceAll("_", " "));
-    }
-  }
-
-  if (tags.website) {
-    attributes.push("Has website");
-  }
-
-  return attributes.slice(0, 3);
-}
-
-function buildSummary(
-  category: NearbyPlaceCategory,
-  tags: Record<string, string>,
-  locationName: string,
-) {
-  const locationLabel = shortLocationLabel(locationName);
-  const nameParts: string[] = [];
-
-  if (category === "restaurant") {
-    nameParts.push("Nearby dining option");
-  } else if (category === "trail") {
-    nameParts.push("Mapped trail or trailhead");
-  } else if (category === "hike") {
-    nameParts.push("Outdoor destination with hike-oriented appeal");
-  } else {
-    nameParts.push("Local landmark or attraction");
-  }
-
-  if (tags.cuisine) {
-    nameParts.push(`Cuisine: ${tags.cuisine.replaceAll(";", ", ")}`);
-  }
-  if (tags.description) {
-    nameParts.push(tags.description);
-  } else if (tags.tourism) {
-    nameParts.push(`Tagged in OSM as ${tags.tourism.replaceAll("_", " ")}`);
-  } else if (tags.amenity) {
-    nameParts.push(`Tagged in OSM as ${tags.amenity.replaceAll("_", " ")}`);
-  }
-
-  nameParts.push(`Anchored to ${locationLabel}.`);
-  return nameParts.join(". ");
 }
 
 export async function fetchNearbyInfrastructure(bbox: BoundingBox) {
@@ -443,55 +322,6 @@ export async function fetchNearbyInfrastructure(bbox: BoundingBox) {
       lng: (safeBox.west + safeBox.east) / 2,
     },
   });
-}
-
-export async function fetchNearbyPlaces(
-  coords: Coordinates,
-  locationName: string,
-  category: NearbyPlaceCategory,
-) {
-  const query = buildNearbyQuery(category, coords);
-  const json = await fetchOverpass(query, 60 * 30, { near: coords });
-  const elements = json.elements ?? [];
-
-  const mappedPlaces: Array<NearbyPlace | null> = elements
-    .map((element) => {
-      const elementCoords = getElementCoordinates(element);
-      const tags = element.tags ?? {};
-
-      if (!elementCoords || !tags.name) {
-        return null;
-      }
-
-      const distanceKm = Number(calculateDistanceKm(coords, elementCoords).toFixed(1));
-      return {
-        id: `${category}-${element.type}-${element.id}`,
-        name: tags.name,
-        category,
-        coordinates: elementCoords,
-        distanceKm,
-        relativeLocation: describeRelativeLocation(coords, elementCoords),
-        summary: buildSummary(category, tags, locationName),
-        attributes: buildAttributes(category, tags),
-        source: "live" as const,
-      };
-    })
-    ;
-
-  const livePlaces = mappedPlaces
-    .filter((place): place is NearbyPlace => place !== null)
-    .sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity))
-    .filter(
-      (place, index, all) =>
-        all.findIndex((candidate) => candidate.name === place.name) === index,
-    )
-    .slice(0, 8);
-
-  if (livePlaces.length > 0) {
-    return livePlaces;
-  }
-
-  return [];
 }
 
 export function buildAmenitySignals(elements: OverpassElement[]): AmenitySignals {
