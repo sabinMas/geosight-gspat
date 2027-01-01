@@ -27,6 +27,7 @@ import {
 } from "@/lib/overpass";
 import { fetchGdacsAlertSummary } from "@/lib/gdacs";
 import { fetchNwsAlerts } from "@/lib/noaa-nws";
+import { ACTIVE_FIRE_RADIUS_KM, FIRE_SEARCH_KM } from "@/lib/fire-detections";
 import { fetchFireHazardSummary, isFireHazardConfigured } from "@/lib/nasa-firms";
 import {
   applyRateLimit,
@@ -547,32 +548,23 @@ export async function GET(request: NextRequest) {
             },
       weatherForecast:
         climateResult.status === "fulfilled" ? climateResult.value.forecast : [],
-      hazards:
-        hazardResult.status === "fulfilled"
-          ? {
-              ...hazardResult.value,
-              activeFireCount7d:
-                fireHazardResult.status === "fulfilled"
-                  ? fireHazardResult.value.activeFireCount7d
-                  : null,
-              nearestFireKm:
-                fireHazardResult.status === "fulfilled"
-                  ? fireHazardResult.value.nearestFireKm
-                  : null,
-            }
+      hazards: {
+        ...(hazardResult.status === "fulfilled"
+          ? hazardResult.value
           : {
               earthquakeCount30d: null,
               strongestEarthquakeMagnitude30d: null,
               nearestEarthquakeKm: null,
-              activeFireCount7d:
-                fireHazardResult.status === "fulfilled"
-                  ? fireHazardResult.value.activeFireCount7d
-                  : null,
-              nearestFireKm:
-                fireHazardResult.status === "fulfilled"
-                  ? fireHazardResult.value.nearestFireKm
-                  : null,
-            },
+            }),
+        ...(fireHazardResult.status === "fulfilled"
+          ? {
+              activeFireCount7d: fireHazardResult.value.activeFireCount7d,
+              activeFireRadiusKm: fireHazardResult.value.activeFireRadiusKm,
+              nearestFireKm: fireHazardResult.value.nearestFireKm,
+              nearestFireBearingDeg: fireHazardResult.value.nearestFireBearingDeg,
+            }
+          : { activeFireCount7d: null, nearestFireKm: null }),
+      },
       demographics: effectiveDemographics,
       amenities:
         infrastructureResult.status === "fulfilled"
@@ -720,7 +712,7 @@ export async function GET(request: NextRequest) {
             ? "NASA FIRMS needs an API map key before GeoSight can retrieve live fire detections."
             : fireHazardResult.status === "fulfilled" &&
                 fireHazardResult.value.activeFireCount7d !== null
-              ? "Near-real-time satellite detections within the active area."
+              ? `Near-real-time satellite heat detections, counted within ${ACTIVE_FIRE_RADIUS_KM} km. They can also be gas flares, industry or farm burning.`
               : "Fire detections could not be retrieved for this point.",
         note: !fireHazardConfigured
           ? "Set NASA_FIRMS_MAP_KEY to enable live global fire detections in the hazard stack."
@@ -1146,7 +1138,7 @@ export async function GET(request: NextRequest) {
       "USGS earthquake event feed summarized within 250 km over the last 30 days.",
       "USGS groundwater well readings summarized from recent field measurements where nearby monitoring wells are available.",
       fireHazardConfigured
-        ? "NASA FIRMS VIIRS fire detections summarized within the active region."
+        ? `NASA FIRMS VIIRS heat detections counted within ${ACTIVE_FIRE_RADIUS_KM} km over the last 5 days, with the nearest one within ${FIRE_SEARCH_KM} km.`
         : "NASA FIRMS fire detections are available when NASA_FIRMS_MAP_KEY is configured.",
       registryContext.scopes.includes("europe")
         ? "FCC + ACS support US county demographics, while Eurostat provides Europe country-level population and median income baselines."

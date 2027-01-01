@@ -1,6 +1,7 @@
 import { WorkspaceCardShell } from "@/components/Explore/WorkspaceCardShell";
 import { TrustSummaryPanel } from "@/components/Source/TrustSummaryPanel";
 import { StatePanel } from "@/components/Status/StatePanel";
+import { describeHeatSpots, HEAT_SPOT_NOTE } from "@/lib/fire-detections";
 import { formatDistanceKm } from "@/lib/stream-gauges";
 import { summarizeSourceTrust } from "@/lib/source-trust";
 import { GeodataResult, GdacsAlertSummary } from "@/types";
@@ -54,6 +55,7 @@ export function HazardCard({ geodata }: HazardCardProps) {
   const hazardSources = geodata
     ? [geodata.sources.hazards, geodata.sources.hazardAlerts, geodata.sources.hazardFire, geodata.sources.climate]
     : [];
+  const heatSpots = hazards ? describeHeatSpots(hazards, "km") : null;
   const trustSummary = summarizeSourceTrust(hazardSources, "Hazard screening");
 
   return (
@@ -78,19 +80,13 @@ export function HazardCard({ geodata }: HazardCardProps) {
             }.`}
           />
           <HazardMetric
-            label="Fire activity"
-            value={
-              hazards?.activeFireCount7d === null || hazards?.activeFireCount7d === undefined
-                ? "Unavailable"
-                : hazards.activeFireCount7d === 0
-                  ? "None detected"
-                  : `${hazards.activeFireCount7d} detections`
+            label="Fire heat spots"
+            value={heatSpots?.value ?? "Unavailable"}
+            detail={
+              heatSpots
+                ? `${heatSpots.detail}${heatSpots.count > 0 ? ` ${HEAT_SPOT_NOTE}` : ""}`
+                : "Couldn't check NASA's fire satellites just now."
             }
-            detail={`Nearest fire ${
-              hazards?.nearestFireKm === null || hazards?.nearestFireKm === undefined
-                ? "distance unavailable"
-                : `${hazards.nearestFireKm.toFixed(1)} km`
-            }.`}
           />
           <HazardMetric
             label="Weather risk"

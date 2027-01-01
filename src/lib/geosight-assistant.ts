@@ -1,3 +1,4 @@
+import { describeHeatSpots } from "@/lib/fire-detections";
 import { DEFAULT_PROFILE } from "@/lib/profiles";
 import { buildRagContext, injectRagIntoMessages } from "@/lib/rag/inject";
 import { CoreMessage } from "@/lib/rag/types";
@@ -577,6 +578,7 @@ function describeSlope(geodata?: GeodataResult | null) {
 function buildSupportedFacts(payload: AnalyzeRequestBody) {
   const topLandCover = pickTopLandCover(payload.geodata);
   const nearestGauge = getNearestStreamGauge(payload.geodata);
+  const heatSpots = payload.geodata?.hazards ? describeHeatSpots(payload.geodata.hazards, "km") : null;
 
   return [
     describeWeatherAlerts(payload.geodata),
@@ -597,10 +599,9 @@ function buildSupportedFacts(payload: AnalyzeRequestBody) {
           )
           .join(" | ")}.`
       : "7-day weather forecast is currently unavailable.",
-    payload.geodata?.hazards?.activeFireCount7d !== null &&
-    payload.geodata?.hazards?.activeFireCount7d !== undefined
-      ? `Wildfire proximity (NASA FIRMS, direct live): ${payload.geodata.hazards.activeFireCount7d} active fire detections within range over the last 5 days; nearest fire ${payload.geodata.hazards.nearestFireKm !== null ? `${payload.geodata.hazards.nearestFireKm.toFixed(0)} km away` : "distance unknown"}.`
-      : "NASA FIRMS wildfire proximity data is currently unavailable (fire proximity score defaults to 0).",
+    heatSpots
+      ? `Wildfire proximity (NASA FIRMS, direct live): ${heatSpots.sentence}`
+      : "NASA FIRMS wildfire proximity could not be checked, so it is unknown whether fires are burning nearby.",
     payload.geodata?.nearestWaterBody
       ? `Nearest mapped water feature (OpenStreetMap, derived live): ${payload.geodata.nearestWaterBody.name} (${payload.geodata.nearestWaterBody.distanceKm ?? "unknown"} km).`
       : "Water proximity is currently unavailable.",

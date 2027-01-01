@@ -1,3 +1,4 @@
+import { describeHeatSpots } from "@/lib/fire-detections";
 import { GeodataResult, GdacsAlertSummary } from "@/types";
 
 export interface ResilienceDomain {
@@ -90,10 +91,10 @@ function scoreSeismic(geodata: GeodataResult): ResilienceDomain {
 
 function scoreFire(geodata: GeodataResult): ResilienceDomain {
   const weight = 0.20;
-  const activeFireCount7d = geodata.hazards?.activeFireCount7d;
+  const heatSpots = geodata.hazards ? describeHeatSpots(geodata.hazards, "km") : null;
   const nearestFireKm = geodata.hazards?.nearestFireKm;
 
-  if (activeFireCount7d == null) {
+  if (heatSpots === null) {
     return {
       key: "fire",
       label: "Wildfire",
@@ -104,25 +105,25 @@ function scoreFire(geodata: GeodataResult): ResilienceDomain {
     };
   }
 
-  if (activeFireCount7d > 0 && nearestFireKm != null && nearestFireKm < 25) {
+  if (heatSpots.count > 0 && nearestFireKm != null && nearestFireKm < 25) {
     return {
       key: "fire",
       label: "Wildfire",
       score: 15,
       weight,
       status: "risk",
-      detail: `Active fire within ${nearestFireKm.toFixed(0)} km`,
+      detail: heatSpots.sentence,
     };
   }
 
-  if (activeFireCount7d > 0) {
+  if (heatSpots.count > 0) {
     return {
       key: "fire",
       label: "Wildfire",
       score: 45,
       weight,
       status: "caution",
-      detail: "Active fires detected in region",
+      detail: heatSpots.sentence,
     };
   }
 
@@ -132,7 +133,7 @@ function scoreFire(geodata: GeodataResult): ResilienceDomain {
     score: 85,
     weight,
     status: "good",
-    detail: "No active fires detected in 5-day window",
+    detail: heatSpots.sentence,
   };
 }
 

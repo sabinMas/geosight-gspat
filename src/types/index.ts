@@ -647,8 +647,13 @@ export interface GeodataResult {
     earthquakeCount30d: number | null;
     strongestEarthquakeMagnitude30d: number | null;
     nearestEarthquakeKm: number | null;
+    /** Satellite heat spots within activeFireRadiusKm over the last 5 days. Read it through lib/fire-detections. */
     activeFireCount7d: number | null;
+    /** Missing on briefs saved when the count covered a much wider box. */
+    activeFireRadiusKm?: number;
+    /** Can be farther out than the counting radius. */
     nearestFireKm: number | null;
+    nearestFireBearingDeg?: number | null;
   };
   demographics: {
     countyName: string | null;

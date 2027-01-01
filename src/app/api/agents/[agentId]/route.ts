@@ -9,6 +9,12 @@ import {
   getAgentConfig,
   isAgentId,
 } from "@/lib/agents/agent-config";
+import {
+  ACTIVE_FIRE_RADIUS_KM,
+  describeHeatSpots,
+  describeNearestHeatSpot,
+  FIRE_SEARCH_KM,
+} from "@/lib/fire-detections";
 import { runAgentAnalysis } from "@/lib/groq";
 import { buildFallbackAssessment, formatLocationLabel } from "@/lib/geosight-assistant";
 import { getProfileById } from "@/lib/profiles";
@@ -321,8 +327,13 @@ function buildGeoScribeFallback(message: string, context?: GeoSightContext) {
     if (h.earthquakeCount30d !== null) lines.push(`| Earthquakes (30 d) | ${fmtInt(h.earthquakeCount30d)} |`);
     if (h.strongestEarthquakeMagnitude30d !== null) lines.push(`| Strongest quake | M${fmt(h.strongestEarthquakeMagnitude30d, "")} |`);
     if (h.nearestEarthquakeKm !== null) lines.push(`| Nearest quake | ${fmt(h.nearestEarthquakeKm, "km")} |`);
-    if (h.activeFireCount7d !== null) lines.push(`| Active fires (5 d) | ${fmtInt(h.activeFireCount7d)} |`);
-    if (h.nearestFireKm !== null) lines.push(`| Nearest fire | ${fmt(h.nearestFireKm, "km")} |`);
+    const heatSpots = describeHeatSpots(h, "km");
+    if (heatSpots) {
+      lines.push(`| Satellite heat spots within ${ACTIVE_FIRE_RADIUS_KM} km (5 d) | ${heatSpots.value} |`);
+      lines.push(
+        `| Nearest heat spot | ${describeNearestHeatSpot(h, "km") ?? `None within ${FIRE_SEARCH_KM} km`} |`,
+      );
+    }
     if (fl?.floodZone) lines.push(`| Flood zone | ${fl.label ?? fl.floodZone} |`);
   }
 

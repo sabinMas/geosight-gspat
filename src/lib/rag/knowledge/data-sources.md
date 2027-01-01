@@ -34,7 +34,7 @@ Endpoint: `https://earthquake.usgs.gov/fdsnws/event/1/query.geojson`. GeoSight a
 
 ## NASA FIRMS
 
-Endpoint family: `https://firms.modaps.eosdis.nasa.gov`. GeoSight summarizes near-real-time VIIRS fire detections from the NOAA-20 and NOAA-21 satellites over the last 5 days when `NASA_FIRMS_MAP_KEY` is configured. Coverage is global. If the key is missing or FIRMS does not answer, GeoSight makes that unavailable state explicit rather than inventing fire data.
+Endpoint family: `https://firms.modaps.eosdis.nasa.gov`. GeoSight summarizes near-real-time VIIRS heat detections from the NOAA-20 and NOAA-21 satellites over the last 5 days when `NASA_FIRMS_MAP_KEY` is configured. It counts detections within 50 km of the point, and gives the distance to the nearest one within 150 km. A detection is hot ground seen from space: usually a fire, but gas flares, industry and farm burning show up too, and cloud can hide a fire. Coverage is global. If the key is missing or FIRMS does not answer, GeoSight makes that unavailable state explicit rather than inventing fire data.
 
 ## NIFC Wildfire Outlines
 

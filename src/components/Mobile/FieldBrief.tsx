@@ -5,6 +5,7 @@ import type { GeodataResult } from "@/types";
 import { OldFeaturesBox } from "@/components/Mobile/OldFeaturesBox";
 import { describeSavedAge } from "@/lib/offline-briefs";
 import { formatResolution } from "@/lib/lidar-terrain";
+import { describeHeatSpots } from "@/lib/fire-detections";
 import { cn } from "@/lib/utils";
 import { BRIEF_TABS, defaultBriefTab, type BriefTab } from "@/lib/brief-tabs";
 import { describeLandStatus, type LandCheck, type LandUse } from "@/lib/land-status";
@@ -140,11 +141,14 @@ function Stat({
   value,
   detail,
   missing,
+  wrapDetail = false,
 }: {
   label: string;
   value: string | null;
   detail?: string;
   missing?: string;
+  /** Show the whole detail instead of cutting it to one line. */
+  wrapDetail?: boolean;
 }) {
   return (
     <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
@@ -157,7 +161,7 @@ function Stat({
             {value}
           </div>
           {detail ? (
-            <div className="truncate text-xs text-[var(--muted-foreground)]">{detail}</div>
+            <div className={cn("text-xs text-[var(--muted-foreground)]", wrapDetail ? "leading-4" : "truncate")}>{detail}</div>
           ) : null}
         </>
       ) : (
@@ -570,7 +574,7 @@ export function FieldBrief({
   // A US spot where the alert check failed (as opposed to "no alerts").
   const alertsUnchecked =
     !geodata.weatherAlerts && geodata.sources?.weatherAlerts?.status === "limited";
-  const fires = geodata.hazards?.activeFireCount7d ?? null;
+  const heatSpots = geodata.hazards ? describeHeatSpots(geodata.hazards, "mi") : null;
   const gauge = geodata.streamGauges?.[0];
   const alertEnd = alerts[0] ? (alerts[0].ends ?? alerts[0].expires) : null;
   const alertEndLabel = alertEnd
@@ -609,8 +613,9 @@ export function FieldBrief({
   const firesStat = (
     <Stat
       label="Fires nearby"
-      value={fires === null ? null : String(fires)}
-      detail="Satellite detections, last 5 days"
+      value={heatSpots?.value ?? null}
+      detail={heatSpots ? `${heatSpots.detail}${heatSpots.count > 0 ? " Not always a fire." : ""}` : undefined}
+      wrapDetail
       missing={missingReason(geodata, "hazardFire", saved)}
     />
   );
@@ -684,7 +689,7 @@ export function FieldBrief({
             <Forecast geodata={geodata} saved={saved} />
             <AccessBox geodata={geodata} failed={fieldAccessFailed} saved={saved} show={["trail", "trailheads", "road", "water"]} />
             <LandBox geodata={geodata} check={landCheck} use="trail" />
-            {fires ? firesStat : null}
+            {heatSpots && heatSpots.count > 0 ? firesStat : null}
           </>
         ) : null}
 

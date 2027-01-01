@@ -2,6 +2,7 @@
 
 import { WorkspaceCardShell } from "@/components/Explore/WorkspaceCardShell";
 import { TrustSummaryPanel } from "@/components/Source/TrustSummaryPanel";
+import { describeHeatSpots } from "@/lib/fire-detections";
 import { summarizeSourceTrust } from "@/lib/source-trust";
 import { GeodataResult, LandCoverBucket } from "@/types";
 
@@ -29,12 +30,10 @@ interface WildfireAssessment {
 
 // --- Scoring helpers ---
 
-function scoreFireActivity(
-  activeCount: number | null,
-  nearestKm: number | null,
-): DriverScore {
+function scoreFireActivity(hazards: GeodataResult["hazards"]): DriverScore {
   const max = 40;
-  if (activeCount === null) {
+  const heatSpots = describeHeatSpots(hazards, "km");
+  if (heatSpots === null) {
     return {
       label: "Current fire activity",
       points: 15,
@@ -43,29 +42,13 @@ function scoreFireActivity(
       available: false,
     };
   }
-  if (activeCount > 0 && nearestKm !== null && nearestKm < 25) {
-    return {
-      label: "Current fire activity",
-      points: 40,
-      maxPoints: max,
-      detail: `Active fire within ${nearestKm.toFixed(0)} km`,
-      available: true,
-    };
-  }
-  if (activeCount > 0) {
-    return {
-      label: "Current fire activity",
-      points: 25,
-      maxPoints: max,
-      detail: "Active fires detected in region (>25 km)",
-      available: true,
-    };
-  }
+  const nearestKm = hazards.nearestFireKm;
+  const close = nearestKm !== null && nearestKm < 25;
   return {
     label: "Current fire activity",
-    points: 0,
+    points: heatSpots.count === 0 ? 0 : close ? 40 : 25,
     maxPoints: max,
-    detail: "No active fires in 5-day NASA FIRMS window",
+    detail: heatSpots.sentence,
     available: true,
   };
 }
@@ -134,9 +117,8 @@ function scoreHeatTrend(trendDirection: string | null): DriverScore {
 }
 
 function buildWildfireAssessment(geodata: GeodataResult): WildfireAssessment {
-  const firmsAvailable = geodata.hazards.activeFireCount7d !== null;
-
-  const fireDriver = scoreFireActivity(geodata.hazards.activeFireCount7d, geodata.hazards.nearestFireKm);
+  const fireDriver = scoreFireActivity(geodata.hazards);
+  const firmsAvailable = fireDriver.available;
   const dryDriver = scoreClimateDryness(geodata.climateHistory);
   const vegDriver = scoreVegetation(geodata.landClassification);
   const heatDriver = scoreHeatTrend(geodata.climateHistory?.trendDirection ?? null);
@@ -160,9 +142,9 @@ function buildWildfireAssessment(geodata: GeodataResult): WildfireAssessment {
 
   const explanation =
     tier === "Severe"
-      ? `Severe wildfire risk — active fire proximity combined with ${dryLabel} climate${heatDriver.points > 0 ? " and a warming trend" : ""} creates extreme fire-weather conditions.`
+      ? `Severe wildfire risk: ${fireDriver.points >= 25 ? "satellite heat spots nearby, with a " : "a "}${dryLabel} climate${heatDriver.points > 0 ? " and a warming trend" : ""}, make it easy for a fire to start and spread.`
       : tier === "High"
-        ? `High structural fire risk — ${dryLabel} climate and ${vegLabel}${fireDriver.points >= 25 ? " with recent fire detections" : ""} indicate elevated ignition and spread potential.`
+        ? `High structural fire risk — ${dryLabel} climate and ${vegLabel}${fireDriver.points >= 25 ? " with satellite heat spots nearby" : ""} indicate elevated ignition and spread potential.`
         : tier === "Moderate"
           ? `Moderate fire risk — ${dryLabel} conditions and ${vegLabel} create seasonal fire potential, particularly during drought periods.`
           : `Low structural fire risk — ${dryLabel} climate and ${vegLabel} limit year-round fire weather.`;
