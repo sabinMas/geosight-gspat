@@ -570,11 +570,13 @@ function describeSlope(geodata?: GeodataResult | null) {
   if (!geodata) return null;
   if (!terrain || terrain.slopeDegrees === null) return "Slope at this spot is currently unavailable.";
   const source =
-    terrain.source === "usgs_3dep_10m"
-      ? "USGS 3DEP bare-earth 10 m"
-      : terrain.source === "mapzen_30m"
-        ? "global 30 m elevation model"
-        : "elevation model";
+    terrain.source === "usgs_3dep_lidar"
+      ? "USGS 3DEP LiDAR"
+      : terrain.source === "usgs_3dep_10m"
+        ? "USGS 3DEP bare-earth 10 m"
+        : terrain.source === "mapzen_30m"
+          ? "global 30 m elevation model"
+          : "elevation model";
   const faces =
     terrain.aspectDegrees !== null && terrain.slopeDegrees >= 2
       ? `, facing ${COMPASS_POINTS[Math.round(terrain.aspectDegrees / 45) % 8]}`
@@ -586,6 +588,15 @@ function describeSlope(geodata?: GeodataResult | null) {
   return `Slope at this spot (${source}, derived live): about ${Math.round(terrain.slopeDegrees)} degrees${faces}${relief}.`;
 }
 
+/** Who really supplied a reading, as the brief's own source list records it. */
+function sourceName(
+  geodata: GeodataResult | null | undefined,
+  key: "elevation" | "climate",
+  fallback: string,
+) {
+  return geodata?.sources?.[key]?.provider ?? fallback;
+}
+
 function buildSupportedFacts(payload: AnalyzeRequestBody) {
   const topLandCover = pickTopLandCover(payload.geodata);
   const nearestGauge = getNearestStreamGauge(payload.geodata);
@@ -594,15 +605,15 @@ function buildSupportedFacts(payload: AnalyzeRequestBody) {
   return [
     describeWeatherAlerts(payload.geodata),
     payload.geodata?.elevationMeters !== null && payload.geodata?.elevationMeters !== undefined
-      ? `Elevation is about ${payload.geodata.elevationMeters} m. (Mapbox DEM, direct live)`
+      ? `Elevation is about ${payload.geodata.elevationMeters} m. (${sourceName(payload.geodata, "elevation", "elevation model")}, direct live)`
       : "Elevation is currently unavailable.",
     describeSlope(payload.geodata),
     payload.geodata?.climate?.currentTempC !== null &&
     payload.geodata?.climate?.currentTempC !== undefined
-      ? `Current weather snapshot (Open-Meteo, direct live): ${payload.geodata.climate.currentTempC.toFixed(1)} C now, wind ${payload.geodata.climate.windSpeedKph ?? "unknown"} km/h, AQI ${payload.geodata.climate.airQualityIndex ?? "unknown"}.`
+      ? `Current weather snapshot (${sourceName(payload.geodata, "climate", "weather service")}, direct live): ${payload.geodata.climate.currentTempC.toFixed(1)} C now, wind ${payload.geodata.climate.windSpeedKph ?? "unknown"} km/h, AQI ${payload.geodata.climate.airQualityIndex ?? "unknown"}.`
       : "Current weather snapshot is currently unavailable.",
     payload.geodata?.weatherForecast?.length
-      ? `7-day weather forecast (Open-Meteo, direct live): ${payload.geodata.weatherForecast
+      ? `7-day weather forecast (${sourceName(payload.geodata, "climate", "weather service")}, direct live): ${payload.geodata.weatherForecast
           .slice(0, 7)
           .map(
             (day, i) =>
@@ -659,7 +670,7 @@ function buildSupportedFacts(payload: AnalyzeRequestBody) {
       ? `Mapped amenities (OpenStreetMap, derived live): ${payload.geodata.amenities.healthcareCount ?? "unknown"} healthcare sites, ${payload.geodata.amenities.transitStopCount ?? "unknown"} transit stops, ${payload.geodata.amenities.commercialCount ?? "unknown"} commercial venues, and ${payload.geodata.amenities.trailheadCount ?? "unknown"} mapped trailheads in the active analysis area.`
       : "Mapped amenity counts are currently unavailable.",
     topLandCover
-      ? `Dominant land cover signal (ML classification, derived live): ${topLandCover.label} (${topLandCover.value}%).`
+      ? `Dominant land cover (a count of land types people have mapped on OpenStreetMap, not a satellite reading): ${topLandCover.label} (${topLandCover.value}%).`
       : "Land cover is currently unavailable.",
     payload.geodata?.soilProfile &&
     Object.values(payload.geodata.soilProfile).some((v) => v !== null)
@@ -752,7 +763,9 @@ function buildSchoolSummary(payload: AnalyzeRequestBody) {
 
 function buildHazardSummary(payload: AnalyzeRequestBody) {
   const isFloodRisk = payload.geodata?.floodZone?.isSpecialFloodHazard;
-  const contaminationCount = payload.geodata?.epaHazards?.superfundCount ?? 0;
+  // European results are ordinary registered industrial sites, not cleanup sites.
+  const contaminationCount =
+    payload.geodata?.epaHazards?.source === "eea" ? 0 : (payload.geodata?.epaHazards?.superfundCount ?? 0);
   const recentEarthquakes = payload.geodata?.hazards?.earthquakeCount30d ?? 0;
   const aqi = payload.geodata?.climate.airQualityIndex;
   // GDACS lists the whole world. A cyclone in the Philippines is not a hazard in Kent.

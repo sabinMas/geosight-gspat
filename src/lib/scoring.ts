@@ -1365,7 +1365,11 @@ export function buildHazardResilienceSummary(geodata: GeodataResult): HazardResi
       tier: getHazardTier(scoreContaminationRisk(geodata)),
       detail: geodata.epaHazards === null
         ? "EPA contamination screening unavailable — US-only coverage"
-        : `${geodata.epaHazards.superfundCount} Superfund / ${geodata.epaHazards.triCount} TRI sites${geodata.epaHazards.nearestSuperfundDistanceKm !== null ? `; nearest ${geodata.epaHazards.nearestSuperfundDistanceKm.toFixed(1)} km` : ""}`,
+        : `${
+            geodata.epaHazards.source === "eea"
+              ? `${geodata.epaHazards.superfundCount} registered industrial sites`
+              : `${geodata.epaHazards.superfundCount} Superfund / ${geodata.epaHazards.triCount} TRI sites`
+          }${geodata.epaHazards.nearestSuperfundDistanceKm !== null ? `; nearest ${geodata.epaHazards.nearestSuperfundDistanceKm.toFixed(1)} km` : ""}`,
       available: geodata.sources.epaHazards.status !== "unavailable",
       coverage: "us_only",
     },

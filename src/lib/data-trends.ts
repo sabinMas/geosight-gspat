@@ -2,7 +2,7 @@ import { describeHeatSpots } from "@/lib/fire-detections";
 import { buildSourceMeta } from "@/lib/source-metadata";
 import { describeFlood, floodLevel } from "@/lib/flood-risk";
 import { formatDistanceKm, getNearestStreamGauge } from "@/lib/stream-gauges";
-import { DataTrend, GeodataResult } from "@/types";
+import { DataTrend, EPAHazardResult, GeodataResult } from "@/types";
 
 function dominantLandCover(geodata: GeodataResult | null) {
   if (!geodata?.landClassification.length) {
@@ -18,6 +18,45 @@ function formatNumber(value: number | null, suffix: string) {
 
 function formatSignedNumber(value: number | null, suffix: string) {
   return value === null ? "Unavailable" : `${value.toFixed(1)}${suffix}`;
+}
+
+/**
+ * In Europe the same fields hold ordinary registered industrial sites, which
+ * are not the US Superfund cleanup sites they would otherwise be called.
+ */
+export function describeIndustrialSites(hazards: EPAHazardResult | null): { value: string; detail: string } {
+  if (hazards === null) {
+    return { value: "Unavailable", detail: "Contamination screening is not available for this point." };
+  }
+  const { superfundCount, triCount, nearestSuperfundName, nearestSuperfundDistanceKm } = hazards;
+  const nearest = (label: string) =>
+    `${label} ${nearestSuperfundName ?? "(no name listed)"} at ${formatDistanceKm(nearestSuperfundDistanceKm)}.`;
+
+  if (hazards.source === "eea") {
+    return {
+      value: `${superfundCount} industrial site${superfundCount === 1 ? "" : "s"}`,
+      detail:
+        nearestSuperfundDistanceKm === null
+          ? "No site on the European industrial register was returned within roughly 50 km."
+          : `${nearest("Nearest registered industrial site")} Being registered doesn't mean it is contaminated.`,
+    };
+  }
+
+  const triPart = `${triCount} ${triCount === 1 ? "facility that reports" : "facilities that report"} toxic releases (TRI)`;
+  return {
+    value: `${superfundCount} Superfund / ${triCount} TRI`,
+    detail:
+      nearestSuperfundDistanceKm !== null
+        ? nearest("Nearest Superfund site")
+        : triCount > 0
+          ? `No Superfund site within roughly 50 km, but ${triPart}.`
+          : "No Superfund or TRI site was returned within roughly 50 km.",
+  };
+}
+
+/** Income in the currency it was reported in: euros from Eurostat, dollars from the Census and World Bank. */
+function formatIncome(value: number, provider: string) {
+  return `${provider === "Eurostat" ? "€" : "$"}${value.toLocaleString("en-US")}`;
 }
 
 export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] {
@@ -252,17 +291,9 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
     {
       id: "trend-contamination",
       label: "Contamination screening",
-      value:
-        epaHazards === null
-          ? "Unavailable"
-          : `${epaHazards.superfundCount} Superfund / ${epaHazards.triCount} TRI`,
-      detail:
-        epaHazards === null
-          ? "EPA contamination screening is not available for this point."
-          : epaHazards.nearestSuperfundDistanceKm === null
-            ? "No EPA-screened Superfund or TRI site was returned within roughly 50 km."
-            : `Nearest Superfund site ${epaHazards.nearestSuperfundName ?? "unknown"} at ${formatDistanceKm(epaHazards.nearestSuperfundDistanceKm)}.`,
+      ...describeIndustrialSites(epaHazards),
       direction:
+        epaHazards?.source !== "eea" &&
         epaHazards?.nearestSuperfundDistanceKm !== null &&
         (epaHazards?.nearestSuperfundDistanceKm ?? Number.POSITIVE_INFINITY) <= 10
           ? "watch"
@@ -328,7 +359,9 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
       label:
         demographics.geographicGranularity === "country"
           ? "Country population"
-          : "County population",
+          : demographics.geographicGranularity === "nuts2_region"
+            ? "Regional population"
+            : "County population",
       value:
         demographics.population === null
           ? "Unavailable"
@@ -336,7 +369,7 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
       detail:
         demographics.countyName === null
           ? "Demographic coverage is not available for this point yet."
-          : demographics.geographicGranularity === "country"
+          : demographics.geographicGranularity !== "county"
             ? `${demographics.countyName} population from ${
                 geodata.sources.demographics.provider
               }${demographics.populationReferenceYear ? ` (${demographics.populationReferenceYear})` : ""}.`
@@ -364,15 +397,15 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
     {
       id: "trend-income",
       label:
-        demographics.geographicGranularity === "country"
+        demographics.geographicGranularity !== "county"
           ? "Income context"
           : "Median income",
       value:
         demographics.medianHouseholdIncome === null
           ? "Unavailable"
-          : `$${demographics.medianHouseholdIncome.toLocaleString()}`,
+          : formatIncome(demographics.medianHouseholdIncome, geodata.sources.demographics.provider),
       detail:
-        demographics.geographicGranularity === "country"
+        demographics.geographicGranularity !== "county"
           ? `${demographics.incomeDefinition ?? "Country-level income context"}${
               demographics.incomeReferenceYear ? ` (${demographics.incomeReferenceYear})` : ""
             }.`

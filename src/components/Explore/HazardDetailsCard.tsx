@@ -198,12 +198,17 @@ export function HazardDetailsCard({ geodata }: { geodata: GeodataResult | null }
         {/* EPA contamination */}
         {epaHazards !== null ? (
           <div>
-            <SectionHeader icon={AlertTriangle} label="Contamination screening (EPA)" />
+            <SectionHeader icon={AlertTriangle} label={epaHazards.source === "eea" ? "Industrial sites (European register)" : "Contamination screening (EPA)"} />
             <div className="rounded-xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-4 py-1">
-              <ParamRow label="Superfund sites" value={`${epaHazards.superfundCount}`} />
-              <ParamRow label="TRI facilities" value={`${epaHazards.triCount}`} />
+              <ParamRow
+                label={epaHazards.source === "eea" ? "Registered industrial sites" : "Superfund sites"}
+                value={`${epaHazards.superfundCount}`}
+              />
+              {epaHazards.source === "eea" ? null : (
+                <ParamRow label="TRI facilities" value={`${epaHazards.triCount}`} />
+              )}
               {epaHazards.nearestSuperfundDistanceKm !== null ? (
-                <ParamRow label="Nearest Superfund" value={`${epaHazards.nearestSuperfundDistanceKm.toFixed(1)} km`} />
+                <ParamRow label={epaHazards.source === "eea" ? "Nearest site" : "Nearest Superfund"} value={`${epaHazards.nearestSuperfundDistanceKm.toFixed(1)} km`} />
               ) : null}
             </div>
           </div>
@@ -212,7 +217,7 @@ export function HazardDetailsCard({ geodata }: { geodata: GeodataResult | null }
         <TrustSummaryPanel
           summary={trustSummary}
           sources={allSources}
-          note="Seismic, flood, and contamination data are US-only. Fire and disaster alerts are globally sourced."
+          note="Seismic, flood, and detailed contamination data are US-only; in Europe this lists registered industrial sites. Fire and disaster alerts are globally sourced."
         />
     </WorkspaceCardShell>
   );
