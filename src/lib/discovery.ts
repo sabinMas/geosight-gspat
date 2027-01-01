@@ -1,5 +1,5 @@
 import { describeFlood } from "@/lib/flood-risk";
-import { fetchNearbyPlaces } from "@/lib/overpass";
+import { fetchNearbyPlaces } from "@/lib/nearby-search";
 import { calculateDistanceKm } from "@/lib/nearby-places";
 import { EXTERNAL_TIMEOUTS, fetchWithTimeout } from "@/lib/network";
 import { getProfileById } from "@/lib/profiles";

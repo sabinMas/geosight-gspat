@@ -48,11 +48,13 @@ export function NearbyPlacesList({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--muted-foreground)]">
+          {source === "live" ? (
+            <span className="cursor-default select-none rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-3 py-1 text-[var(--muted-foreground)]">
+              {places.length} result{places.length === 1 ? "" : "s"}
+            </span>
+          ) : null}
           <span className="cursor-default select-none rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-3 py-1 text-[var(--muted-foreground)]">
-            {places.length} result{places.length === 1 ? "" : "s"}
-          </span>
-          <span className="cursor-default select-none rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-3 py-1 text-[var(--muted-foreground)]">
-            {source === "live" ? "Live OpenStreetMap results" : "Live mapping unavailable"}
+            {source === "live" ? "Live OpenStreetMap results" : error ? "OpenStreetMap didn't answer" : "Asking OpenStreetMap"}
           </span>
         </div>
 
@@ -70,23 +72,19 @@ export function NearbyPlacesList({
           <StatePanel
             tone="partial"
             eyebrow="Nearby search"
-            title="GeoSight could not complete this nearby lookup cleanly"
+            title="Couldn't look up nearby places just now"
             description={error}
             compact
           />
         ) : null}
 
         <div className="space-y-3">
-          {!loading && places.length === 0 ? (
+          {!loading && source === "live" && places.length === 0 ? (
             <StatePanel
-              tone={source === "live" ? "partial" : "unavailable"}
+              tone="partial"
               eyebrow="Nearby search"
-              title="No mapped places matched this category"
-              description={
-                source === "live"
-                  ? "That does not necessarily mean nothing is there. It means the current live map data did not return a matching place in this category."
-                  : "Live OpenStreetMap coverage for this lookup is unavailable right now, so GeoSight is leaving the list empty instead of guessing."
-              }
+              title="Nothing mapped in this category near here"
+              description="OpenStreetMap answered but has nothing with a name in this category nearby. That doesn't mean nothing is there."
               compact
             />
           ) : null}
