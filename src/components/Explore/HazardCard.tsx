@@ -4,6 +4,7 @@ import { StatePanel } from "@/components/Status/StatePanel";
 import { describeHeatSpots, HEAT_SPOT_NOTE } from "@/lib/fire-detections";
 import { formatDistanceKm } from "@/lib/stream-gauges";
 import { summarizeSourceTrust } from "@/lib/source-trust";
+import { describeWeatherRisk } from "@/lib/weather-watch";
 import { GeodataResult, GdacsAlertSummary } from "@/types";
 
 interface HazardCardProps {
@@ -38,22 +39,22 @@ function formatAlertDistance(summary: GdacsAlertSummary | null) {
   }
 
   if (summary.totalCurrentAlerts === 0) {
-    return "GDACS currently has no active alerts to measure against this point.";
+    return "GDACS has no active alerts anywhere right now.";
   }
 
   const nearestDistanceKm = summary.nearestAlert?.distanceKm ?? null;
 
   return nearestDistanceKm !== null
-    ? `Closest current alert is ${formatDistanceKm(nearestDistanceKm)} away.`
+    ? `The closest one to this spot is ${formatDistanceKm(nearestDistanceKm)} away.`
     : "A current alert was found, but GDACS did not return coordinates for a distance readout.";
 }
 
 export function HazardCard({ geodata }: HazardCardProps) {
   const hazards = geodata?.hazards;
-  const climate = geodata?.climate;
+  const weatherRisk = describeWeatherRisk(geodata);
   const gdacsAlerts = geodata?.hazardAlerts;
   const hazardSources = geodata
-    ? [geodata.sources.hazards, geodata.sources.hazardAlerts, geodata.sources.hazardFire, geodata.sources.climate]
+    ? [geodata.sources.hazards, geodata.sources.hazardAlerts, geodata.sources.hazardFire, geodata.sources.climate, geodata.sources.weatherAlerts]
     : [];
   const heatSpots = hazards ? describeHeatSpots(hazards, "km") : null;
   const trustSummary = summarizeSourceTrust(hazardSources, "Hazard screening");
@@ -89,14 +90,14 @@ export function HazardCard({ geodata }: HazardCardProps) {
             }
           />
           <HazardMetric
-            label="Weather risk"
-            value={climate?.weatherRiskSummary ?? "No elevated risk detected"}
-            detail="Short-range weather risk summary derived from current and forecast WMO weather codes."
+            label="Weather and alerts"
+            value={weatherRisk.value}
+            detail={weatherRisk.detail}
           />
         </div>
 
         <div className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4">
-          <div className="eyebrow">Global disaster alerts</div>
+          <div className="eyebrow">Disasters worldwide</div>
           {gdacsAlerts ? (
             <>
               <div className="mt-3 text-lg font-semibold text-[var(--foreground)]">
@@ -112,17 +113,17 @@ export function HazardCard({ geodata }: HazardCardProps) {
 
               <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <HazardMetric
-                  label="Active alerts"
+                  label="Active worldwide"
                   value={`${gdacsAlerts.totalCurrentAlerts}`}
                   detail="Current GDACS alerts that are still marked active in the live feed."
                 />
                 <HazardMetric
-                  label="Elevated alerts"
+                  label="Orange or Red worldwide"
                   value={`${gdacsAlerts.elevatedCurrentAlerts}`}
-                  detail="Orange or Red alerts that deserve closer situational awareness."
+                  detail="Anywhere in the world, not near this spot in particular."
                 />
                 <HazardMetric
-                  label="Current escalation"
+                  label="Highest level worldwide"
                   value={
                     gdacsAlerts.redCurrentAlerts > 0
                       ? "Red present"
@@ -205,7 +206,7 @@ export function HazardCard({ geodata }: HazardCardProps) {
         <TrustSummaryPanel
           summary={trustSummary}
           sources={hazardSources}
-          note="Earthquakes, fire detections, and global disaster alerts are live feeds. Weather risk is a GeoSight-derived summary built from the loaded weather codes and forecast context."
+          note="Earthquakes, fire detections, and global disaster alerts are live feeds. Weather shows National Weather Service alerts first (US only), then storms, extreme temperatures and strong wind in the forecast."
         />
     </WorkspaceCardShell>
   );

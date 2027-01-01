@@ -1,3 +1,4 @@
+import { NEARBY_DISASTER_KM } from "@/lib/disaster-alerts";
 import { calculateDistanceKm } from "@/lib/nearby-places";
 import { EXTERNAL_TIMEOUTS, fetchWithTimeout } from "@/lib/network";
 import { Coordinates, GdacsAlertSummary, GdacsAlertSummaryItem } from "@/types";
@@ -222,6 +223,10 @@ export async function fetchGdacsAlertSummary(
       orangeCurrentAlerts: sortedAlerts.filter((alert) => alert.alertSortKey === 2).length,
       nearestAlert: nearestAlert ? buildSummaryItem(nearestAlert) : null,
       featuredAlerts: sortedAlerts.slice(0, 3).map(buildSummaryItem),
+      nearbyAlerts: sortedAlerts
+        .filter((alert) => alert.distanceKm !== null && alert.distanceKm <= NEARBY_DISASTER_KM)
+        .slice(0, 10)
+        .map(buildSummaryItem),
     };
   } catch {
     return null;
