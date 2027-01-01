@@ -12,9 +12,9 @@ interface AnalysisTrendsPanelProps {
 }
 
 const EVIDENCE_LABEL: Record<ScoreEvidenceKind, string> = {
-  direct_live: "direct",
-  derived_live: "derived",
-  proxy: "proxy",
+  direct_live: "live",
+  derived_live: "worked out",
+  proxy: "estimated",
 };
 
 const EVIDENCE_CLS: Record<ScoreEvidenceKind, string> = {

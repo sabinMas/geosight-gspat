@@ -32,7 +32,7 @@ function buildBadgeLabel(sources: DataSourceMeta[]) {
 
   return [
     liveCount ? pluralize(liveCount, "live source") : null,
-    derivedCount ? pluralize(derivedCount, "derived signal") : null,
+    derivedCount ? pluralize(derivedCount, "worked-out reading") : null,
     limitedCount ? pluralize(limitedCount, "limited source") : null,
     unavailableCount ? pluralize(unavailableCount, "missing source") : null,
   ]
@@ -68,10 +68,10 @@ export function summarizeSourceTrust(
   if (sources.length === 0) {
     return {
       tone: "unavailable",
-      badgeLabel: "Source metadata unavailable",
-      title: `GeoSight does not have source metadata for ${subject} yet`,
+      badgeLabel: "Source unknown",
+      title: `${subject}: the source isn't known yet`,
       description:
-        "The card can still render partial context, but the provenance bundle for this result is not ready yet.",
+        "The card may still show something, but where it came from hasn't loaded.",
     };
   }
 
@@ -85,9 +85,9 @@ export function summarizeSourceTrust(
     return {
       tone: "unavailable",
       badgeLabel,
-      title: `${subject} is not currently backed by an active source`,
+      title: `${subject}: no source answered`,
       description:
-        "GeoSight is keeping the gap visible instead of fabricating a result. Treat this card as unsupported until coverage returns.",
+        "The gap is shown instead of a made-up reading. No data here doesn't mean nothing is there.",
     };
   }
 
@@ -96,10 +96,10 @@ export function summarizeSourceTrust(
     return {
       tone: "partial",
       badgeLabel,
-      title: `${subject} is grounded, but some inputs are incomplete`,
+      title: `${subject}: some readings are missing`,
       description: `${formatSourceNames(
         constrainedSources,
-      )} ${constrainedSources.length === 1 ? "is" : "are"} limited or unavailable, so this card should stay at screening depth rather than final diligence depth.`,
+      )} gave little or nothing here. Use this card as a first look, not the last word.`,
     };
   }
 
@@ -107,9 +107,9 @@ export function summarizeSourceTrust(
     return {
       tone: "ready",
       badgeLabel,
-      title: `${subject} is built from derived live analysis`,
+      title: `${subject}: worked out from live readings`,
       description:
-        "The values shown here are calculated from live or recently refreshed inputs rather than returned as one raw field.",
+        "These numbers were worked out from live or recent readings. No single source gave them as they are.",
     };
   }
 
@@ -117,18 +117,18 @@ export function summarizeSourceTrust(
     return {
       tone: "ready",
       badgeLabel,
-      title: `${subject} blends live measurements and derived context`,
+      title: `${subject}: live readings, and some worked out from them`,
       description:
-        "GeoSight is combining direct provider responses with derived interpretation, while keeping the boundary between them visible.",
+        "Each source below says which kind it is.",
     };
   }
 
   return {
     tone: "ready",
     badgeLabel,
-    title: `${subject} is backed by live source coverage`,
+    title: `${subject}: live data`,
     description:
-      "The current read comes straight from active providers or live lookups for this place.",
+      "These readings came straight from the sources for this place.",
   };
 }
 
@@ -143,30 +143,30 @@ export function summarizeGeneratedTrust(
   if (mode === "fallback") {
     return {
       tone: "estimated",
-      badgeLabel: "Fallback synthesis",
-      title: `${subject} is using GeoSight's grounded fallback writer`,
+      badgeLabel: "Built-in summary",
+      title: `${subject}: written without AI`,
       description:
-        "A live model was unavailable, so GeoSight assembled this output from the current structured location bundle and source metadata. Use it for screening and next-step planning, not as final diligence.",
+        "AI wasn't available, so this was put together from the readings for this place. Use it as a first look.",
     };
   }
 
   if (mode === "deterministic") {
     return {
       tone: "estimated",
-      badgeLabel: "Deterministic synthesis",
-      title: `${subject} is using GeoSight's deterministic interpretation layer`,
+      badgeLabel: "Built-in summary",
+      title: `${subject}: written by fixed rules`,
       description:
-        "This output was generated directly from the loaded geospatial context without a live model call. It stays grounded, but it is intentionally conservative and formula-driven.",
+        "This was put together from the readings for this place by fixed rules, without AI.",
     };
   }
 
   return {
     tone: sourceSummary.tone,
-    badgeLabel: sourceSummary.badgeLabel || "Live grounded output",
-    title: `${subject} is grounded in the current GeoSight context`,
+    badgeLabel: sourceSummary.badgeLabel || "Written by AI",
+    title: `${subject}: written by AI from the readings here`,
     description:
       sourceSummary.tone === "partial"
-        ? `${sourceSummary.description} The written output should be read alongside those gaps.`
-        : "The answer is tied to the currently loaded live and derived location inputs, and it should call out missing coverage rather than filling it in.",
+        ? `${sourceSummary.description} Keep those gaps in mind when you read the answer.`
+        : "The AI was given the readings for this place and told to say what's missing. It can still be wrong, so check anything that matters.",
   };
 }

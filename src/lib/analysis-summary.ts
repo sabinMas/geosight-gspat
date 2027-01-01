@@ -24,9 +24,9 @@ export interface AnalysisOverview {
 }
 
 function evidenceTag(kind: string | undefined): string {
-  if (kind === "direct_live") return " · direct live";
-  if (kind === "derived_live") return " · derived live";
-  if (kind === "proxy") return " · proxy heuristic";
+  if (kind === "direct_live") return " · from live data";
+  if (kind === "derived_live") return " · worked out from live data";
+  if (kind === "proxy") return " · estimated";
   return "";
 }
 
@@ -65,12 +65,12 @@ export function rankFactorInsights(score: SiteScore | null): RankedFactorInsight
 }
 
 function formatFactorPhrase(factor: RankedFactorInsight | undefined) {
-  if (!factor) return "the available signals";
-  const tag = factor.evidenceKind === "proxy" ? " (proxy heuristic)" : factor.evidenceKind === "derived_live" ? " (derived live)" : factor.evidenceKind === "direct_live" ? " (direct live)" : "";
+  if (!factor) return "what could be checked";
+  const tag = factor.evidenceKind === "proxy" ? " (estimated)" : "";
   return `${factor.label.toLowerCase()}${tag}`;
 }
 
-function buildSummaryFromScore(profile: MissionProfile, score: SiteScore, ranked: RankedFactorInsight[]) {
+function buildSummaryFromScore(score: SiteScore, ranked: RankedFactorInsight[]) {
   const strongest = [...ranked].sort((a, b) => b.impact - a.impact)[0];
   const secondStrongest = [...ranked].sort((a, b) => b.impact - a.impact)[1];
   const biggestConstraint = [...ranked].sort((a, b) => b.gap - a.gap)[0];
@@ -80,24 +80,24 @@ function buildSummaryFromScore(profile: MissionProfile, score: SiteScore, ranked
   }
 
   if (score.total >= 80) {
-    return `This place looks strong for ${profile.name.toLowerCase()} because ${formatFactorPhrase(
+    return `This place scores well. What helps most: ${formatFactorPhrase(
       strongest,
-    )} and ${formatFactorPhrase(secondStrongest)} are carrying the score. The main remaining caution is ${formatFactorPhrase(
+    )} and ${formatFactorPhrase(secondStrongest)}. What holds it back most: ${formatFactorPhrase(
       biggestConstraint,
     )}.`;
   }
 
   if (score.total >= 65) {
-    return `This is a promising but not frictionless fit for ${profile.name.toLowerCase()}. ${formatFactorPhrase(
+    return `This place scores fairly well. What helps most: ${formatFactorPhrase(
       strongest,
-    )} is helping, while ${formatFactorPhrase(
+    )}. What holds it back most: ${formatFactorPhrase(
       biggestConstraint,
-    )} still needs a closer look before treating the result as decision-ready.`;
+    )}, so look at that first.`;
   }
 
-  return `This location reads as a weaker early fit for ${profile.name.toLowerCase()}. GeoSight is seeing more drag from ${formatFactorPhrase(
+  return `This place scores low. What holds it back most: ${formatFactorPhrase(
     biggestConstraint,
-  )} than lift from the current strengths, so treat it as a place to question rather than a front-runner.`;
+  )}. What helps most: ${formatFactorPhrase(strongest)}.`;
 }
 
 function buildTrustNotes(geodata: GeodataResult | null, ranked: RankedFactorInsight[]) {
@@ -116,18 +116,20 @@ function buildTrustNotes(geodata: GeodataResult | null, ranked: RankedFactorInsi
     .reduce((total, factor) => total + factor.weight, 0);
 
   const notes = [
-    `${liveCount} live source areas and ${derivedCount} derived source areas are contributing to this readout.`,
+    derivedCount > 0
+      ? `${liveCount} live sources answered, and ${derivedCount} readings were worked out from them.`
+      : `${liveCount} live sources answered.`,
   ];
 
   if (limitedCount > 0 || unavailableCount > 0) {
     notes.push(
-      `${limitedCount + unavailableCount} source areas are limited or unavailable, so unsupported signals are shown explicitly instead of being guessed.`,
+      `${limitedCount + unavailableCount} sources gave little or nothing here. Those gaps are shown, not guessed.`,
     );
   }
 
   if (proxyWeight >= 0.3) {
     notes.push(
-      `${Math.round(proxyWeight * 100)}% of the score weight relies on proxy heuristics, which is useful for screening but not the same as direct measurement.`,
+      `${Math.round(proxyWeight * 100)}% of the score is estimated. Good for comparing places, but nobody measured it.`,
     );
   }
 
@@ -142,21 +144,21 @@ export function buildAnalysisOverview(args: {
   loading: boolean;
   error: string | null;
 }): AnalysisOverview {
-  const { geodata, score, profile, locationName, loading, error } = args;
+  const { geodata, score, locationName, loading, error } = args;
 
   if (!geodata && loading) {
     return {
       tone: "loading",
-      confidenceLabel: "Building the first live read",
-      summary: `GeoSight is gathering terrain, access, climate, hazard, and source metadata for ${locationName}.`,
+      confidenceLabel: "Getting the first readings",
+      summary: `Getting terrain, roads, water, weather and hazards for ${locationName}.`,
       statusDetail:
-        "The workspace stays usable while live providers respond. Cards will fill in as soon as the current location bundle is ready.",
+        "You can keep using the map. Cards fill in as the sources answer.",
       strengths: [],
       watchouts: [],
       dataGaps: [],
       trustNotes: [
-        "Loading means GeoSight is still waiting on live providers.",
-        "Unavailable signals will be labeled instead of silently omitted.",
+        "Still waiting for the sources to answer.",
+        "Anything that can't be checked will say so.",
       ],
       nextSteps: ["Wait for the first analysis to complete.", "Open a different place if this region stalls."],
       proxyWeight: 0,
@@ -166,18 +168,18 @@ export function buildAnalysisOverview(args: {
   if (!geodata) {
     return {
       tone: error ? "error" : "unavailable",
-      confidenceLabel: "No dependable location bundle yet",
+      confidenceLabel: "Nothing loaded yet",
       summary: error
-        ? `GeoSight could not assemble a dependable live read for ${locationName} yet.`
-        : `Search or click a place to start the first live analysis for ${profile.name.toLowerCase()}.`,
+        ? `Couldn't get the readings for ${locationName} just now.`
+        : "Search for a place or click the map to start.",
       statusDetail:
         error ??
-        "The workspace is ready, but it needs an active location before scoring, source checks, and result narratives can appear.",
+        "Pick a place first, and its score and readings show here.",
       strengths: [],
       watchouts: [],
       dataGaps: [],
       trustNotes: [
-        "GeoSight does not invent fallback values when a live location bundle is missing.",
+        "GeoSight never makes up readings when a source doesn't answer.",
       ],
       nextSteps: [
         "Search a city, address, landmark, or coordinates.",
@@ -228,31 +230,31 @@ export function buildAnalysisOverview(args: {
     tone,
     confidenceLabel:
       tone === "ready"
-        ? "Mostly live and derived-live context"
+        ? "Most sources answered"
         : tone === "cached"
-          ? "Recent cached snapshot with live refresh issue"
+          ? "Saved readings, couldn't refresh"
           : tone === "estimated"
-            ? "Good coverage, but some heuristic weighting"
-            : "Useful early read with visible gaps",
+            ? "Most sources answered, some of the score is estimated"
+            : "Some readings are missing",
     summary: score
-      ? buildSummaryFromScore(profile, score, ranked)
-      : `GeoSight has a live location bundle for ${locationName}, but it still needs enough scoring inputs to produce a stable ${profile.name.toLowerCase()} recommendation.`,
+      ? buildSummaryFromScore(score, ranked)
+      : `The readings for ${locationName} are in, but too little came back to give it a score.`,
     statusDetail:
       tone === "cached"
-        ? "A live refresh timed out, so GeoSight is showing the most recent cached context rather than leaving the analysis blank."
+        ? "The sources took too long, so these are the last readings that loaded."
         : tone === "partial"
-          ? `${limitedCount + unavailableCount} source areas are limited or unavailable for this place, so the narrative below only reflects the signals GeoSight could verify.`
+          ? `${limitedCount + unavailableCount} sources gave little or nothing here, so this only covers what could be checked.`
           : tone === "estimated"
-            ? "Most providers responded, but a meaningful share of the score still comes from proxy heuristics and synthesized factors."
-            : "The current narrative is grounded in the available live measurements plus derived analysis from those source feeds.",
+            ? "Most sources answered, but a good part of the score is estimated."
+            : "This comes from the live readings and what was worked out from them.",
     strengths,
     watchouts,
     dataGaps,
     trustNotes: buildTrustNotes(geodata, ranked),
     nextSteps: [
-      "Open factor breakdown to see which inputs helped or hurt most.",
-      "Open source awareness to inspect freshness, coverage, and provider limits.",
-      "Save the site if you want to compare it against another candidate.",
+      "Open Why this score to see what helped and what hurt.",
+      "Open Where this comes from to see how fresh the readings are.",
+      "Save this place to compare it with another.",
     ],
     proxyWeight,
   };

@@ -95,7 +95,7 @@ function DomainCoverageMatrix({ context }: { context: SourceRegistryContext }) {
   const rows = buildDomainCoverageRows(context);
   return (
     <div className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4">
-      <div className="text-sm font-semibold text-[var(--foreground)]">Domain coverage</div>
+      <div className="text-sm font-semibold text-[var(--foreground)]">By subject</div>
       <div className="mt-0.5 text-xs text-[var(--muted-foreground)]">
         What GeoSight can see for this location
       </div>
@@ -189,7 +189,7 @@ export function SourceAwarenessCard({ geodata }: SourceAwarenessCardProps) {
 
   if (!geodata) {
     return (
-      <WorkspaceCardShell eyebrow="Trust and provenance" title="Source awareness" loading={true} />
+      <WorkspaceCardShell eyebrow="Sources" title="Where this comes from" loading={true} />
     );
   }
 
@@ -208,7 +208,7 @@ export function SourceAwarenessCard({ geodata }: SourceAwarenessCardProps) {
     .slice(0, 6);
 
   return (
-    <WorkspaceCardShell eyebrow="Trust and provenance" title="Source awareness">
+    <WorkspaceCardShell eyebrow="Sources" title="Where this comes from">
         <div className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4">
           <div className="mb-3 text-sm font-semibold text-[var(--foreground)]">Coverage at a glance</div>
           <CoverageAtAGlance sources={geodata.sources} />

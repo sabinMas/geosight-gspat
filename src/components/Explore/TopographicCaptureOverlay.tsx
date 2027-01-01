@@ -87,7 +87,7 @@ export function TopographicCaptureOverlay({
 
       <div className="absolute left-6 top-6 max-w-[30rem] rounded-[1.75rem] border border-white/12 bg-black/64 px-5 py-4 text-white backdrop-blur-md">
         <div className="text-xs uppercase tracking-[0.22em] text-white/62">
-          GeoSight topographic figure
+          GeoSight map
         </div>
         <div className="mt-2 text-2xl font-semibold leading-tight">{title}</div>
         <div className="mt-2 text-sm leading-6 text-white/78">{subtitle}</div>
@@ -166,7 +166,7 @@ export function TopographicCaptureOverlay({
           <div className="mt-2 text-xs leading-6 text-white/78">
             {figure.notes.trim()
               ? figure.notes
-              : "Capture includes AOI framing, analyst annotations, active-layer context, and terrain-aware camera metadata."}
+              : "The picture shows the area, what you drew, the layers that are on and the view."}
           </div>
         </div>
       </div>
@@ -192,7 +192,7 @@ export function TopographicCaptureOverlay({
             {drawnShapeCount > 0 ? (
               <div className="flex items-center gap-2">
                 <span className="h-3 w-3 rounded-full border border-white/70 bg-fuchsia-300/70" />
-                Analyst drawings ({drawnShapeCount})
+                Drawn on the map ({drawnShapeCount})
               </div>
             ) : null}
           </div>

@@ -141,8 +141,8 @@ test.describe("map controls on a computer", () => {
         }
       };
       await checkEverySize();
-      await page.getByRole("button", { name: "Collapse workspace panel" }).click();
-      await page.getByRole("button", { name: "Collapse evidence panel" }).click();
+      await page.getByRole("button", { name: "Collapse tools panel" }).click();
+      await page.getByRole("button", { name: "Collapse cards panel" }).click();
       await checkEverySize();
     });
   }
@@ -151,8 +151,8 @@ test.describe("map controls on a computer", () => {
     await page.goto(spotUrl("3d"));
     const to2d = page.getByRole("button", { name: "Switch to 2D map" });
     const to3d = page.getByRole("button", { name: "Switch to 3D globe" });
-    await expect(page.getByRole("button", { name: "Collapse workspace panel" })).toBeVisible({ timeout: 90_000 });
-    await expect(page.getByRole("button", { name: "Collapse evidence panel" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Collapse tools panel" })).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByRole("button", { name: "Collapse cards panel" })).toBeVisible();
 
     await expect(async () => {
       await to2d.click({ timeout: 5_000 });
@@ -179,20 +179,20 @@ test.describe("cards and chat on a computer", () => {
     await page.goto(
       "/explore?lens=hunt-planner&lat=48.7207&lng=-120.6706&location=Harts%20Pass&view=2d",
     );
-    await expect(page.getByRole("button", { name: "Open full source details" })).toBeVisible({
+    await expect(page.getByRole("button", { name: "See all sources" })).toBeVisible({
       timeout: 90_000,
     });
   });
 
-  test("a card opened from Panels shows up with Hunt on", async ({ page }) => {
-    await page.getByRole("button", { name: /^Panels/ }).first().click();
-    await page.getByPlaceholder("Search panels").fill("fire history");
-    await page.getByRole("button", { name: "Open in workbench" }).first().click();
+  test("a card opened from More cards shows up with Hunt on", async ({ page }) => {
+    await page.getByRole("button", { name: /^More cards/ }).first().click();
+    await page.getByPlaceholder("Search cards").fill("fire history");
+    await page.getByRole("button", { name: "Open card" }).first().click();
     await expect(page.locator("#workspace-card-fire-history")).toBeVisible({ timeout: 30_000 });
   });
 
-  test("Open full source details opens them", async ({ page }) => {
-    await page.getByRole("button", { name: "Open full source details" }).click();
+  test("See all sources opens them", async ({ page }) => {
+    await page.getByRole("button", { name: "See all sources" }).click();
     await expect(page.locator("#workspace-card-source-awareness")).toBeVisible({ timeout: 30_000 });
   });
 
@@ -201,14 +201,14 @@ test.describe("cards and chat on a computer", () => {
       route.fulfill({ json: { answer: "A high pass with a track to it.", fallbackMode: true } }),
     );
     const panel = page.locator("#evidence-panel");
-    await panel.getByRole("button", { name: "Ask GeoSight", exact: true }).click();
+    await panel.getByRole("button", { name: "Ask anything", exact: true }).click();
     await panel.getByPlaceholder(/Ask anything about this place/).fill("Give me a quick overview of this spot");
     await panel.locator('button[type="submit"]').click();
     const answer = panel.getByText("A high pass with a track to it.");
     await expect(answer).toBeVisible({ timeout: 30_000 });
-    await panel.getByRole("button", { name: "Results", exact: true }).click();
+    await panel.getByRole("button", { name: "Nearby places", exact: true }).click();
     await expect(answer).toHaveCount(0);
-    await panel.getByRole("button", { name: "Ask GeoSight", exact: true }).click();
+    await panel.getByRole("button", { name: "Ask anything", exact: true }).click();
     await expect(answer).toBeVisible();
     await expect(panel.getByText("Give me a quick overview of this spot")).toBeVisible();
   });

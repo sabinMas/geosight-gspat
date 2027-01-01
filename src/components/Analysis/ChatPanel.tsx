@@ -130,13 +130,13 @@ export function ChatPanel({
   }, [dataTrends, geodata, resultsMode]);
   const groundingNote =
     resultsMode === "nearby_places"
-      ? "Nearby answers should stay inside live mapped place results plus the local access and amenity context."
-      : "Analysis answers should stay inside these live and derived inputs and call out any important gaps.";
+      ? "Answers about nearby places are based on what's on the map around here."
+      : "Answers are based on these readings. The AI is told to say what's missing.";
   const reasoningSources = groundingSources.length
     ? groundingSources
     : groundingFallbackSources;
   const reasoningSubject =
-    resultsMode === "nearby_places" ? "Nearby-place answers" : "GeoAnalyst answers";
+    resultsMode === "nearby_places" ? "Nearby-place answers" : "Answers";
   const panelTrustSummary = useMemo(
     () =>
       summarizeGeneratedTrust(
@@ -391,7 +391,7 @@ export function ChatPanel({
   return (
     <Card className="flex min-h-[420px] flex-col">
       <CardHeader className="space-y-3">
-        <div className="eyebrow">Reasoning board</div>
+        <div className="eyebrow">Ask GeoSight</div>
         <CardTitle>{locationName}</CardTitle>
         {aiStatus?.liveAnalysisAvailable === false ? (
           <div className="inline-flex w-fit rounded-full border border-[color:var(--warning-border)] bg-[var(--warning-soft)] px-3 py-1 text-xs font-medium uppercase tracking-[0.16em] text-[var(--warning-foreground)]">
@@ -441,39 +441,39 @@ export function ChatPanel({
             onClick={() => setShowGrounding((current) => !current)}
             className="rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-4 py-2 text-sm text-[var(--foreground)] transition hover:bg-[var(--surface-raised)]"
           >
-            {showGrounding ? "Hide grounding sources" : "View grounding sources"}
+            {showGrounding ? "Hide the sources" : "What are answers based on?"}
           </button>
           {showGrounding ? (
             <div className="mt-3 rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <div className="eyebrow">Current grounding</div>
+                  <div className="eyebrow">What answers are based on</div>
                   <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--muted-foreground)]">
                     {groundingNote}
                   </p>
                 </div>
                 {resultsMode === "nearby_places" ? (
                   <span className="rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-raised)] px-3 py-1.5 text-xs text-[var(--foreground-soft)]">
-                    {nearbySource === "live" ? "Nearby places: live OSM" : "Nearby places: live data unavailable"}
+                    {nearbySource === "live" ? "Nearby places: from OpenStreetMap" : "Nearby places: not loaded"}
                   </span>
                 ) : null}
               </div>
               <TrustSummaryPanel
                 className="mt-4"
-                eyebrow="Reasoning trust"
+                eyebrow="How sure this is"
                 summary={panelTrustSummary}
                 sources={reasoningSources}
                 initialVisibleCount={2}
                 note={
                   groundingSources.length
-                    ? "These are the main sources currently grounding the answer surface."
+                    ? "The main sources behind the answers."
                     : groundingFallbackSources.length
-                      ? "Live grounding is still catching up, so GeoSight is showing the currently loaded source cards instead."
+                      ? "More is still loading. These are the sources so far."
                       : geodataLoading
-                        ? "GeoSight is still assembling the live and derived context for this place."
+                        ? "The readings for this place are still loading."
                         : geodata
-                          ? "This location is loaded, but the current view does not yet have enough source-rich inputs to show a broader grounding set."
-                          : "Select a place or wait for live context to finish loading before GeoSight can show grounding inputs."
+                          ? "No source has anything to show for this place yet."
+                          : "Pick a place first."
                 }
               />
             </div>
@@ -557,7 +557,7 @@ export function ChatPanel({
           />
           <Button type="submit" className="w-full rounded-full" disabled={loading || Boolean(pendingQuestion)}>
             <Send className="mr-2 h-4 w-4" />
-            {loading ? "Analyzing" : pendingQuestion ? "Loading live data" : "Ask GeoSight"}
+            {loading ? "Working on it" : pendingQuestion ? "Loading live data" : "Ask GeoSight"}
           </Button>
         </form>
       </CardContent>

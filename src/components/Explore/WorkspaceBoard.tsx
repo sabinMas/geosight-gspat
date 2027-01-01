@@ -3,6 +3,7 @@
 import { ReactNode, useRef, useState } from "react";
 import { BookmarkPlus, Check, GripVertical, LayoutDashboard, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cardLabel } from "@/lib/workspace-cards";
 import { cn } from "@/lib/utils";
 import { SavedBoard, WorkspaceCardDefinition, WorkspaceCardId } from "@/types";
 import { WorkspaceCardIcon } from "./WorkspaceCardIcon";
@@ -92,19 +93,19 @@ export function WorkspaceBoard({
       <div className="rounded-[2rem] border border-[color:var(--border-soft)] bg-[var(--surface-panel)] p-5 shadow-[var(--shadow-panel)] backdrop-blur-xl">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="space-y-1">
-            <div className="eyebrow">Evidence tray</div>
+            <div className="eyebrow">Your cards</div>
             <h2 className="text-2xl font-semibold text-[var(--foreground)]">
-              Supporting analysis panels
+              Cards for this spot
             </h2>
           </div>
           <Button
             type="button"
             variant="secondary"
             className="rounded-full shrink-0"
-            aria-label="Open panel library"
+            aria-label="Add or hide cards"
             onClick={onOpenLibrary}
           >
-            Customize panels
+            Add or hide
           </Button>
         </div>
 
@@ -149,7 +150,7 @@ export function WorkspaceBoard({
                     type="button"
                     onClick={() => onToggleCard(card.id)}
                     aria-pressed={isOpen}
-                    aria-label={`${isOpen ? "Hide" : "Show"} ${card.title} panel`}
+                    aria-label={`${isOpen ? "Hide" : "Show"} ${cardLabel(card)} card`}
                     className="inline-flex items-center gap-2 py-2.5 pr-4 text-left"
                   >
                     <div className={cn(
@@ -163,7 +164,7 @@ export function WorkspaceBoard({
                     <div className={cn(
                       "text-sm font-semibold",
                       isOpen ? "text-[var(--accent-foreground)]" : "text-[var(--foreground)]",
-                    )}>{card.title}</div>
+                    )}>{cardLabel(card)}</div>
                   </button>
                 </div>
               );
@@ -180,10 +181,10 @@ export function WorkspaceBoard({
               <LayoutDashboard aria-hidden className="h-4 w-4" />
             </div>
             <div>
-              <div className="text-sm font-semibold text-[var(--foreground)]">Saved analyst layouts</div>
+              <div className="text-sm font-semibold text-[var(--foreground)]">Saved layouts</div>
               <div className="text-xs text-[var(--muted-foreground)]">
                 {savedBoards.length === 0
-                  ? "Save up to 5 named layouts for this profile"
+                  ? "Keep up to 5 sets of cards"
                   : `${savedBoards.length} saved layout${savedBoards.length === 1 ? "" : "s"}`}
               </div>
             </div>
@@ -200,7 +201,7 @@ export function WorkspaceBoard({
                 ref={inputRef}
                 value={savingName}
                 onChange={(e) => setSavingName(e.target.value)}
-                aria-label="Name new analyst layout"
+                aria-label="Name this layout"
                 onKeyDown={(e) => {
                   if (e.key === "Enter") handleCommitSave();
                   if (e.key === "Escape") setSavingName(null);

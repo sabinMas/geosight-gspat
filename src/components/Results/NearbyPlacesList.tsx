@@ -2,6 +2,7 @@ import { ReactNode } from "react";
 import { StatePanel } from "@/components/Status/StatePanel";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { formatDistance, type UnitSystem } from "@/lib/units";
 import { NearbyPlace, NearbyPlaceCategory, NearbyPlacesSource } from "@/types";
 
 interface NearbyPlacesListProps {
@@ -13,6 +14,7 @@ interface NearbyPlacesListProps {
   source?: NearbyPlacesSource;
   onCategoryChange: (category: NearbyPlaceCategory) => void;
   headerContent?: ReactNode;
+  units?: UnitSystem;
 }
 
 export function NearbyPlacesList({
@@ -24,6 +26,7 @@ export function NearbyPlacesList({
   source = "unavailable",
   onCategoryChange,
   headerContent,
+  units = "metric",
 }: NearbyPlacesListProps) {
   return (
     <Card>
@@ -102,7 +105,7 @@ export function NearbyPlacesList({
                   </div>
                 </div>
                 <div className="text-right text-xs text-[var(--muted-foreground)]">
-                  <div className="text-base font-semibold text-[var(--foreground)]">{place.distanceKm?.toFixed(1) ?? "--"} km</div>
+                  <div className="text-base font-semibold text-[var(--foreground)]">{typeof place.distanceKm === "number" ? formatDistance(place.distanceKm, units) : "--"}</div>
                   <div className="mt-1">{place.relativeLocation}</div>
                 </div>
               </div>

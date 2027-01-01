@@ -110,7 +110,9 @@ import {
 } from "@/lib/project";
 import { getProfileById } from "@/lib/profiles";
 import { shortPlaceName } from "@/lib/saved-places";
+import { formatHeight, unitsFor } from "@/lib/units";
 import { cn } from "@/lib/utils";
+import { cardLabel, cardSummary } from "@/lib/workspace-cards";
 import {
   CaptureFigureOptions,
   DrawnShape,
@@ -418,7 +420,7 @@ export function ExploreWorkspace() {
     if (!locationReady) {
       setWorkspaceNotice({
         tone: "warning",
-        message: "Select a location first.",
+        message: "Pick a place first.",
       });
       return;
     }
@@ -428,7 +430,7 @@ export function ExploreWorkspace() {
     setViewMode("board");
     setWorkspaceNotice({
       tone: "info",
-      message: "Focused mode active.",
+      message: "Showing one card at a time.",
     });
   }, [locationReady, setShellMode, setViewMode]);
 
@@ -446,7 +448,7 @@ export function ExploreWorkspace() {
       window.localStorage.setItem(BOARD_MODE_NOTICE_STORAGE_KEY, "true");
       setWorkspaceNotice({
         tone: "info",
-        message: "Workspace mode active.",
+        message: "Showing all your cards.",
       });
     }
   }, [openAdvancedBoard]);
@@ -599,7 +601,7 @@ export function ExploreWorkspace() {
     if (!geodata) {
       setWorkspaceNotice({
         tone: "warning",
-        message: "Select a location first to generate a report.",
+        message: "Pick a place first, then ask for a report.",
       });
       return;
     }
@@ -607,7 +609,7 @@ export function ExploreWorkspace() {
     if (loading) {
       setWorkspaceNotice({
         tone: "warning",
-        message: "Analysis still loading — try again shortly.",
+        message: "Still loading this place. Try again in a moment.",
       });
       return;
     }
@@ -1204,12 +1206,12 @@ export function ExploreWorkspace() {
       downloadBlob(`${basename}-analysis-tables.zip`, bundle);
       setWorkspaceNotice({
         tone: "info",
-        message: "Analysis tables exported.",
+        message: "Tables saved.",
       });
     } catch (error) {
       setWorkspaceNotice({
         tone: "warning",
-        message: error instanceof Error ? error.message : "Analysis tables export failed.",
+        message: error instanceof Error ? error.message : "Couldn't save the tables.",
       });
     } finally {
       setExportBusy(false);
@@ -1229,13 +1231,13 @@ export function ExploreWorkspace() {
       downloadBlob(`${basename}-topographic-capture.png`, blob);
       setWorkspaceNotice({
         tone: "info",
-        message: "Topographic capture exported.",
+        message: "Map picture saved.",
       });
     } catch (error) {
       setWorkspaceNotice({
         tone: "warning",
         message:
-          error instanceof Error ? error.message : "Topographic capture failed.",
+          error instanceof Error ? error.message : "Couldn't save the map picture.",
       });
     } finally {
       setExportBusy(false);
@@ -1282,13 +1284,13 @@ export function ExploreWorkspace() {
       downloadBlob(`${basename}-analyst-bundle.zip`, bundle);
       setWorkspaceNotice({
         tone: "info",
-        message: "Analyst bundle exported.",
+        message: "ZIP saved.",
       });
     } catch (error) {
       setWorkspaceNotice({
         tone: "warning",
         message:
-          error instanceof Error ? error.message : "Analyst bundle export failed.",
+          error instanceof Error ? error.message : "Couldn't make the ZIP.",
       });
     } finally {
       setExportBusy(false);
@@ -1320,45 +1322,45 @@ export function ExploreWorkspace() {
     const actionItems: WorkspaceCommandItem[] = [
       {
         id: "action-focused-mode",
-        label: "Open focused workspace",
-        description: "Keep the workspace streamlined and reveal supporting evidence on demand.",
+        label: "Show one card at a time",
+        description: "The Focus view.",
         section: "Actions",
         Icon: Sparkles,
         keywords: "focused guided mode minimal workspace",
       },
       {
         id: "action-workspace-mode",
-        label: "Open analyst workbench",
-        description: "Jump into the multi-panel evidence workspace.",
+        label: "Show all my cards",
+        description: "The Cards view, with every card you added.",
         section: "Actions",
         Icon: Layers3,
         keywords: "workbench workspace advanced evidence panels",
       },
       {
         id: "action-card-library",
-        label: "Browse evidence library",
-        description: "Search the full set of GeoSight analysis panels for the current mission.",
+        label: "Add more cards",
+        description: "Search every card you can add.",
         section: "Actions",
         Icon: Library,
         keywords: "evidence library browse registry panels",
       },
       {
         id: "action-compare",
-        label: "Open comparison",
+        label: "Compare saved places",
         description:
           data.sites.length >= 2
-            ? "Compare saved sites side by side."
-            : "Open the comparison surface and save more sites to unlock it fully.",
+            ? "See them side by side."
+            : "Save two places first.",
         section: "Actions",
         Icon: Plus,
         keywords: "compare saved sites shortlist",
       },
       {
         id: "action-generate-report",
-        label: data.reportLoading ? "Report is generating" : "Generate GeoScribe report",
+        label: data.reportLoading ? "Report is being written" : "Write a report",
         description: data.geodata
-          ? "Create a structured written assessment for the active location."
-          : "Choose a location first, then generate a report.",
+          ? "A written summary of this place."
+          : "Pick a place first.",
         section: "Actions",
         Icon: FileText,
         keywords: "report export geoscribe assessment",
@@ -1367,8 +1369,8 @@ export function ExploreWorkspace() {
         id: "action-copy-link",
         label: "Copy shareable link",
         description: state.locationReady
-          ? "Copy the current location and mission to the clipboard."
-          : "Select a location first to create a shareable link.",
+          ? "A link to this place with this lens."
+          : "Pick a place first.",
         section: "Actions",
         Icon: Link2,
         keywords: "share link url copy",
@@ -1376,7 +1378,7 @@ export function ExploreWorkspace() {
       {
         id: "action-keyboard-shortcuts",
         label: "Show keyboard shortcuts",
-        description: "Review navigation, lens, and workspace hotkeys.",
+        description: "Every key and what it does.",
         section: "Actions",
         Icon: Keyboard,
         keywords: "keyboard shortcuts hotkeys help",
@@ -1384,17 +1386,17 @@ export function ExploreWorkspace() {
       {
         id: "action-start-walkthrough",
         label: "Start guided walkthrough",
-        description: "Highlight the key workspace controls step by step.",
+        description: "Shows the main controls one by one.",
         section: "Actions",
         Icon: Sparkles,
         keywords: "walkthrough onboarding guided tour",
       },
       {
         id: "action-save-site",
-        label: "Save current site",
+        label: "Save this place",
         description: data.geodata && data.siteScore
-          ? "Save this location for comparison later."
-          : "GeoSight needs the current analysis bundle before it can save the site.",
+          ? "Keep it to come back to or compare."
+          : "You can save it once its readings have loaded.",
         section: "Actions",
         Icon: MapPinned,
         keywords: "save site shortlist compare",
@@ -1402,7 +1404,7 @@ export function ExploreWorkspace() {
       {
         id: "action-view-saved",
         label: `View saved places${data.sites.length > 0 ? ` (${data.sites.length})` : ""}`,
-        description: "Browse and manage all locations you have saved.",
+        description: "Everything you saved.",
         section: "Actions",
         Icon: Bookmark,
         keywords: "saved sites library bookmark manage delete",
@@ -1410,7 +1412,7 @@ export function ExploreWorkspace() {
       {
         id: "action-toggle-rotate",
         label: state.globeRotateMode ? "Disable globe rotation" : "Enable globe rotation",
-        description: "Switch between fixed and freely rotatable 3D globe exploration.",
+        description: "Lets you turn the 3D globe freely.",
         section: "Actions",
         Icon: Globe,
         keywords: "rotate globe 3d explore",
@@ -1419,7 +1421,7 @@ export function ExploreWorkspace() {
       {
         id: "action-draw-area",
         label: "Start draw area tool",
-        description: "Sketch a polygon study area on the globe.",
+        description: "Draw an area on the globe.",
         section: "Actions",
         Icon: PenTool,
         keywords: "drawing polygon area tool",
@@ -1469,8 +1471,8 @@ export function ExploreWorkspace() {
       },
       {
         id: "action-toggle-capture-mode",
-        label: captureMode ? "Exit topographic capture mode" : "Enter topographic capture mode",
-        description: "Overlay analyst metadata for figure export and screenshot-ready map captures.",
+        label: captureMode ? "Stop framing the map picture" : "Frame a map picture",
+        description: "Adds a title, scale and legend for a picture of the map.",
         section: "Actions",
         Icon: FileText,
         keywords: "capture export screenshot topographic",
@@ -1478,31 +1480,31 @@ export function ExploreWorkspace() {
       {
         id: "action-export-geojson",
         label: "Export GeoJSON",
-        description: "Download drawn geometry for GIS handoff.",
+        description: "Download what you drew, for other map programs.",
         section: "Actions",
         Icon: Download,
         keywords: "geojson export shapes",
       },
       {
         id: "action-export-csv",
-        label: "Export analysis tables",
-        description: "Download site summary, quick-region, and drawing tables in one package.",
+        label: "Download tables",
+        description: "The place, nearby regions and your drawings as CSV files.",
         section: "Actions",
         Icon: FileText,
         keywords: "csv export site summary tables quick regions drawings",
       },
       {
         id: "action-capture-png",
-        label: "Capture PNG",
-        description: "Export the active map frame as an analyst figure.",
+        label: "Download a map picture",
+        description: "Saves the map as a PNG.",
         section: "Actions",
         Icon: FileText,
         keywords: "png screenshot capture map",
       },
       {
         id: "action-export-bundle",
-        label: "Export analyst bundle",
-        description: "Bundle GeoJSON, CSV, manifest, and the current figure into one handoff package.",
+        label: "Download everything",
+        description: "One ZIP with your drawings, tables and a map picture.",
         section: "Actions",
         Icon: FileText,
         keywords: "zip bundle export manifest",
@@ -1520,11 +1522,11 @@ export function ExploreWorkspace() {
 
     const cardItems: WorkspaceCommandItem[] = data.cards.map((card) => ({
       id: `card-${card.id}`,
-      label: card.title,
-      description: card.summary,
-      section: "Panels",
+      label: cardLabel(card),
+      description: cardSummary(card),
+      section: "Cards",
       Icon: Command,
-      keywords: `${card.id} ${card.questionAnswered} ${card.category} ${card.summary}`,
+      keywords: `${card.id} ${card.title} ${card.questionAnswered} ${card.category} ${card.summary}`,
     }));
 
     const lensItems: WorkspaceCommandItem[] = EXPLORER_LENSES.map((lens) => ({
@@ -1786,10 +1788,10 @@ export function ExploreWorkspace() {
     <div ref={rightPanelContentRef} className="space-y-3 p-3">
       <div className="rounded-[1.25rem] border border-[color:var(--border-soft)] bg-[var(--surface-panel)] px-3 py-2.5 shadow-[var(--shadow-soft)]">
         <div className="text-xs uppercase tracking-[0.15em] text-[var(--muted-foreground)]">
-          Evidence
+          Cards
         </div>
         <div className="mt-0.5 text-xs font-semibold text-[var(--foreground)]">
-          Analysis cards for the active location
+          What&apos;s known about this spot
         </div>
       </div>
 
@@ -1805,7 +1807,7 @@ export function ExploreWorkspace() {
               className="rounded-full"
               onClick={() => data.setActivePrimaryCardId(card.id)}
             >
-              {card.title}
+              {cardLabel(card)}
             </Button>
           ))}
         </div>
@@ -1820,11 +1822,11 @@ export function ExploreWorkspace() {
           <div className="flex items-center gap-2">
             <Loader2 className="h-4 w-4 animate-spin" style={{ color: "var(--accent)" }} />
             <span className="text-sm font-semibold" style={{ color: "var(--foreground)" }}>
-              Pulling live data for {state.selectedLocationName}
+              Loading {state.selectedLocationName}
             </span>
           </div>
           <p className="text-xs leading-relaxed" style={{ color: "var(--muted-foreground)" }}>
-            Fetching terrain, hazard, climate, and infrastructure signals from 40+ sources.
+            Asking the sources for terrain, weather, hazards, roads and water.
           </p>
           <div className="flex flex-wrap gap-1.5">
             {["Terrain", "Flood zones", "Air quality", "Climate", "Broadband"].map((label) => (
@@ -1863,7 +1865,7 @@ export function ExploreWorkspace() {
         <section className="space-y-3">
           <div className="flex items-center gap-2 text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
             <Sparkles className="h-4 w-4 text-[var(--accent)]" />
-            Supporting panel
+            Cards you opened
           </div>
           {openWorkspaceCards}
         </section>
@@ -1892,7 +1894,7 @@ export function ExploreWorkspace() {
               </div>
             ) : attributeTableOpen ? (
               <div className="flex min-h-[120px] items-center justify-center rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-4 text-sm text-[var(--muted-foreground)]">
-                Attribute table is docked below the globe.
+                The table is open under the map.
               </div>
             ) : (
               <div className="flex min-h-[120px] items-center justify-center">
@@ -1902,7 +1904,7 @@ export function ExploreWorkspace() {
                   className="rounded-full"
                   onClick={data.openLibrary}
                 >
-                  Open evidence library
+                  Add cards
                 </Button>
               </div>
             )}
@@ -2099,10 +2101,10 @@ export function ExploreWorkspace() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div className="text-sm font-semibold text-[var(--foreground)]">
-                Restore previous session?
+                Bring back what you had on the map?
               </div>
               <p className="text-sm text-[var(--muted-foreground)]">
-                GeoSight found an autosave for {restoreAutosaveProject.location.name}.
+                You drew or added things at {restoreAutosaveProject.location.name} last time.
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -2153,7 +2155,7 @@ export function ExploreWorkspace() {
               variant="ghost"
               className={cn("rounded-full gap-1.5 transition-all", desktopSidebarOpen ? "px-3" : "px-2")}
               onClick={() => setDesktopSidebarOpen(!desktopSidebarOpen)}
-              aria-label={desktopSidebarOpen ? "Collapse workspace panel" : "Expand workspace panel"}
+              aria-label={desktopSidebarOpen ? "Collapse tools panel" : "Expand tools panel"}
               aria-pressed={desktopSidebarOpen}
             >
               <ChevronLeft className={cn("h-4 w-4 transition-transform shrink-0", !desktopSidebarOpen && "rotate-180")} />
@@ -2232,8 +2234,8 @@ export function ExploreWorkspace() {
             }
           >
           <ClientErrorBoundary
-            title="The globe view needs a quick reset"
-            message="GeoSight kept the rest of the workspace alive. Retry the globe, switch regions, or keep working from the cards while the globe re-initializes."
+            title="The map needs a restart"
+            message="The rest of the page still works. Try the map again, or use the cards in the meantime."
           >
             <div className="absolute inset-0">
               <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-28 bg-gradient-to-b from-[var(--surface-overlay)] to-transparent" />
@@ -2480,7 +2482,7 @@ export function ExploreWorkspace() {
               </span>
               {data.geodata?.elevationMeters != null ? (
                 <span className="ml-2 border-l border-[color:var(--border-soft)] pl-2">
-                  {Math.round(data.geodata.elevationMeters * 3.28084).toLocaleString()} ft
+                  {formatHeight(data.geodata.elevationMeters, unitsFor(state.selectedPoint))}
                 </span>
               ) : null}
             </div>
@@ -2571,7 +2573,7 @@ export function ExploreWorkspace() {
                 variant="ghost"
                 className={cn("rounded-full gap-1.5 transition-all", desktopRightPanelOpen ? "px-3" : "px-2")}
                 onClick={() => setDesktopRightPanelOpen(!desktopRightPanelOpen)}
-                aria-label={desktopRightPanelOpen ? "Collapse evidence panel" : "Expand evidence panel"}
+                aria-label={desktopRightPanelOpen ? "Collapse cards panel" : "Expand cards panel"}
                 aria-pressed={desktopRightPanelOpen}
               >
                 <ChevronLeft className={cn("h-4 w-4 transition-transform shrink-0", desktopRightPanelOpen && "rotate-180")} />
@@ -2749,10 +2751,10 @@ export function ExploreWorkspace() {
                 Focus
               </Button>
               <Button type="button" size="sm" variant={data.shellMode === "board" && data.viewMode === "board" ? "default" : "ghost"} className="rounded-full" onClick={() => { handleOpenBoardMode(); setSidebarOpen(false); }}>
-                Evidence
+                Cards
               </Button>
               <Button type="button" size="sm" variant={data.shellMode === "board" && data.viewMode === "library" ? "default" : "ghost"} className="rounded-full" onClick={() => { handleOpenLibraryMode(); setSidebarOpen(false); }}>
-                Panels
+                More cards
               </Button>
             </div>
             <div className="min-h-0 flex-1 overflow-hidden" data-walkthrough="lens-selector">{sidebarElement}</div>

@@ -22,7 +22,8 @@ type FireReading = Pick<
   "activeFireCount7d" | "nearestFireKm" | "nearestFireBearingDeg" | "activeFireRadiusKm"
 >;
 
-type Units = "mi" | "km";
+export type HeatSpotUnits = "mi" | "km";
+type Units = HeatSpotUnits;
 
 const RADIUS_LABEL: Record<Units, string> = { mi: "about 30 mi", km: `${ACTIVE_FIRE_RADIUS_KM} km` };
 const SEARCH_LABEL: Record<Units, string> = { mi: "about 90 mi", km: `${FIRE_SEARCH_KM} km` };

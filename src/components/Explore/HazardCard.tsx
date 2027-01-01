@@ -2,7 +2,7 @@ import { WorkspaceCardShell } from "@/components/Explore/WorkspaceCardShell";
 import { TrustSummaryPanel } from "@/components/Source/TrustSummaryPanel";
 import { StatePanel } from "@/components/Status/StatePanel";
 import { describeHeatSpots, HEAT_SPOT_NOTE } from "@/lib/fire-detections";
-import { formatDistanceKm } from "@/lib/stream-gauges";
+import { formatDistance, unitsFor, type UnitSystem } from "@/lib/units";
 import { summarizeSourceTrust } from "@/lib/source-trust";
 import { describeWeatherRisk } from "@/lib/weather-watch";
 import { GeodataResult, GdacsAlertSummary } from "@/types";
@@ -33,7 +33,7 @@ function HazardMetric({
   );
 }
 
-function formatAlertDistance(summary: GdacsAlertSummary | null) {
+function formatAlertDistance(summary: GdacsAlertSummary | null, units: UnitSystem) {
   if (!summary) {
     return "No current alert distance could be calculated.";
   }
@@ -45,22 +45,23 @@ function formatAlertDistance(summary: GdacsAlertSummary | null) {
   const nearestDistanceKm = summary.nearestAlert?.distanceKm ?? null;
 
   return nearestDistanceKm !== null
-    ? `The closest one to this spot is ${formatDistanceKm(nearestDistanceKm)} away.`
-    : "A current alert was found, but GDACS did not return coordinates for a distance readout.";
+    ? `The closest one to this spot is ${formatDistance(nearestDistanceKm, units)} away.`
+    : "A current alert was found, but GDACS gave no position for it, so the distance is unknown.";
 }
 
 export function HazardCard({ geodata }: HazardCardProps) {
   const hazards = geodata?.hazards;
+  const units = unitsFor(geodata?.coordinates);
   const weatherRisk = describeWeatherRisk(geodata);
   const gdacsAlerts = geodata?.hazardAlerts;
   const hazardSources = geodata
     ? [geodata.sources.hazards, geodata.sources.hazardAlerts, geodata.sources.hazardFire, geodata.sources.climate, geodata.sources.weatherAlerts]
     : [];
-  const heatSpots = hazards ? describeHeatSpots(hazards, "km") : null;
-  const trustSummary = summarizeSourceTrust(hazardSources, "Hazard screening");
+  const heatSpots = hazards ? describeHeatSpots(hazards, units === "us" ? "mi" : "km") : null;
+  const trustSummary = summarizeSourceTrust(hazardSources, "Hazards");
 
   return (
-    <WorkspaceCardShell eyebrow="Hazard review" title="Hazard context">
+    <WorkspaceCardShell eyebrow="Hazards" title="Risk snapshot">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <HazardMetric
             label="Seismic activity"
@@ -77,7 +78,7 @@ export function HazardCard({ geodata }: HazardCardProps) {
             }; nearest ${
               hazards?.nearestEarthquakeKm === null || hazards?.nearestEarthquakeKm === undefined
                 ? "distance unavailable"
-                : `${hazards.nearestEarthquakeKm.toFixed(1)} km`
+                : `${formatDistance(hazards.nearestEarthquakeKm, units)} away`
             }.`}
           />
           <HazardMetric
@@ -108,7 +109,7 @@ export function HazardCard({ geodata }: HazardCardProps) {
                     : "GDACS returned no current active alerts in the latest feed."}
               </div>
               <div className="mt-2 text-sm leading-6 text-[var(--muted-foreground)]">
-                {formatAlertDistance(gdacsAlerts)}
+                {formatAlertDistance(gdacsAlerts, units)}
               </div>
 
               <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -149,7 +150,7 @@ export function HazardCard({ geodata }: HazardCardProps) {
                           </div>
                           <div className="mt-1 break-words text-sm text-[var(--muted-foreground)]">
                             {alert.country}
-                            {alert.distanceKm !== null ? ` - ${formatDistanceKm(alert.distanceKm)}` : ""}
+                            {alert.distanceKm !== null ? `, ${formatDistance(alert.distanceKm, units)} away` : ""}
                           </div>
                         </div>
                         <div className="shrink-0 text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
@@ -185,10 +186,9 @@ export function HazardCard({ geodata }: HazardCardProps) {
         </div>
 
         <div className="rounded-[1.5rem] border border-[color:var(--warning-border)] bg-[var(--warning-soft)] p-4 text-sm leading-6 text-[var(--warning-foreground)]">
-          This card surfaces first-pass hazard context from live sources. It is not a full hazard
-          risk model and should not be used as the sole basis for safety decisions. For authoritative
-          risk assessments, consult FEMA where applicable, local emergency services, or a certified
-          hazard analyst.
+          This is a first look from live sources, not a full risk study. Don&apos;t decide on your
+          safety from this card alone. Check FEMA flood maps where they cover the place, and local
+          emergency services.
         </div>
 
         {geodata?.sources.hazardFire.note ? (

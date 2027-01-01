@@ -2,6 +2,7 @@
 
 import { Footprints, MapPin, Thermometer, Trees, Wind } from "lucide-react";
 import { WorkspaceCardShell } from "@/components/Explore/WorkspaceCardShell";
+import { formatDistance, formatHeight, formatTemp, formatWind, unitsFor } from "@/lib/units";
 import type { GeodataResult } from "@/types";
 
 interface TripSummaryCardProps {
@@ -31,17 +32,18 @@ function ConditionPill({
 
 function buildTerrainNote(geodata: GeodataResult): string {
   const { elevationMeters, nearestWaterBody, nearestRoad } = geodata;
+  const units = unitsFor(geodata.coordinates);
 
   const parts: string[] = [];
 
   if (elevationMeters !== null) {
     if (elevationMeters < 100) parts.push("low-lying terrain");
-    else if (elevationMeters < 800) parts.push(`${Math.round(elevationMeters)} m elevation`);
-    else parts.push(`high elevation at ${Math.round(elevationMeters)} m`);
+    else if (elevationMeters < 800) parts.push(`${formatHeight(elevationMeters, units)} elevation`);
+    else parts.push(`high elevation at ${formatHeight(elevationMeters, units)}`);
   }
 
   if (nearestWaterBody.distanceKm !== null && nearestWaterBody.distanceKm < 5) {
-    parts.push(`${nearestWaterBody.name} within ${nearestWaterBody.distanceKm.toFixed(1)} km`);
+    parts.push(`${nearestWaterBody.name} ${formatDistance(nearestWaterBody.distanceKm, units)} away`);
   }
 
   if (nearestRoad.name && nearestRoad.distanceKm !== null && nearestRoad.distanceKm < 1) {
@@ -56,6 +58,7 @@ export function TripSummaryCard({ geodata, locationName }: TripSummaryCardProps)
 
   const { climate, amenities, floodZone } = geodata;
   const terrainNote = buildTerrainNote(geodata);
+  const units = unitsFor(geodata.coordinates);
 
   const hasConditions =
     climate.currentTempC !== null ||
@@ -80,14 +83,14 @@ export function TripSummaryCard({ geodata, locationName }: TripSummaryCardProps)
                 <ConditionPill
                   icon={Thermometer}
                   label="Temp"
-                  value={`${Math.round(climate.currentTempC)}°C`}
+                  value={formatTemp(climate.currentTempC, units)}
                 />
               ) : null}
               {climate.windSpeedKph !== null ? (
                 <ConditionPill
                   icon={Wind}
                   label="Wind"
-                  value={`${Math.round(climate.windSpeedKph)} km/h`}
+                  value={formatWind(climate.windSpeedKph, units)}
                 />
               ) : null}
               {climate.airQualityIndex !== null ? (

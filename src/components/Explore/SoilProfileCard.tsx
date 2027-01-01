@@ -86,7 +86,7 @@ export function SoilProfileCard({ geodata }: SoilProfileCardProps) {
 
   const trustSummary = summarizeSourceTrust(
     [geodata.sources.soilProfile],
-    "Soil profile screening",
+    "Soil",
   );
 
   const soil = geodata.soilProfile;

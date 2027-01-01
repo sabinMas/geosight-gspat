@@ -54,6 +54,6 @@ export const WALKTHROUGH_STEPS: WalkthroughStep[] = [
   {
     target: "card-library",
     title: "Open more cards",
-    description: "Panels lists the other cards you can add, like hazards, air quality and elevation.",
+    description: "More cards lists the other cards you can add, like hazards, air quality and elevation.",
   },
 ];

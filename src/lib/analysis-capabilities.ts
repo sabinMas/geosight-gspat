@@ -217,7 +217,7 @@ const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
   },
   {
     analysisId: "seismic-context",
-    title: "Interpret seismic context",
+    title: "Explain the earthquakes here",
     shortLabel: "Seismic",
     description: "Explain live earthquake history and seismic design signals for this place.",
     triggerMode: "user_triggered",
@@ -240,7 +240,7 @@ const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
   },
   {
     analysisId: "groundwater-soil",
-    title: "Explain groundwater and soil profile",
+    title: "Explain the soil and groundwater",
     shortLabel: "Subsurface",
     description: "Interpret water-table depth, soil texture, drainage, and buildability context.",
     triggerMode: "user_triggered",
@@ -266,7 +266,7 @@ const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
   },
   {
     analysisId: "hazard-stack",
-    title: "Summarize hazard stack",
+    title: "Sum up the hazards",
     shortLabel: "Hazards",
     description: "Summarize flood, fire, seismic, weather, contamination, and other risk signals.",
     triggerMode: "user_triggered",
@@ -287,7 +287,7 @@ const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
   },
   {
     analysisId: "climate-trends",
-    title: "Interpret climate trends",
+    title: "Explain the climate here",
     shortLabel: "Climate",
     description: "Explain current climate signals alongside the 10-year trend context.",
     triggerMode: "user_triggered",
@@ -308,9 +308,9 @@ const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
   },
   {
     analysisId: "source-confidence",
-    title: "Explain source confidence",
+    title: "How far can I trust this?",
     shortLabel: "Confidence",
-    description: "Translate source freshness, coverage, and fallback posture into plain language.",
+    description: "How fresh the sources are and what they leave out, in plain words.",
     triggerMode: "user_triggered",
     outputFormat: "summary",
     modelLane: "analysis",

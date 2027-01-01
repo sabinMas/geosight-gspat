@@ -115,7 +115,7 @@ export function GlobeViewSelector({
               <div>
                 <div className="text-sm font-semibold text-[var(--foreground)]">Map Style</div>
                 <div className="mt-1 text-sm text-[var(--foreground-soft)]">
-                  Change the Earth view without resetting overlays or workspace state.
+                  Change how the map looks. Your layers stay on.
                 </div>
               </div>
               <div className="flex items-center gap-2">

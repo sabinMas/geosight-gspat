@@ -49,7 +49,7 @@ export function ContaminationRiskCard({ geodata }: ContaminationRiskCardProps) {
   const labels = getLabels(hazards?.source);
   const trustSummary = summarizeSourceTrust(
     [geodata.sources.epaHazards],
-    "Contamination screening",
+    "Contamination",
   );
   const isEEA = hazards?.source === "eea";
 
