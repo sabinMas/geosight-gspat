@@ -134,7 +134,7 @@ describe("the score leaves out what it doesn't know", () => {
     const detail = (geodata: GeodataResult) =>
       calculateProfileScore(geodata, getProfileById("hiking")).factors.find((factor) => factor.key === "trailAccess")?.detail;
     expect(detail(spot({ map: false, road: null }))).toBe("Trailheads not checked; roads not checked.");
-    expect(detail(spot({ trailheads: 0, road: null }))).toMatch(/^0 mapped trailheads .*; no road mapped within 5\.0 mi\.$/);
+    expect(detail(spot({ trailheads: 0, road: null }))).toMatch(/^0 mapped trailheads .*; no road mapped within 7\.5 mi\.$/);
   });
 
   it("doesn't praise the weather or land it scored low or never saw", () => {

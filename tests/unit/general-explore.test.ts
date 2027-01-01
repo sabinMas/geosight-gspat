@@ -7,8 +7,8 @@ jest.mock("@/lib/open-meteo");
 // Jest can't read one of Turf's dependencies, and no geometry matters here.
 jest.mock("@turf/turf", () => ({ point: () => ({}), destination: () => ({ geometry: { coordinates: [0, 0] } }) }));
 jest.mock("@/lib/nearby-search", () => ({ fetchNearbyPlaces: async () => [] }));
-jest.mock("@/lib/overpass", () => ({
-  ...jest.requireActual("@/lib/overpass"),
+jest.mock("@/lib/nearby-infrastructure", () => ({
+  ...jest.requireActual("@/lib/nearby-infrastructure"),
   fetchNearbyInfrastructure: async () => ({ elements: [] }),
 }));
 jest.mock("@/lib/usgs", () => ({ fetchElevations: async () => [] }));
