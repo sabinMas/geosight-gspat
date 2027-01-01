@@ -116,7 +116,7 @@ import {
 } from "@/lib/project";
 import { DISCOVERY_PARAM, discoveryById } from "@/lib/lidar-discoveries";
 import { getProfileById, PROFILES } from "@/lib/profiles";
-import { shortPlaceName } from "@/lib/saved-places";
+import { compareNotice, shortPlaceName } from "@/lib/saved-places";
 import { formatHeight, unitsFor } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { cardLabel, cardSummary } from "@/lib/workspace-cards";
@@ -547,25 +547,21 @@ export function ExploreWorkspace() {
     visibility,
   ]);
 
-  const savedCount = data.sites.length;
+  const savedCount = data.allSites.length;
+  const whyNoCompare = compareNotice(data.sites.length, savedCount);
   const handleCompare = useCallback(() => {
-    if (savedCount >= 2) {
+    if (!whyNoCompare) {
       openCard("compare");
       return;
     }
-    setWorkspaceNotice({
-      tone: "info",
-      message:
-        savedCount === 0
-          ? "Save this place first, then search for a second one to compare."
-          : "Search for one more place and save it to compare the two.",
-    });
+    setWorkspaceNotice({ tone: "info", message: whyNoCompare });
+    if (savedCount >= 2) return;
     const searchInput = document.querySelector<HTMLInputElement>(
       '[data-walkthrough="search-bar"] input',
     );
     searchInput?.focus();
     searchInput?.select();
-  }, [openCard, savedCount]);
+  }, [openCard, savedCount, whyNoCompare]);
 
   // Register so the floating "Ask GeoSight" button in AgentPanel opens the
   // real Cerebras-backed chat card instead of the deterministic geo-analyst agent.
@@ -1381,10 +1377,7 @@ export function ExploreWorkspace() {
       {
         id: "action-compare",
         label: "Compare saved places",
-        description:
-          data.sites.length >= 2
-            ? "See them side by side."
-            : "Save two places first.",
+        description: whyNoCompare ?? "See them side by side.",
         section: "Actions",
         Icon: Plus,
         keywords: "compare saved sites shortlist",
@@ -1437,7 +1430,7 @@ export function ExploreWorkspace() {
       },
       {
         id: "action-view-saved",
-        label: `View saved places${data.sites.length > 0 ? ` (${data.sites.length})` : ""}`,
+        label: `View saved places${savedCount > 0 ? ` (${savedCount})` : ""}`,
         description: "Everything you saved.",
         section: "Actions",
         Icon: Bookmark,
@@ -1578,7 +1571,8 @@ export function ExploreWorkspace() {
     data.geodata,
     data.reportLoading,
     data.siteScore,
-    data.sites.length,
+    savedCount,
+    whyNoCompare,
     state.drawnShapes.length,
     state.globeRotateMode,
     state.locationReady,
@@ -1641,7 +1635,7 @@ export function ExploreWorkspace() {
           handleOpenLibraryMode();
           return;
         case "action-compare":
-          openCard("compare");
+          handleCompare();
           return;
         case "action-generate-report":
           handleGenerateReport();
@@ -1710,6 +1704,7 @@ export function ExploreWorkspace() {
       data,
       flatMap,
       sayNeedsGlobe,
+      handleCompare,
       handleCopyLink,
       handleCapturePng,
       handleExportBundle,
@@ -2052,15 +2047,15 @@ export function ExploreWorkspace() {
           <Link href="/saved" title="Saved places" aria-label="Saved places" className={HEADER_BUTTON}>
             <Bookmark className="h-3.5 w-3.5 shrink-0" />
             <span className="hidden xl:inline">Saved</span>
-            {data.sites.length > 0 ? <span className="tabular-nums">{data.sites.length}</span> : null}
+            {savedCount > 0 ? <span className="tabular-nums">{savedCount}</span> : null}
           </Link>
           <button
             type="button"
             onClick={handleCompare}
             title={
-              data.sites.length >= 2
-                ? `Compare your ${data.sites.length} saved places side by side`
-                : "Save two places to compare them"
+              whyNoCompare
+                ? "Save two places with the same lens to compare them"
+                : `Compare your ${data.sites.length} places saved with this lens side by side`
             }
             aria-label="Compare saved places"
             className={HEADER_BUTTON}

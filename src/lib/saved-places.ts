@@ -38,3 +38,15 @@ export function takeOut<T>(items: T[], item: T): { rest: T[]; removed: RemovedIt
 export function putBack<T>(items: T[], removed: RemovedItem<T>): T[] {
   return [...items.slice(0, removed.index), removed.item, ...items.slice(removed.index)];
 }
+
+/**
+ * Why Compare can't open yet, or null when it can. Places saved with different
+ * lenses are scored on different things, so they don't go side by side.
+ */
+export function compareNotice(withThisLens: number, inAll: number): string | null {
+  if (withThisLens >= 2) return null;
+  if (inAll >= 2) return "Compare works on places saved with the same lens.";
+  return inAll === 0
+    ? "Save this place first, then search for a second one to compare."
+    : "Search for one more place and save it to compare the two.";
+}

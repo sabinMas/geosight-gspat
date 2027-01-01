@@ -121,7 +121,7 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
     activeProfile,
     state.locationReady,
   );
-  const { sites, addSite } = useSavedSites(activeProfile.id);
+  const { sites, allSites, addSite } = useSavedSites(activeProfile.id);
   const {
     parks: npsParks,
     loading: npsLoading,
@@ -808,6 +808,7 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
     handleLocationSelection,
     handleQuestionIntent,
     sites,
+    allSites,
     addSite,
     chatSession,
     effectiveClassification,

@@ -397,7 +397,7 @@ export function ExploreWorkspacePanel({
             <CardTitle>Comparison</CardTitle>
           </CardHeader>
           <CardContent className="text-sm leading-6 text-[var(--muted-foreground)]">
-            Save two places to compare them side by side.
+            Save two places with the same lens to compare them side by side.
           </CardContent>
         </Card>
       );

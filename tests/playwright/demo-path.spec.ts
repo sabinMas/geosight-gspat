@@ -267,6 +267,26 @@ test.describe("lenses and keys on a computer", () => {
     await expect(page.getByText("Field Research", { exact: true }).filter({ visible: true })).toHaveCount(0);
   });
 
+  test("places saved with two lenses are both counted, and Compare says why it can't open", async ({ page }) => {
+    await answerBriefs(page);
+    await page.addInitScript(() => {
+      const coordinates = { lat: 48.7207, lng: -120.6706 };
+      const score = { total: 60, recommendation: "", factors: [] };
+      window.localStorage.setItem(
+        "geosight.saved-sites",
+        JSON.stringify(
+          ["field-research", "hiking"].map((profileId, index) => ({
+            id: String(index), name: `Place ${index}`, regionName: `Place ${index}`, profileId, coordinates, score,
+          })),
+        ),
+      );
+    });
+    await page.goto("/explore?lens=general-explore&lat=48.7207&lng=-120.6706&location=Harts%20Pass&view=2d");
+    await expect(page.getByRole("link", { name: "Saved places" })).toContainText("2", { timeout: 90_000 });
+    await page.getByRole("button", { name: "Compare saved places" }).click();
+    await expect(page.getByText("Compare works on places saved with the same lens.")).toBeVisible();
+  });
+
   test("the System theme is still on after a reload", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto("/explore?view=2d");
