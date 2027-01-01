@@ -2,7 +2,7 @@
 
 ## Deterministic scoring pipeline
 
-GeoSight computes a deterministic mission score from live or derived geodata before any LLM interpretation happens. Every profile contains weighted factors in `src/lib/profiles.ts`, and `src/lib/scoring.ts` turns each factor into a `0-100` score. The final mission score is the rounded weighted sum of those factor scores. Factor rows also carry an evidence label so users can tell whether the score came from a direct live signal, a derived live analysis, or a proxy heuristic.
+GeoSight computes a deterministic mission score from live or derived geodata before any LLM interpretation happens. Every profile contains weighted factors in `src/lib/profiles.ts`, and `src/lib/scoring.ts` turns each factor into a `0-100` score. The final mission score is the weighted average of the factors whose data came back. Factors without data are left out, and no score is given when less than 70% of the weight is known. Factor rows also carry an evidence label so users can tell whether the score came from a direct live signal, a derived live analysis, or a proxy heuristic.
 
 ## How missing data behaves
 

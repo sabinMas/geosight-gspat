@@ -299,8 +299,8 @@ function buildGeodata(overrides: GeodataOverrides = {}): GeodataResult {
 }
 
 describe("scoreCountSignal", () => {
-  test("returns 50 for null input", () => {
-    expect(scoreCountSignal(null, 3)).toBe(50);
+  test("returns nothing for null input", () => {
+    expect(scoreCountSignal(null, 3)).toBeNull();
   });
 
   test("returns 15 for zero count", () => {
@@ -336,7 +336,7 @@ describe("scoreFromDistance", () => {
 
 describe("scoreTerrain", () => {
   test.each([
-    [null, "cooling", 55],
+    [null, "cooling", null],
     [-25, "cooling", 90],
     [119, "cooling", 90],
     [120, "cooling", 74],
@@ -349,8 +349,8 @@ describe("scoreTerrain", () => {
     [79, "terrainVariety", 42],
     [80, "terrainVariety", 70],
     [220, "terrainVariety", 88],
-    [550, "terrainVariety", 76],
-    [900, "terrainVariety", 55],
+    [550, "terrainVariety", 88],
+    [2400, "terrainVariety", 88],
   ])("returns %s for elevation %s in %s mode", (elevation, mode, expected) => {
     expect(scoreTerrain(elevation as number | null, mode as string)).toBe(expected);
   });
@@ -370,7 +370,16 @@ describe("scoreClimate", () => {
   });
 
   test("penalizes hot and wet outdoor conditions", () => {
-    expect(scoreClimate(35, 200, 600, "outdoor")).toBe(38);
+    expect(scoreClimate(35, 200, 20, "outdoor")).toBe(28);
+  });
+
+  test("treats rain as today's, not a year's", () => {
+    const dry = scoreClimate(15, 0, 0, "outdoor")!;
+    expect(dry - scoreClimate(15, 0, 60, "outdoor")!).toBeGreaterThanOrEqual(25);
+  });
+
+  test("uses the temperature alone when the rain is missing", () => {
+    expect(scoreClimate(15, null, null, "outdoor")).toBe(100);
   });
 });
 
@@ -405,14 +414,14 @@ describe("scoreLandCover", () => {
 });
 
 describe("scoreBroadbandAvailability", () => {
-  test("returns 60 when broadband coverage is unavailable", () => {
+  test("returns nothing when broadband coverage is unavailable", () => {
     const geodata = buildGeodata({
       sources: {
         broadband: { status: "unavailable" },
       },
     });
 
-    expect(scoreBroadbandAvailability(geodata, "residential")).toBe(60);
+    expect(scoreBroadbandAvailability(geodata, "residential")).toBeNull();
   });
 
   test("scores strong address-level FCC data for data centers", () => {
@@ -613,7 +622,7 @@ describe("scoreWaterAccess", () => {
     ).toBe(100);
   });
 
-  test("blends mapped water and neutral gauge context when no live gauge exists", () => {
+  test("uses mapped water alone when no live gauge exists", () => {
     expect(
       scoreWaterAccess(
         buildGeodata({
@@ -621,7 +630,7 @@ describe("scoreWaterAccess", () => {
           streamGauges: [],
         }),
       ),
-    ).toBe(78);
+    ).toBe(100);
   });
 
   test("penalizes distant water access", () => {
@@ -632,7 +641,7 @@ describe("scoreWaterAccess", () => {
           streamGauges: [],
         }),
       ),
-    ).toBe(40);
+    ).toBe(15);
   });
 });
 
@@ -799,8 +808,8 @@ describe("composite scoring", () => {
 });
 
 describe("scoreCountSignal edge cases", () => {
-  test("returns 50 when count is null", () => {
-    expect(scoreCountSignal(null, 4)).toBe(50);
+  test("returns nothing when count is null", () => {
+    expect(scoreCountSignal(null, 4)).toBeNull();
   });
 
   test("returns 15 when count is 0", () => {
@@ -865,26 +874,26 @@ describe("scoreTerrain modes", () => {
     expect(lowElev).toBeGreaterThan(highElev);
   });
 
-  test("terrainVariety mode: favors mid-range elevations", () => {
+  test("terrainVariety mode: favors hills over lowland and doesn't mark mountains down", () => {
     const lowElev = scoreTerrain(50, "terrainVariety");
     const midElev = scoreTerrain(400, "terrainVariety");
     const highElev = scoreTerrain(1000, "terrainVariety");
     expect(midElev).toBeGreaterThan(lowElev);
-    expect(midElev).toBeGreaterThan(highElev);
+    expect(highElev).toBe(midElev);
   });
 
-  test("returns 55 when elevation is null", () => {
-    expect(scoreTerrain(null, "cooling")).toBe(55);
+  test("returns nothing when elevation is null", () => {
+    expect(scoreTerrain(null, "cooling")).toBeNull();
   });
 });
 
 describe("scoreClimate modes", () => {
-  test("returns 60 when tempC is null", () => {
-    expect(scoreClimate(null, 50, 50, "cooling")).toBe(60);
+  test("returns nothing when tempC is null", () => {
+    expect(scoreClimate(null, 50, 50, "cooling")).toBeNull();
   });
 
-  test("returns 60 when coolingDegreeDays is null", () => {
-    expect(scoreClimate(20, null, 50, "cooling")).toBe(60);
+  test("returns nothing when coolingDegreeDays is null", () => {
+    expect(scoreClimate(20, null, 50, "cooling")).toBeNull();
   });
 
   test("cooling mode: ideal temperature (12C) scores well", () => {
@@ -895,7 +904,7 @@ describe("scoreClimate modes", () => {
   test("cooling mode: very hot temperature scores poorly", () => {
     const coolScore = scoreClimate(12, 50, 50, "cooling");
     const hotScore = scoreClimate(35, 50, 50, "cooling");
-    expect(hotScore).toBeLessThan(coolScore);
+    expect(hotScore).toBeLessThan(coolScore!);
   });
 
   test("outdoor mode: ideal temperature (15C) scores well", () => {
@@ -924,7 +933,7 @@ describe("scoreBroadbandAvailability modes", () => {
 
     const residentialScore = scoreBroadbandAvailability(geodata, "residential");
     const dataCenterScore = scoreBroadbandAvailability(geodata, "data_center");
-    expect(residentialScore).toBeGreaterThan(dataCenterScore);
+    expect(residentialScore).toBeGreaterThan(dataCenterScore!);
   });
 
   test("residential prefers fiber over cable", () => {
@@ -960,17 +969,17 @@ describe("scoreBroadbandAvailability modes", () => {
     });
 
     expect(scoreBroadbandAvailability(fiberGeodata, "residential")).toBeGreaterThan(
-      scoreBroadbandAvailability(cableGeodata, "residential"),
+      scoreBroadbandAvailability(cableGeodata, "residential")!,
     );
   });
 });
 
 describe("edge cases", () => {
   test("handles all-null direct scoring inputs", () => {
-    expect(scoreTerrain(null, "cooling")).toBe(55);
-    expect(scoreClimate(null, null, null, "cooling")).toBe(60);
-    expect(scoreFromDistance(null, 2, 10, "near")).toBe(50);
-    expect(scoreCountSignal(null, 4)).toBe(50);
+    expect(scoreTerrain(null, "cooling")).toBeNull();
+    expect(scoreClimate(null, null, null, "cooling")).toBeNull();
+    expect(scoreFromDistance(null, 2, 10, "near")).toBeNull();
+    expect(scoreCountSignal(null, 4)).toBeNull();
   });
 
   test("handles an empty geodata object without throwing", () => {

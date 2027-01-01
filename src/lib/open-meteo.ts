@@ -198,7 +198,8 @@ export async function fetchClimateSnapshot(coords: Coordinates): Promise<{
       averageTempC: averageTemp,
       dailyHighTempC: parseNullableNumber(forecastData?.daily?.temperature_2m_max?.[0]),
       dailyLowTempC: parseNullableNumber(forecastData?.daily?.temperature_2m_min?.[0]),
-      coolingDegreeDays: averageTemp === null ? null : Math.max(Math.round(averageTemp * 18), 0),
+      // Today's, against the usual 18 C base.
+      coolingDegreeDays: averageTemp === null ? null : Number(Math.max(averageTemp - 18, 0).toFixed(1)),
       precipitationMm: parseNullableNumber(forecastData?.daily?.precipitation_sum?.[0]),
       windSpeedKph: parseNullableNumber(forecastData?.current?.wind_speed_10m),
       airQualityIndex,

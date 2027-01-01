@@ -519,7 +519,7 @@ export function buildCapabilityFallbackResponse(
         `## Infrastructure cooling fit for ${locationName}`,
         `- Water posture: nearest mapped water is ${formatDecimal(geodata?.nearestWaterBody.distanceKm, " km")} away, with the nearest stream gauge ${formatDecimal(geodata?.streamGauges?.[0]?.distanceKm, " km")} from the site context when available.`,
         `- Utility posture: nearest mapped power infrastructure is ${formatDecimal(geodata?.nearestPower.distanceKm, " km")} away and broadband context is ${geodata?.broadband ? "loaded" : "unavailable"}.`,
-        `- Climate posture: current temperature ${formatDecimal(geodata?.climate.currentTempC, " C")} with cooling degree days ${formatValue(geodata?.climate.coolingDegreeDays)} and average temperature ${formatDecimal(geodata?.climate.averageTempC, " C")}.`,
+        `- Climate posture: current temperature ${formatDecimal(geodata?.climate.currentTempC, " C")} with today's cooling degree days at ${formatValue(geodata?.climate.coolingDegreeDays)} and today's average temperature ${formatDecimal(geodata?.climate.averageTempC, " C")}.`,
         `- Hazard posture: flood ${describeFlood(geodata)}, seismic PGA ${formatDecimal(geodata?.seismicDesign?.pga, "g", 2)}, current AQI ${formatValue(geodata?.climate.airQualityIndex)}.`,
         `- Interpretation: this is a screening read for data-center-style infrastructure. Water, power, and climate can be interpreted now, but utility queue position, permitting, and parcel engineering still require separate diligence.`,
       ].join("\n");

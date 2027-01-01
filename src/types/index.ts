@@ -857,7 +857,8 @@ export interface ElevationProfileSummary {
 export interface SiteFactorScore {
   key: SiteFactorKey;
   label: string;
-  score: number;
+  /** Null when the data for this factor didn't come back. */
+  score: number | null;
   weight: number;
   detail: string;
   evidenceKind?: ScoreEvidenceKind;
@@ -884,8 +885,12 @@ export interface BroadbandScoreSummary {
 }
 
 export interface SiteScore {
-  total: number;
+  /** Null when too little came back to give a number. */
+  total: number | null;
   recommendation: string;
+  /** How many of the profile's checks had data. Absent on scores saved before this was counted. */
+  checksKnown?: number;
+  checksTotal?: number;
   factors: SiteFactorScore[];
   broadband: BroadbandScoreSummary | null;
 }

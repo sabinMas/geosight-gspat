@@ -5,6 +5,7 @@ import { StateBadge } from "@/components/Status/StatePanel";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { buildAnalysisOverview } from "@/lib/analysis-summary";
+import { describeScoreBasis } from "@/lib/scoring";
 import { GeodataResult, MissionProfile, SiteScore } from "@/types";
 
 interface AnalysisOverviewBannerProps {
@@ -43,7 +44,8 @@ export function AnalysisOverviewBanner({
   });
 
   if (compact) {
-    const scoreValue = score && !loading ? Math.round(score.total) : null;
+    const scoreValue = score && score.total !== null && !loading ? Math.round(score.total) : null;
+    const basis = describeScoreBasis(score);
     const coverageTooltip =
       overview.tone === "ready"
         ? "All primary signals confirmed"
@@ -58,6 +60,7 @@ export function AnalysisOverviewBanner({
         {scoreValue !== null ? (
           <span className="shrink-0 whitespace-nowrap rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--foreground)] cursor-default pointer-events-none select-none">
             {scoreValue}/100 · {displayLabel}
+            {basis ? <span className="font-normal text-[var(--muted-foreground)]"> · {basis}</span> : null}
           </span>
         ) : (
           <StateBadge tone={overview.tone} className="shrink-0 whitespace-nowrap" />

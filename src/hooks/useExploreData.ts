@@ -293,7 +293,7 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
       lat: selectedPoint.lat,
       lng: selectedPoint.lng,
       profile: activeProfile.id,
-      score: geodata ? siteScore?.total : undefined,
+      score: geodata ? (siteScore?.total ?? undefined) : undefined,
       appMode,
       dataBundle: geodata
         ? {

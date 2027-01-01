@@ -1,6 +1,7 @@
 import { GeodataResult, MissionProfile, SiteFactorScore, SiteScore } from "@/types";
 
 export interface RankedFactorInsight extends SiteFactorScore {
+  score: number;
   impact: number;
   gap: number;
   maxImpact: number;
@@ -39,18 +40,21 @@ function trimDetail(detail: string, maxLength: number = 110) {
   return shortened.endsWith(".") ? shortened : `${shortened}`;
 }
 
+/** The factors that had data, with what each adds. Ones without data add and cost nothing. */
 export function rankFactorInsights(score: SiteScore | null): RankedFactorInsight[] {
   if (!score) {
     return [];
   }
 
-  return score.factors.map((factor) => {
+  return score.factors.flatMap((factor) => {
+    if (factor.score === null) return [];
     const maxImpact = Number((factor.weight * 100).toFixed(1));
     const impact = Number((factor.score * factor.weight).toFixed(1));
     const gap = Number((maxImpact - impact).toFixed(1));
 
     return {
       ...factor,
+      score: factor.score,
       impact,
       gap,
       maxImpact,
@@ -70,6 +74,10 @@ function buildSummaryFromScore(profile: MissionProfile, score: SiteScore, ranked
   const strongest = [...ranked].sort((a, b) => b.impact - a.impact)[0];
   const secondStrongest = [...ranked].sort((a, b) => b.impact - a.impact)[1];
   const biggestConstraint = [...ranked].sort((a, b) => b.gap - a.gap)[0];
+
+  if (score.total === null) {
+    return score.recommendation;
+  }
 
   if (score.total >= 80) {
     return `This place looks strong for ${profile.name.toLowerCase()} because ${formatFactorPhrase(
@@ -211,6 +219,9 @@ export function buildAnalysisOverview(args: {
   const dataGaps = [
     ...allStrengths.filter((s) => UNAVAILABLE_PATTERN.test(s)),
     ...allWatchouts.filter((s) => UNAVAILABLE_PATTERN.test(s)),
+    ...(score?.factors ?? [])
+      .filter((factor) => factor.score === null)
+      .map((factor) => `${factor.label}: no data came back, so it's left out of the score.`),
   ];
 
   return {

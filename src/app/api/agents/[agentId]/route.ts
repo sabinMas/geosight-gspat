@@ -308,7 +308,7 @@ function buildGeoScribeFallback(message: string, context?: GeoSightContext) {
     if (c.dailyLowTempC !== null) lines.push(`| Daily low | ${fmt(c.dailyLowTempC, "°C")} |`);
     if (c.precipitationMm !== null) lines.push(`| Precipitation | ${fmt(c.precipitationMm, "mm")} |`);
     if (c.windSpeedKph !== null) lines.push(`| Wind speed | ${fmt(c.windSpeedKph, "km/h")} |`);
-    if (c.coolingDegreeDays !== null) lines.push(`| Cooling degree days | ${fmtInt(c.coolingDegreeDays)} CDD |`);
+    if (c.coolingDegreeDays !== null) lines.push(`| Cooling degree days today | ${c.coolingDegreeDays} |`);
     if (c.weatherRiskSummary) lines.push("", `> ${c.weatherRiskSummary}`);
   }
 

@@ -65,7 +65,7 @@ type DiscoveryModeConfig =
     };
 
 type ScoredRegionCandidate = Omit<DiscoveryCandidate, "score" | "distanceKm"> & {
-  score: number;
+  score: number | null;
   distanceKm: number;
 };
 
@@ -310,7 +310,8 @@ async function fetchGeodataForCandidate(origin: string, coords: Coordinates) {
   }
 }
 
-function buildRegionHighlights(profile: MissionProfile, geodata: GeodataResult, score: number) {
+function buildRegionHighlights(profile: MissionProfile, geodata: GeodataResult, score: number | null) {
+  const overall = score === null ? "Not enough data to score" : `${score}/100 overall`;
   const broadband = geodata.broadband;
 
   switch (profile.id) {
@@ -343,7 +344,7 @@ function buildRegionHighlights(profile: MissionProfile, geodata: GeodataResult, 
           ? `${broadband.fixedBroadbandCoveragePercent?.toFixed(0) ?? "--"}% fixed broadband`
           : broadband && broadband.maxDownloadSpeed > 0
             ? `${broadband.maxDownloadSpeed.toLocaleString()} Mbps`
-          : `${score}/100 overall`,
+          : overall,
       ];
     case "commercial":
       return [
@@ -355,7 +356,7 @@ function buildRegionHighlights(profile: MissionProfile, geodata: GeodataResult, 
           ? `${broadband.fixedBroadbandCoveragePercent?.toFixed(0) ?? "--"}% fixed broadband`
           : broadband && broadband.providerCount > 0
             ? `${broadband.providerCount} broadband providers`
-          : `${score}/100 overall`,
+          : overall,
       ];
     case "hiking":
       return [
@@ -368,10 +369,10 @@ function buildRegionHighlights(profile: MissionProfile, geodata: GeodataResult, 
           : "Water unavailable",
         geodata.climate.airQualityIndex !== null && geodata.climate.airQualityIndex !== undefined
           ? `AQI ${geodata.climate.airQualityIndex}`
-          : `${score}/100 overall`,
+          : overall,
       ];
     default:
-      return [`${score}/100 overall`];
+      return [overall];
   }
 }
 

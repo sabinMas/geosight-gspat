@@ -145,7 +145,7 @@ export function MobileChrome({
   useEffect(() => () => stopTracking(), [stopTracking]);
 
   const lensLabel = lensId ? getExplorerLensById(lensId)?.label : undefined;
-  const scoreValue = score && !loading ? Math.round(score.total) : null;
+  const scoreValue = score && score.total !== null && !loading ? Math.round(score.total) : null;
   const wayToSpot = tracking && fix && spot && locationReady ? describeWayToSpot(fix, spot) : null;
   const wayBack =
     wayToSpot && fix ? [wayToSpot, describeAccuracy(fix.accuracyM)].filter(Boolean).join(" · ") : null;
