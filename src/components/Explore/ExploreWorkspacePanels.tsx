@@ -314,6 +314,7 @@ export function ExplorePrimaryPanel({
   if (cardId === "chat") {
     return (
       <ChatPanel
+        session={data.chatSession}
         profile={state.activeProfile}
         location={state.selectedPoint}
         locationName={state.selectedLocationName}

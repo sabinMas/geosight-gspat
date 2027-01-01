@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MarkdownContent } from "@/components/ui/markdown-content";
 import { Textarea } from "@/components/ui/textarea";
+import type { ChatReplyMode, ChatSession, ChatUiMessage } from "@/hooks/useChatSession";
 import { fetchWithTimeout } from "@/lib/network";
 import { summarizeGeneratedTrust } from "@/lib/source-trust";
 import {
@@ -32,6 +33,7 @@ const STARTER_PROMPTS = [
 ] as const;
 
 interface ChatPanelProps {
+  session: ChatSession;
   profile: MissionProfile;
   location: Coordinates;
   locationName: string;
@@ -47,22 +49,12 @@ interface ChatPanelProps {
   onQuestionAsked?: (question: string) => void;
 }
 
-type ChatReplyMode = "live" | "fallback";
-
-interface ChatUiMessage {
-  id: string;
-  role: "system" | "user" | "assistant";
-  content: string;
-  mode?: ChatReplyMode;
-  provider?: "groq" | "deterministic";
-  fallbackReason?: string;
-}
-
 function isAbortError(error: unknown) {
   return error instanceof Error && error.name === "AbortError";
 }
 
 export function ChatPanel({
+  session,
   profile,
   location,
   locationName,
@@ -77,27 +69,24 @@ export function ChatPanel({
   classification,
   onQuestionAsked,
 }: ChatPanelProps) {
-  const [messages, setMessages] = useState<ChatUiMessage[]>([
-    {
-      id: "assistant-intro",
-      role: "assistant",
-      content:
-        "Ask about this spot: terrain, trails, hunting access, today's weather and alerts, or hazards.",
-    },
-  ]);
-  const [draft, setDraft] = useState("");
-  const [loading, setLoading] = useState(false);
-  // A question asked before the spot's live data has loaded waits for it, so the
-  // answer can use the weather alerts and forecast instead of guessing.
-  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
+  const {
+    messages,
+    setMessages,
+    draft,
+    setDraft,
+    loading,
+    setLoading,
+    pendingQuestion,
+    setPendingQuestion,
+    requestIdRef: analyzeRequestIdRef,
+    abortControllerRef: analyzeAbortControllerRef,
+  } = session;
   const [aiStatus, setAiStatus] = useState<{
     liveAnalysisAvailable: boolean;
   } | null>(null);
   const [showSuggestions, setShowSuggestions] = useState(true);
   const [showGrounding, setShowGrounding] = useState(false);
   const messagesViewportRef = useRef<HTMLDivElement | null>(null);
-  const analyzeRequestIdRef = useRef(0);
-  const analyzeAbortControllerRef = useRef<AbortController | null>(null);
   const suggestionPrompts = profile.exampleQuestions.length
     ? profile.exampleQuestions
     : [...STARTER_PROMPTS];
@@ -197,21 +186,6 @@ export function ChatPanel({
       behavior: messages.length > 1 ? "smooth" : "auto",
     });
   }, [loading, messages]);
-
-  useEffect(() => {
-    analyzeRequestIdRef.current += 1;
-    analyzeAbortControllerRef.current?.abort();
-    analyzeAbortControllerRef.current = null;
-    setLoading(false);
-  }, [location.lat, location.lng, locationName, profile.id, resultsMode]);
-
-  useEffect(() => {
-    return () => {
-      analyzeRequestIdRef.current += 1;
-      analyzeAbortControllerRef.current?.abort();
-      analyzeAbortControllerRef.current = null;
-    };
-  }, []);
 
   const submitQuestion = useCallback(async (question: string) => {
     const trimmedQuestion = question.trim();
@@ -365,6 +339,11 @@ export function ChatPanel({
     profile.id,
     resultsMode,
     loading,
+    setMessages,
+    setDraft,
+    setLoading,
+    analyzeRequestIdRef,
+    analyzeAbortControllerRef,
   ]);
 
   const waitingForLiveData = geodataLoading && !geodata;
@@ -380,7 +359,7 @@ export function ChatPanel({
       }
       void submitQuestion(trimmed);
     },
-    [loading, pendingQuestion, submitQuestion, waitingForLiveData],
+    [loading, pendingQuestion, setDraft, setPendingQuestion, submitQuestion, waitingForLiveData],
   );
 
   useEffect(() => {
@@ -397,11 +376,7 @@ export function ChatPanel({
       void submitQuestion(pendingQuestion);
     }, 15_000);
     return () => window.clearTimeout(timer);
-  }, [pendingQuestion, submitQuestion, waitingForLiveData]);
-
-  useEffect(() => {
-    setPendingQuestion(null);
-  }, [location.lat, location.lng]);
+  }, [pendingQuestion, setPendingQuestion, submitQuestion, waitingForLiveData]);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

@@ -67,15 +67,6 @@ export function detectWorkspaceIntent(question: string): WorkspaceIntent {
   return "reasoning";
 }
 
-export function getPrimaryCardForIntent(intent: WorkspaceIntent): WorkspaceCardId {
-  switch (intent) {
-    case "summary":
-      return "results";
-    default:
-      return "chat";
-  }
-}
-
 export function getSuggestedCardIdForIntent(intent: WorkspaceIntent): WorkspaceCardId | null {
   switch (intent) {
     case "trust":
