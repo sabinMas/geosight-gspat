@@ -2696,8 +2696,8 @@ export function ExploreWorkspace() {
           className={cn(
             "fixed bottom-20 left-1/2 z-50 -translate-x-1/2 lg:left-[calc((100vw+var(--map-left)-var(--map-right))/2)] rounded-full border px-4 py-2 text-sm backdrop-blur-sm",
             workspaceNotice.tone === "warning"
-              ? "border-[color:var(--warning-border)] bg-[var(--warning-soft)] text-[var(--warning-foreground)]"
-              : "border-[color:var(--accent-strong)] bg-[var(--accent-soft)] text-[var(--accent-foreground)]",
+              ? "border-[color:var(--warning-border)] bg-[var(--warning-solid)] text-[var(--warning-foreground)]"
+              : "border-[color:var(--accent-strong)] bg-[var(--background-elevated)] text-[var(--foreground)]",
           )}
           role="status"
           aria-live="polite"

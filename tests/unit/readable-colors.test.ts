@@ -157,6 +157,21 @@ describe("how the screens use the colours", () => {
     expect(misused).toEqual([]);
   });
 
+  it("gives the short messages over the map a solid base, never a tint", () => {
+    const workspace = files.find(([file]) => file.endsWith("ExploreWorkspace.tsx"))![1];
+    const notices = workspace.slice(workspace.indexOf("{workspaceNotice ? ("), workspace.indexOf("<KeyboardShortcuts"));
+    const pairs = [...notices.matchAll(/bg-\[var\((--[\w-]+)\)\][^"]*text-\[var\((--[\w-]+)\)\]/g)].map((m) => [m[1], m[2]]);
+    expect(pairs).toHaveLength([...notices.matchAll(/bg-\[/g)].length);
+    expect(pairs.length).toBeGreaterThanOrEqual(2);
+    for (const [base, words] of pairs) {
+      for (const tokens of Object.values(themes)) {
+        const ground = colour(tokens, base);
+        expect([base, ground.a]).toEqual([base, 1]);
+        expect(contrastRatio(colour(tokens, words), ground)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
   it("only names colours that exist", () => {
     const known = new Set([
       ...Object.keys(light),
