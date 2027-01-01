@@ -149,6 +149,21 @@ describe("computer cards", () => {
     expect(renderToStaticMarkup(createElement(TerrainViewer, props))).not.toContain("<button");
   });
 
+  it("set their columns by the panel they sit in, not by the window", () => {
+    const geodata = {
+      ...briefFixture(48.72, -120.67),
+      hazardAlerts: {
+        totalCurrentAlerts: 1, elevatedCurrentAlerts: 0, redCurrentAlerts: 0, orangeCurrentAlerts: 0, nearestAlert: null, featuredAlerts: [],
+      },
+    };
+    for (const card of [HazardCard, SourceAwarenessCard]) {
+      const markup = renderToStaticMarkup(createElement(card as unknown as ComponentType<Record<string, unknown>>, { geodata }));
+      expect(markup).toContain("@container");
+      expect(markup).toMatch(/@md:grid-cols-2/);
+      expect(markup).not.toMatch(/[" ](sm|md|lg|xl):grid-cols/);
+    }
+  });
+
   it("don't talk like an internal tool", () => {
     for (const [name, text] of Object.entries(cardsAt(48.72, -120.67))) {
       expect([name, text.match(JARGON)?.[0] ?? null]).toEqual([name, null]);

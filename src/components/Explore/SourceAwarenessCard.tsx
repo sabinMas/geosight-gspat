@@ -94,12 +94,12 @@ const COVERAGE_DOT: Record<CoverageRow["status"], string> = {
 function DomainCoverageMatrix({ context }: { context: SourceRegistryContext }) {
   const rows = buildDomainCoverageRows(context);
   return (
-    <div className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4">
+    <div className="@container rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4">
       <div className="text-sm font-semibold text-[var(--foreground)]">By subject</div>
       <div className="mt-0.5 text-xs text-[var(--muted-foreground)]">
         What GeoSight can see for this location
       </div>
-      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+      <div className="mt-3 grid gap-2 @md:grid-cols-2">
         {rows.map((row) => (
           <div
             key={row.domain}
@@ -216,80 +216,82 @@ export function SourceAwarenessCard({ geodata }: SourceAwarenessCardProps) {
 
         <DomainCoverageMatrix context={registryContext} />
 
-        <div className="grid gap-3 lg:grid-cols-4">
-          <div className="rounded-[1.25rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-3">
-            <SourceStatusBadge
-              source={{
-                id: "live",
-                label: "Live",
-                provider: "GeoSight",
-                status: "live",
-                lastUpdated: null,
-                freshness: "",
-                coverage: "",
-                confidence: "",
-              }}
-            />
-            <div className="mt-2 text-sm leading-6 text-[var(--foreground-soft)]">
-              Directly returned from a live source or live lookup.
+        <div className="@container">
+          <div className="grid gap-3 @md:grid-cols-2 @3xl:grid-cols-4">
+            <div className="rounded-[1.25rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-3">
+              <SourceStatusBadge
+                source={{
+                  id: "live",
+                  label: "Live",
+                  provider: "GeoSight",
+                  status: "live",
+                  lastUpdated: null,
+                  freshness: "",
+                  coverage: "",
+                  confidence: "",
+                }}
+              />
+              <div className="mt-2 text-sm leading-6 text-[var(--foreground-soft)]">
+                Directly returned from a live source or live lookup.
+              </div>
             </div>
-          </div>
-          <div className="rounded-[1.25rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-3">
-            <SourceStatusBadge
-              source={{
-                id: "derived",
-                label: "Derived",
-                provider: "GeoSight",
-                status: "derived",
-                lastUpdated: null,
-                freshness: "",
-                coverage: "",
-                confidence: "",
-              }}
-            />
-            <div className="mt-2 text-sm leading-6 text-[var(--foreground-soft)]">
-              Calculated from live inputs rather than taken from one raw feed.
+            <div className="rounded-[1.25rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-3">
+              <SourceStatusBadge
+                source={{
+                  id: "derived",
+                  label: "Derived",
+                  provider: "GeoSight",
+                  status: "derived",
+                  lastUpdated: null,
+                  freshness: "",
+                  coverage: "",
+                  confidence: "",
+                }}
+              />
+              <div className="mt-2 text-sm leading-6 text-[var(--foreground-soft)]">
+                Calculated from live inputs rather than taken from one raw feed.
+              </div>
             </div>
-          </div>
-          <div className="rounded-[1.25rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-3">
-            <SourceStatusBadge
-              source={{
-                id: "limited",
-                label: "Limited",
-                provider: "GeoSight",
-                status: "limited",
-                lastUpdated: null,
-                freshness: "",
-                coverage: "",
-                confidence: "",
-              }}
-            />
-            <div className="mt-2 text-sm leading-6 text-[var(--foreground-soft)]">
-              Partially supported here, often because of provider or region limits.
+            <div className="rounded-[1.25rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-3">
+              <SourceStatusBadge
+                source={{
+                  id: "limited",
+                  label: "Limited",
+                  provider: "GeoSight",
+                  status: "limited",
+                  lastUpdated: null,
+                  freshness: "",
+                  coverage: "",
+                  confidence: "",
+                }}
+              />
+              <div className="mt-2 text-sm leading-6 text-[var(--foreground-soft)]">
+                Partially supported here, often because of provider or region limits.
+              </div>
             </div>
-          </div>
-          <div className="rounded-[1.25rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-3">
-            <SourceStatusBadge
-              source={{
-                id: "unavailable",
-                label: "Unavailable",
-                provider: "GeoSight",
-                status: "unavailable",
-                lastUpdated: null,
-                freshness: "",
-                coverage: "",
-                confidence: "",
-              }}
-            />
-            <div className="mt-2 text-sm leading-6 text-[var(--foreground-soft)]">
-              Not returned or unsupported for this location, so GeoSight leaves the gap visible.
+            <div className="rounded-[1.25rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-3">
+              <SourceStatusBadge
+                source={{
+                  id: "unavailable",
+                  label: "Unavailable",
+                  provider: "GeoSight",
+                  status: "unavailable",
+                  lastUpdated: null,
+                  freshness: "",
+                  coverage: "",
+                  confidence: "",
+                }}
+              />
+              <div className="mt-2 text-sm leading-6 text-[var(--foreground-soft)]">
+                Not returned or unsupported for this location, so GeoSight leaves the gap visible.
+              </div>
             </div>
           </div>
         </div>
 
-        <div className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4 shadow-[var(--shadow-soft)]">
+        <div className="@container rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4 shadow-[var(--shadow-soft)]">
           <div className="text-sm font-semibold text-[var(--foreground)]">Active regional providers</div>
-          <div className="mt-3 grid gap-2 md:grid-cols-2">
+          <div className="mt-3 grid gap-2 @md:grid-cols-2">
             {activeProviderSummary.map((source) => (
               <div
                 key={`provider-${source.id}`}
@@ -316,7 +318,7 @@ export function SourceAwarenessCard({ geodata }: SourceAwarenessCardProps) {
           </div>
         </div>
 
-        <div className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4 shadow-[var(--shadow-soft)]">
+        <div className="@container rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4 shadow-[var(--shadow-soft)]">
           <div className="flex items-center justify-between gap-3">
             <div className="text-sm font-semibold text-[var(--foreground)]">Detailed source cards</div>
             <Button
@@ -335,7 +337,7 @@ export function SourceAwarenessCard({ geodata }: SourceAwarenessCardProps) {
             </Button>
           </div>
           {showSourceDetails && (
-            <div className="mt-4 grid gap-3 md:grid-cols-2">
+            <div className="mt-4 grid gap-3 @md:grid-cols-2">
               {Object.values(geodata.sources).map((source) => (
                 <div
                   key={source.id}
@@ -388,7 +390,7 @@ export function SourceAwarenessCard({ geodata }: SourceAwarenessCardProps) {
           )}
         </div>
 
-        <div className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4 shadow-[var(--shadow-soft)]">
+        <div className="@container rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4 shadow-[var(--shadow-soft)]">
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="text-sm font-semibold text-[var(--foreground)]">
@@ -415,7 +417,7 @@ export function SourceAwarenessCard({ geodata }: SourceAwarenessCardProps) {
           </div>
 
           {showRegistryStrategy ? (
-            <div className="mt-4 grid gap-3 md:grid-cols-2">
+            <div className="mt-4 grid gap-3 @md:grid-cols-2">
               {registryPreview.map((guidance) => (
                 <div
                   key={guidance.domain}
