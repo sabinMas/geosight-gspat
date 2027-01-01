@@ -3,6 +3,8 @@ import type { WorkspaceCardId } from "@/types";
 export interface ExplorerLens {
   id: string;
   label: string;
+  /** What the phone tabs and the lens picker call it. */
+  shortLabel: string;
   icon: string;
   tagline: string;
   profileId: string;
@@ -10,12 +12,15 @@ export interface ExplorerLens {
   summaryQuestion: string;
   whyItMatters: string;
   factors?: string[];
+  /** Questions the chat offers. */
+  questions: string[];
 }
 
 const LENS_DEFINITIONS: ExplorerLens[] = [
   {
     id: "hunt-planner",
     label: "Hunt Planner",
+    shortLabel: "Hunt",
     icon: "Target",
     tagline: "Scout terrain, access, and water before you go.",
     profileId: "hiking",
@@ -35,10 +40,17 @@ const LENS_DEFINITIONS: ExplorerLens[] = [
     whyItMatters:
       "Reviews terrain ruggedness, trail and road access, water feature proximity, wildfire risk, and seasonal weather patterns.",
     factors: ["Terrain", "Wildlife", "Access", "Water", "Season"],
+    questions: [
+      "How steep and rough is the ground here?",
+      "How far is the nearest road or trail?",
+      "Where is the nearest water?",
+      "Any weather alerts or fires to know about today?",
+    ],
   },
   {
     id: "trail-scout",
     label: "Trail Scout",
+    shortLabel: "Trail",
     icon: "Trees",
     tagline: "Find out if a hike is worth it before you boot up.",
     profileId: "hiking",
@@ -59,10 +71,17 @@ const LENS_DEFINITIONS: ExplorerLens[] = [
     whyItMatters:
       "Checks trail access, elevation gain, air quality, wildfire exposure, and outdoor fit score for the area.",
     factors: ["Elevation", "Surface", "Water", "Shade", "Distance"],
+    questions: [
+      "How hard is the ground here to walk?",
+      "Are there trails or trailheads close by?",
+      "Is there water near here?",
+      "Is today's weather good for a hike?",
+    ],
   },
   {
     id: "general-explore",
     label: "Discover",
+    shortLabel: "Discover",
     icon: "Compass",
     tagline: "Drop a pin anywhere and see what's on the ground.",
     profileId: "field-research",
@@ -82,6 +101,12 @@ const LENS_DEFINITIONS: ExplorerLens[] = [
     whyItMatters:
       "Checks terrain character, hazard context, flood risk, air quality, and elevation to surface what stands out.",
     factors: ["LiDAR terrain", "Slope", "Hazards", "Weather", "Fires"],
+    questions: [
+      "What stands out about this place?",
+      "How steep is it here?",
+      "What roads, trails and water are close by?",
+      "Any weather alerts or fires to know about today?",
+    ],
   },
 ];
 
@@ -123,4 +148,9 @@ export function resolveLensId(id: string | null | undefined): string | undefined
 export function getExplorerLensById(id: string): ExplorerLens | undefined {
   const resolved = resolveLensId(id) ?? id;
   return EXPLORER_LENSES.find((lens) => lens.id === resolved);
+}
+
+/** The name to show: the lens's when one is on, else the older profile's. */
+export function lensNameFor(lensId: string | null | undefined, profileName: string): string {
+  return (lensId && getExplorerLensById(lensId)?.label) || profileName;
 }

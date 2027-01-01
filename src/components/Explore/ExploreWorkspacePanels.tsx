@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatePanel } from "@/components/Status/StatePanel";
 import { useExploreData } from "@/hooks/useExploreData";
 import { useExploreState } from "@/hooks/useExploreState";
+import { getExplorerLensById, lensNameFor } from "@/lib/explorer-lenses";
 import { WORKSPACE_CARD_MAP } from "@/lib/workspace-cards";
 import { WorkspaceCardId } from "@/types";
 
@@ -315,6 +316,7 @@ export function ExplorePrimaryPanel({
     return (
       <ChatPanel
         session={data.chatSession}
+        lensQuestions={state.activeLensId ? getExplorerLensById(state.activeLensId)?.questions : undefined}
         profile={state.activeProfile}
         location={state.selectedPoint}
         locationName={state.selectedLocationName}
@@ -358,6 +360,7 @@ export function ExploreWorkspacePanel({
   data,
   onOpenCard,
 }: SharedPanelProps) {
+  const lensName = lensNameFor(state.activeLensId, state.activeProfile.name);
   const dataDependencyPlaceholder = getDataDependencyPlaceholder(cardId, state, data);
   if (dataDependencyPlaceholder) {
     return dataDependencyPlaceholder;
@@ -368,7 +371,7 @@ export function ExploreWorkspacePanel({
       return (
         <ScoreCard
           score={data.siteScore}
-          title={`${state.activeProfile.name} score`}
+          title={`${lensName} score`}
           profile={state.activeProfile}
           onOpenDetails={() => onOpenCard("factor-breakdown")}
         />
@@ -377,15 +380,15 @@ export function ExploreWorkspacePanel({
       return (
         <FactorBreakdown
           score={data.siteScore}
-          title={`${state.activeProfile.name} factor breakdown`}
+          title={`${lensName} factor breakdown`}
         />
       );
     case "compare":
       return data.sites.length >= 2 ? (
         <CompareTable
           sites={data.sites}
-          title={`${state.activeProfile.name} comparison`}
-          emptyMessage={`Save ${state.activeProfile.name.toLowerCase()} candidates to compare them here.`}
+          title={`${lensName} comparison`}
+          emptyMessage={"Save two places to compare them here."}
         />
       ) : (
         <Card>

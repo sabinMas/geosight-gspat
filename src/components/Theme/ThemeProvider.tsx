@@ -3,6 +3,7 @@
 import {
   createContext,
   ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -59,12 +60,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setResolvedTheme(nextResolved);
     document.documentElement.dataset.theme = nextResolved;
     document.documentElement.style.colorScheme = nextResolved;
-
-    if (mode === "system") {
-      window.localStorage.removeItem(STORAGE_KEY);
-    } else {
-      window.localStorage.setItem(STORAGE_KEY, mode);
-    }
   }, [mode]);
 
   useEffect(() => {
@@ -84,13 +79,23 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => media.removeEventListener("change", handleChange);
   }, [mode]);
 
+  const setMode = useCallback((nextMode: ThemeMode) => {
+    setModeState(nextMode);
+    try {
+      // "system" is stored too: nothing stored means light.
+      window.localStorage.setItem(STORAGE_KEY, nextMode);
+    } catch {
+      // Storage is full or blocked; the choice still holds for this visit.
+    }
+  }, []);
+
   const value = useMemo(
     () => ({
       mode,
       resolvedTheme,
-      setMode: setModeState,
+      setMode,
     }),
-    [mode, resolvedTheme],
+    [mode, resolvedTheme, setMode],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

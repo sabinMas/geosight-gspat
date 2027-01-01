@@ -3,39 +3,15 @@
 import * as Sentry from "@sentry/nextjs";
 import { useEffect, useMemo, useState } from "react";
 import { reverseGeocodeCoordinates } from "@/lib/location-search";
+import {
+  describeQuickRegions,
+  QUICK_REGION_DIRECTIONS,
+  type CachedQuickRegion,
+} from "@/lib/quick-regions";
 import { Coordinates, RegionSelection } from "@/types";
 import { buildRegion } from "./useGlobeInteraction";
 
 const QUICK_REGION_CACHE_PREFIX = "geosight-quick-regions";
-
-const QUICK_REGION_DIRECTIONS = [
-  {
-    id: "north",
-    characterLabel: "Northern Hills",
-    latOffset: 0.1,
-    lngOffset: 0,
-  },
-  {
-    id: "east",
-    characterLabel: "Eastern Fringe",
-    latOffset: 0,
-    lngOffset: 0.12,
-  },
-  {
-    id: "south",
-    characterLabel: "Downtown Core",
-    latOffset: -0.08,
-    lngOffset: 0,
-  },
-] as const;
-
-interface CachedQuickRegion {
-  directionId: (typeof QUICK_REGION_DIRECTIONS)[number]["id"];
-  coordinates: Coordinates;
-  neighborhoodName: string;
-  locality: string;
-  countryName: string;
-}
 
 function getCacheKey(coords: Coordinates) {
   return `${QUICK_REGION_CACHE_PREFIX}:${coords.lat.toFixed(3)}:${coords.lng.toFixed(3)}`;
@@ -69,11 +45,10 @@ function getDisplayNeighborhood(
   return locality?.trim() ?? "Nearby area";
 }
 
-function toRegionSelection(region: CachedQuickRegion) {
-  const name = region.neighborhoodName;
-  const secondaryLabel = `${region.locality}, ${region.countryName}`;
-
-  return buildRegion(region.coordinates, name, secondaryLabel);
+function toRegionSelections(regions: CachedQuickRegion[]) {
+  return describeQuickRegions(regions).map((region) =>
+    buildRegion(region.coordinates, region.name, region.detail),
+  );
 }
 
 async function generateQuickRegionCache(selectedPoint: Coordinates) {
@@ -110,7 +85,7 @@ async function generateQuickRegionCache(selectedPoint: Coordinates) {
         return {
           directionId: direction.id,
           coordinates,
-          neighborhoodName: `${locality} ${direction.characterLabel}`,
+          neighborhoodName: `${direction.label} of ${locality}`,
           locality,
           countryName,
         } satisfies CachedQuickRegion;
@@ -143,7 +118,7 @@ export function useQuickRegions(
       if (cached) {
         try {
           const parsed = JSON.parse(cached) as CachedQuickRegion[];
-          setQuickRegions(parsed.map((region) => toRegionSelection(region)));
+          setQuickRegions(toRegionSelections(parsed));
           setQuickRegionsLoading(false);
           return;
         } catch {
@@ -166,7 +141,7 @@ export function useQuickRegions(
           window.sessionStorage.setItem(cacheKey, JSON.stringify(generated));
         }
 
-        setQuickRegions(generated.map((region) => toRegionSelection(region)));
+        setQuickRegions(toRegionSelections(generated));
       } catch (error) {
         if (!cancelled) {
           Sentry.captureMessage("Quick regions generation failed", {

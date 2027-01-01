@@ -214,6 +214,50 @@ test.describe("cards and chat on a computer", () => {
   });
 });
 
+test.describe("lenses and keys on a computer", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("the picker and the number keys offer Discover, Trail and Hunt", async ({ page }) => {
+    await answerBriefs(page);
+    await page.goto(
+      "/explore?lens=general-explore&lat=48.7207&lng=-120.6706&location=Harts%20Pass&view=2d",
+    );
+    const picker = page.getByRole("radiogroup", { name: "Lens" });
+    const lens = (name: string) => picker.getByRole("radio", { name, exact: true });
+    await expect(lens("Discover")).toHaveAttribute("aria-checked", "true", { timeout: 90_000 });
+    await expect(picker.getByRole("radio")).toHaveCount(3);
+    await expect(page.getByText("Field Research", { exact: true }).filter({ visible: true })).toHaveCount(0);
+
+    await expect(async () => {
+      await lens("Hunt").click();
+      await expect(lens("Hunt")).toHaveAttribute("aria-checked", "true", { timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
+    await expect(page).toHaveURL(/lens=hunt-planner/);
+
+    await page.keyboard.press("2");
+    await expect(lens("Trail")).toHaveAttribute("aria-checked", "true");
+    await expect(page).toHaveURL(/lens=trail-scout/);
+
+    // M opens Map Style and nothing else.
+    await page.keyboard.press("m");
+    await expect(page.getByRole("button", { name: /^Map Style/ })).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("button", { name: "Stop measure tool" })).toHaveCount(0);
+  });
+
+  test("the System theme is still on after a reload", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/explore?view=2d");
+    const system = page.getByRole("radio", { name: "Switch to System theme" });
+    await expect(async () => {
+      await system.click({ timeout: 5_000 });
+      await expect(system).toHaveAttribute("aria-checked", "true", { timeout: 2_000 });
+    }).toPass({ timeout: 90_000 });
+    // This suite clears storage on every load, so check what was kept for the next one.
+    expect(await page.evaluate(() => window.localStorage.getItem("geosight.theme-mode.v1"))).toBe("system");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  });
+});
+
 test.describe("the brief on a phone", () => {
   test.use({ serviceWorkers: "block" });
 
