@@ -175,10 +175,9 @@ export function ActiveLocationCard({
           geodata?.climate.airQualityIndex === undefined
             ? "AQI --"
             : `AQI ${geodata.climate.airQualityIndex}`,
-        detail:
-          geodata?.airQuality?.stationName ??
-          "Current atmospheric snapshot from loaded climate context",
-        source: geodata?.airQuality ? geodata.sources.airQuality : geodata?.sources.climate,
+        // This number is the area model's, even when a station reading also loaded.
+        detail: "Open-Meteo estimate for the area",
+        source: geodata?.sources.climate,
         unavailable:
           geodata?.climate.airQualityIndex === null ||
           geodata?.climate.airQualityIndex === undefined,

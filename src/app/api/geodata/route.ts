@@ -1029,8 +1029,10 @@ export async function GET(request: NextRequest) {
         coverage: "Global where OpenAQ stations exist",
         confidence:
           airQualityResult.status === "fulfilled" && airQualityResult.value
-            ? "Direct fine-particle readings from the nearest OpenAQ monitoring station."
-            : "No nearby OpenAQ PM2.5 or PM10 station reading was available within the supported search radius.",
+            ? "Particle readings from the last 3 hours at the nearest OpenAQ station that has them."
+            : airQualityResult.status === "fulfilled"
+              ? "No OpenAQ station within 25 km has a PM2.5 or PM10 reading from the last 3 hours."
+              : "Couldn't get OpenAQ station readings just now.",
       }),
       epaHazards: buildRegistryAwareSourceMeta({
         id: "epa-hazards",

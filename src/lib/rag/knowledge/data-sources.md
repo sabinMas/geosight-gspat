@@ -22,7 +22,7 @@ Endpoint: `https://archive-api.open-meteo.com/v1/archive`. GeoSight aggregates d
 
 ## OpenAQ station readings
 
-Endpoint family: `https://api.openaq.org/v3/locations` and `https://api.openaq.org/v3/locations/{id}/latest`. GeoSight uses nearby station searches and latest PM2.5/PM10 values when a monitoring station exists within range. Coverage is global where public OpenAQ stations exist; GeoSight falls back to Open-Meteo AQI context when no station reading is available.
+Endpoint family: `https://api.openaq.org/v3/locations` and `https://api.openaq.org/v3/locations/{id}/latest`. GeoSight looks for stations within 25 km and uses the nearest one with a PM2.5 or PM10 reading from the last 3 hours. Categories use the EPA's 2024 PM2.5 cut-offs. Coverage is global where public OpenAQ stations exist; GeoSight falls back to Open-Meteo AQI context when no station reading is available.
 
 ## FCC Area API, US Census ACS, and World Bank fallback
 

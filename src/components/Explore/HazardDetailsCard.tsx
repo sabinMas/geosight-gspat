@@ -188,7 +188,7 @@ export function HazardDetailsCard({ geodata }: { geodata: GeodataResult | null }
                 <ParamRow label="PM10" value={airQuality.pm10 !== null ? `${airQuality.pm10} μg/m³` : null} />
               </>
             ) : climate.airQualityIndex !== null ? (
-              <ParamRow label="Open-Meteo AQI" value={`${climate.airQualityIndex}`} note="European AQI scale" />
+              <ParamRow label="Open-Meteo AQI" value={`${climate.airQualityIndex}`} note="US AQI scale, an estimate for the area" />
             ) : (
               <ParamRow label="Air quality" value={null} note="No air quality data for this location" />
             )}
