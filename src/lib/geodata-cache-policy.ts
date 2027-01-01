@@ -30,23 +30,30 @@ export type GeodataCacheInput = {
    * (for example "elevation", "infrastructure", "flood zone").
    */
   failedCoreSources: string[];
+  /**
+   * Names of lookups that were still running when the brief was sent. A complete
+   * version is saved as soon as they finish, so this one is kept only until then.
+   */
+  lateSources?: string[];
 };
 
 export function decideGeodataCachePolicy({
   hasWeather,
   failedCoreSources,
+  lateSources = [],
 }: GeodataCacheInput): GeodataCachePolicy {
   const failedSources = Array.from(new Set(failedCoreSources)).sort();
   if (!hasWeather) failedSources.unshift("weather");
 
-  if (!hasWeather || failedSources.length >= 2) {
+  const degraded = !hasWeather || failedSources.length >= 2;
+  if (degraded || lateSources.length > 0) {
     // Keep a very short CDN copy so a burst of visitors to the same spot
     // doesn't hammer the upstreams, but never keep it in Redis.
     return {
       redisTtlSeconds: 0,
       cacheControl: `public, s-maxage=${DEGRADED_CDN_SECONDS}`,
-      level: "degraded",
-      failedSources,
+      level: degraded ? "degraded" : "partial",
+      failedSources: [...failedSources, ...lateSources],
     };
   }
 

@@ -8,7 +8,7 @@ import {
 } from "@/lib/geodata-cache-policy";
 import { getClimateHistory } from "@/lib/climate-history";
 import { getNearbyGroundwaterWells } from "@/lib/groundwater";
-import { createDeadline } from "@/lib/deadline";
+import { createDeadline, settleUntil } from "@/lib/deadline";
 import { getAirQuality } from "@/lib/air-quality";
 import { fetchCountyDemographics } from "@/lib/census";
 import { getEPAHazards } from "@/lib/epa-envirofacts";
@@ -17,15 +17,12 @@ import { fetchEurostatBroadbandBaseline } from "@/lib/eurostat";
 import { getFloodZone } from "@/lib/fema-flood";
 import { FEMA_GAP_TEXT } from "@/lib/flood-risk";
 import { getFCCBroadband } from "@/lib/fcc-broadband";
-import { toBoundingBox } from "@/lib/geospatial";
-import { calculateDistanceKm } from "@/lib/nearby-places";
-import { fetchClimateSnapshot } from "@/lib/open-meteo";
 import {
-  buildAmenitySignals,
+  describeNearest,
   fetchNearbyInfrastructure,
-  getElementCoordinates,
-  OverpassElement,
-} from "@/lib/overpass";
+  type InfrastructureCounts,
+} from "@/lib/nearby-infrastructure";
+import { fetchClimateSnapshot } from "@/lib/open-meteo";
 import { fetchGdacsAlertSummary } from "@/lib/gdacs";
 import { fetchNwsAlerts } from "@/lib/noaa-nws";
 import { ACTIVE_FIRE_RADIUS_KM, FIRE_SEARCH_KM } from "@/lib/fire-detections";
@@ -118,9 +115,15 @@ class DatasetTracker {
 // /api/geodata after 18 seconds, so sources that haven't answered by then are
 // dropped and the brief shows what did arrive.
 const GEODATA_BUDGET_MS = 10_000;
+// Lookups that only fill desktop cards (soil, solar and the like) get this long,
+// or as long as the phone brief and the score are waiting anyway if that's longer.
+const CARD_ONLY_WAIT_MS = 5_000;
+
+/** The box that shops, parks, land cover and the like are counted in. */
+const MAP_COUNT_RADIUS_KM = 8;
 
 const PROVIDER_TIMEOUTS = {
-  infrastructure: 20_000,
+  infrastructure: 8_000,
   fire: 6_500,
   broadband: 6_500,
   flood: 12_000,
@@ -144,99 +147,13 @@ function isLikelyEuropeanCoordinate(lat: number, lng: number) {
   return lat >= 34 && lat <= 72 && lng >= -25 && lng <= 45;
 }
 
-function buildNearestFeature(
-  center: { lat: number; lng: number },
-  elements: OverpassElement[],
-  fallbackName: string,
-) {
-  const nearest = elements
-    .map((element) => {
-      const coordinates = getElementCoordinates(element);
-      if (!coordinates) {
-        return null;
-      }
-
-      return {
-        element,
-        distanceKm: Number(calculateDistanceKm(center, coordinates).toFixed(1)),
-      };
-    })
-    .filter(
-      (candidate): candidate is { element: OverpassElement; distanceKm: number } =>
-        candidate !== null,
-    )
-    .sort((a, b) => a.distanceKm - b.distanceKm)[0];
-
-  return {
-    name:
-      nearest?.element.tags?.name ??
-      nearest?.element.tags?.ref ??
-      nearest?.element.tags?.highway ??
-      nearest?.element.tags?.power ??
-      fallbackName,
-    distanceKm: nearest?.distanceKm ?? null,
-  };
-}
-
-function buildLandCoverBuckets(elements: OverpassElement[]): GeodataResult["landClassification"] {
+function buildLandCoverBuckets(mapped: InfrastructureCounts): GeodataResult["landClassification"] {
   const counts = {
-    vegetation: 0,
-    water: 0,
-    urban: 0,
-    barrenIndustrial: 0,
+    vegetation: mapped.vegetationCover,
+    water: mapped.waterCover,
+    urban: mapped.urbanCover,
+    barrenIndustrial: mapped.barrenIndustrialCover,
   };
-
-  for (const element of elements) {
-    const tags = element.tags ?? {};
-    const natural = tags.natural ?? "";
-    const landuse = tags.landuse ?? "";
-    const leisure = tags.leisure ?? "";
-
-    if (natural === "water" || tags.waterway || landuse === "reservoir" || landuse === "basin") {
-      counts.water += 1;
-      continue;
-    }
-
-    if (
-      natural === "wood" ||
-      natural === "scrub" ||
-      natural === "wetland" ||
-      natural === "grassland" ||
-      natural === "heath" ||
-      landuse === "forest" ||
-      landuse === "meadow" ||
-      landuse === "farmland" ||
-      landuse === "orchard" ||
-      landuse === "vineyard" ||
-      leisure === "park"
-    ) {
-      counts.vegetation += 1;
-      continue;
-    }
-
-    if (
-      landuse === "residential" ||
-      landuse === "commercial" ||
-      landuse === "retail" ||
-      landuse === "education" ||
-      landuse === "railway"
-    ) {
-      counts.urban += 1;
-      continue;
-    }
-
-    if (
-      landuse === "industrial" ||
-      landuse === "quarry" ||
-      landuse === "construction" ||
-      landuse === "brownfield" ||
-      natural === "bare_rock" ||
-      natural === "beach" ||
-      natural === "sand"
-    ) {
-      counts.barrenIndustrial += 1;
-    }
-  }
 
   const total = Object.values(counts).reduce((sum, value) => sum + value, 0);
   if (!total) {
@@ -257,6 +174,13 @@ function buildLandCoverBuckets(elements: OverpassElement[]): GeodataResult["land
       color: bucket.color,
     }))
     .sort((a, b) => b.value - a.value);
+}
+
+/** Which country's sources apply. Unknown until the county or country lookup answers. */
+function registryContextFor(demographics: GeodataResult["demographics"] | null) {
+  return demographics?.stateCode
+    ? resolveRegistryContextFromDemographics(demographics)
+    : resolveSourceRegistryContext({ countryCode: null, stateCode: null });
 }
 
 export async function GET(request: NextRequest) {
@@ -288,10 +212,13 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  const bbox = toBoundingBox({ lat, lng }, 8);
   const isUsPoint = isLikelyUsCoordinate(lat, lng);
   const fireHazardConfigured = isFireHazardConfigured();
   const { timed } = createDeadline(GEODATA_BUDGET_MS);
+  let cardOnlyTimer: ReturnType<typeof setTimeout> | undefined;
+  const cardOnlyWait = new Promise((resolve) => {
+    cardOnlyTimer = setTimeout(resolve, CARD_ONLY_WAIT_MS);
+  });
 
   const broadbandPromise = isUsPoint
     ? timed(
@@ -372,6 +299,80 @@ export async function GET(request: NextRequest) {
     ? timed(fetchNwsAlerts(lat, lng), 6_000, "nws alerts")
     : Promise.resolve(null);
 
+  const demographicsPromise = timed(
+    fetchCountyDemographics({ lat, lng }),
+    GEODATA_BUDGET_MS,
+    "demographics",
+  );
+  // Needs to know the country, so it starts as soon as that's in, not after everything else.
+  const eurostatPromise = isUsPoint
+    ? Promise.resolve(null)
+    : demographicsPromise.then((demographics) => {
+        const { countryCode, scopes } = registryContextFor(demographics);
+        return countryCode && scopes.includes("europe")
+          ? timed(
+              fetchEurostatBroadbandBaseline(countryCode, demographics.countyName ?? countryCode),
+              PROVIDER_TIMEOUTS.broadband,
+              "eurostat broadband",
+            )
+          : null;
+      });
+
+  // Everything the phone brief shows or a score counts. The answer waits for these.
+  const neededPromise = Promise.allSettled([
+    timed(fetchElevationWithSource({ lat, lng }), GEODATA_BUDGET_MS, "elevation"),
+    timed(
+      fetchNearbyInfrastructure({ lat, lng }, MAP_COUNT_RADIUS_KM),
+      PROVIDER_TIMEOUTS.infrastructure,
+      "infrastructure",
+    ),
+    timed(fetchClimateSnapshot({ lat, lng }), GEODATA_BUDGET_MS, "climate"),
+    demographicsPromise,
+    timed(fetchEarthquakeSummary({ lat, lng }), GEODATA_BUDGET_MS, "earthquakes"),
+    timed(
+      fetchFireHazardSummary({ lat, lng }),
+      PROVIDER_TIMEOUTS.fire,
+      "fire hazard",
+    ),
+    broadbandPromise,
+    eurostatPromise,
+    floodZonePromise,
+    waterGaugePromise,
+    canadianGaugePromise,
+    timed(getAirQuality(lat, lng), PROVIDER_TIMEOUTS.airQuality, "air quality"),
+    nwsAlertPromise,
+    timed(
+      getTerrainDerivatives({ lat, lng }),
+      PROVIDER_TIMEOUTS.terrainDerivatives,
+      "terrain derivatives",
+    ),
+  ]);
+  // Only desktop cards show these, so a slow one doesn't hold up the brief.
+  const cardOnly = {
+    groundwater: groundwaterPromise,
+    "soil profile": soilProfilePromise,
+    "soil profile extended": soilProfileExtendedPromise,
+    "seismic design": seismicDesignPromise,
+    "seismic curves": seismicCurvesPromise,
+    "climate history": timed(
+      getClimateHistory({ lat, lng }),
+      PROVIDER_TIMEOUTS.climateHistory,
+      "climate history",
+    ),
+    "epa hazards": epaHazardPromise,
+    "gdacs alerts": gdacsAlertPromise,
+    "solar resource": timed(
+      getSolarResource({ lat, lng }),
+      PROVIDER_TIMEOUTS.solar,
+      "solar resource",
+    ),
+  };
+
+  const [neededResults, cardResults] = await Promise.all([
+    neededPromise,
+    settleUntil(cardOnly, Promise.all([neededPromise, cardOnlyWait])),
+  ]);
+  clearTimeout(cardOnlyTimer);
   const [
     elevationResult,
     infrastructureResult,
@@ -380,102 +381,53 @@ export async function GET(request: NextRequest) {
     hazardResult,
     fireHazardResult,
     broadbandResult,
+    eurostatResult,
     floodZoneResult,
     waterGaugeResult,
-    groundwaterResult,
-    soilProfileResult,
-    soilProfileExtendedResult,
-    seismicDesignResult,
-    seismicCurvesResult,
-    climateHistoryResult,
+    canadianGaugeResult,
     airQualityResult,
-    epaHazardResult,
-    gdacsAlertResult,
-    solarResourceResult,
     nwsAlertResult,
     terrainDerivativesResult,
-    canadianGaugeResult,
-  ] =
-    await Promise.allSettled([
-      timed(fetchElevationWithSource({ lat, lng }), GEODATA_BUDGET_MS, "elevation"),
-      timed(
-        fetchNearbyInfrastructure(bbox),
-        PROVIDER_TIMEOUTS.infrastructure,
-        "infrastructure",
-      ),
-      timed(fetchClimateSnapshot({ lat, lng }), GEODATA_BUDGET_MS, "climate"),
-      timed(fetchCountyDemographics({ lat, lng }), GEODATA_BUDGET_MS, "demographics"),
-      timed(fetchEarthquakeSummary({ lat, lng }), GEODATA_BUDGET_MS, "earthquakes"),
-      timed(
-        fetchFireHazardSummary({ lat, lng }),
-        PROVIDER_TIMEOUTS.fire,
-        "fire hazard",
-      ),
-      broadbandPromise,
-      floodZonePromise,
-      waterGaugePromise,
-      groundwaterPromise,
-      soilProfilePromise,
-      soilProfileExtendedPromise,
-      seismicDesignPromise,
-      seismicCurvesPromise,
-      timed(
-        getClimateHistory({ lat, lng }),
-        PROVIDER_TIMEOUTS.climateHistory,
-        "climate history",
-      ),
-      timed(getAirQuality(lat, lng), PROVIDER_TIMEOUTS.airQuality, "air quality"),
-      epaHazardPromise,
-      gdacsAlertPromise,
-      timed(getSolarResource({ lat, lng }), PROVIDER_TIMEOUTS.solar, "solar resource"),
-      nwsAlertPromise,
-      timed(
-        getTerrainDerivatives({ lat, lng }),
-        PROVIDER_TIMEOUTS.terrainDerivatives,
-        "terrain derivatives",
-      ),
-      canadianGaugePromise,
-    ]);
+  ] = neededResults;
   const responseHeaders = {
     ...rateLimitHeaders(rateLimit),
     "X-Cache": "MISS",
   };
   const partial: Partial<GeodataResult> = {};
 
-  try {
-    if (infrastructureResult.status === "rejected") {
-      console.warn(`[geodata] infrastructure (Overpass) failed: ${String(infrastructureResult.reason)}`);
-    }
-    const infrastructure =
-      infrastructureResult.status === "fulfilled" ? infrastructureResult.value.elements ?? [] : [];
-    const roads = infrastructure.filter((item) => item.tags?.highway);
-    const power = infrastructure.filter((item) => item.tags?.power);
-    const waterways = infrastructure.filter(
-      (item) => item.tags?.waterway || item.tags?.natural === "water",
-    );
-    const amenitySignals = buildAmenitySignals(infrastructure);
+  for (const [name, result] of [
+    ["infrastructure (Overpass)", infrastructureResult],
+    ["demographics lookup", demographicsResult],
+    ["ECCC hydrometric", canadianGaugeResult],
+  ] as const) {
+    if (result.status === "rejected") console.warn(`[geodata] ${name} failed: ${String(result.reason)}`);
+  }
+  const floodLookup = floodZoneResult.status === "fulfilled" ? floodZoneResult.value : null;
+  const femaFloodCheck = floodLookup?.fema ?? (isUsPoint ? "failed" : "outside");
+
+  const assemble = ({
+    groundwater: groundwaterResult,
+    "soil profile": soilProfileResult,
+    "soil profile extended": soilProfileExtendedResult,
+    "seismic design": seismicDesignResult,
+    "seismic curves": seismicCurvesResult,
+    "climate history": climateHistoryResult,
+    "epa hazards": epaHazardResult,
+    "gdacs alerts": gdacsAlertResult,
+    "solar resource": solarResourceResult,
+  }: typeof cardResults.results): GeodataResult => {
+    const infrastructure = infrastructureResult.status === "fulfilled" ? infrastructureResult.value : null;
+    const landClassification = infrastructure ? buildLandCoverBuckets(infrastructure.counts) : [];
     const now = new Date().toISOString();
-    const demographicsForContext =
-      demographicsResult.status === "fulfilled" && demographicsResult.value.stateCode
-        ? demographicsResult.value
-        : null;
-    const registryContext = demographicsForContext
-      ? resolveRegistryContextFromDemographics(demographicsForContext)
-      : resolveSourceRegistryContext({ countryCode: null, stateCode: null });
+    const registryContext = registryContextFor(
+      demographicsResult.status === "fulfilled" ? demographicsResult.value : null,
+    );
     const soilProfile =
       soilProfileResult.status === "fulfilled" ? soilProfileResult.value : null;
     const seismicDesign =
       seismicDesignResult.status === "fulfilled" ? seismicDesignResult.value : null;
     if (seismicDesign && seismicCurvesResult.status === "fulfilled" && seismicCurvesResult.value) {
       seismicDesign.hazardCurve = seismicCurvesResult.value;
-    }
-    if (demographicsResult.status === "rejected") {
-      console.warn(
-        "[geodata] demographics lookup failed:",
-        demographicsResult.reason instanceof Error
-          ? demographicsResult.reason.message
-          : demographicsResult.reason,
-      );
     }
     const effectiveDemographics =
       demographicsResult.status === "fulfilled"
@@ -491,37 +443,21 @@ export async function GET(request: NextRequest) {
             incomeReferenceYear: null,
             incomeDefinition: null,
           };
-    const floodLookup = floodZoneResult.status === "fulfilled" ? floodZoneResult.value : null;
     const floodZoneData = floodLookup?.result ?? null;
-    const femaFloodCheck = floodLookup?.fema ?? (isUsPoint ? "failed" : "outside");
     const climateHistory =
       climateHistoryResult.status === "fulfilled" ? climateHistoryResult.value : null;
-    const eurostatBroadband =
-      !isUsPoint &&
-      registryContext.countryCode &&
-      registryContext.scopes.includes("europe")
-        ? await timed(
-            fetchEurostatBroadbandBaseline(
-              registryContext.countryCode,
-              effectiveDemographics.countyName ?? registryContext.countryCode,
-            ),
-            PROVIDER_TIMEOUTS.broadband,
-            "eurostat broadband",
-          ).catch(() => null)
-        : null;
     const broadbandData =
       isUsPoint && broadbandResult.status === "fulfilled"
         ? broadbandResult.value
-        : eurostatBroadband;
+        : eurostatResult.status === "fulfilled"
+          ? eurostatResult.value
+          : null;
     const usGauges =
       isUsPoint && waterGaugeResult.status === "fulfilled" ? waterGaugeResult.value : [];
     const canadianGauges =
       askCanadianGauges && canadianGaugeResult.status === "fulfilled"
         ? canadianGaugeResult.value
         : [];
-    if (canadianGaugeResult.status === "rejected") {
-      console.warn(`[geodata] ECCC hydrometric failed: ${String(canadianGaugeResult.reason)}`);
-    }
     const streamGauges = sanitizeStreamGauges([...usGauges, ...canadianGauges]);
     const hasSoilProfile =
       soilProfile !== null && Object.values(soilProfile).some((value) => value !== null);
@@ -538,9 +474,13 @@ export async function GET(request: NextRequest) {
     const assembledData = {
       coordinates: { lat, lng },
       elevationMeters: elevation.value,
-      nearestWaterBody: buildNearestFeature({ lat, lng }, waterways, "Nearby mapped waterway"),
-      nearestRoad: buildNearestFeature({ lat, lng }, roads, "Road network"),
-      nearestPower: buildNearestFeature({ lat, lng }, power, "Transmission infrastructure"),
+      nearestWaterBody: {
+        // An unnamed stream reads better as "Nearby mapped waterway" than as its map tag.
+        name: infrastructure?.nearestWater?.name ?? "Nearby mapped waterway",
+        distanceKm: infrastructure?.nearestWater?.distanceKm ?? null,
+      },
+      nearestRoad: describeNearest(infrastructure?.nearestRoad ?? null, "Road network"),
+      nearestPower: describeNearest(infrastructure?.nearestPower ?? null, "Transmission infrastructure"),
       climate:
         climateResult.status === "fulfilled"
           ? climateResult.value.climate
@@ -575,18 +515,15 @@ export async function GET(request: NextRequest) {
           : { activeFireCount7d: null, nearestFireKm: null }),
       },
       demographics: effectiveDemographics,
-      amenities:
-        infrastructureResult.status === "fulfilled"
-          ? amenitySignals
-          : {
-              schoolCount: null,
-              healthcareCount: null,
-              foodAndDrinkCount: null,
-              transitStopCount: null,
-              parkCount: null,
-              trailheadCount: null,
-              commercialCount: null,
-            },
+      amenities: {
+        schoolCount: infrastructure?.counts.schoolCount ?? null,
+        healthcareCount: infrastructure?.counts.healthcareCount ?? null,
+        foodAndDrinkCount: infrastructure?.counts.foodAndDrinkCount ?? null,
+        transitStopCount: infrastructure?.counts.transitStopCount ?? null,
+        parkCount: infrastructure?.counts.parkCount ?? null,
+        trailheadCount: infrastructure?.counts.trailheadCount ?? null,
+        commercialCount: infrastructure?.counts.commercialCount ?? null,
+      },
       broadband: broadbandData,
       floodZone: floodZoneData,
       femaFloodCheck,
@@ -603,7 +540,7 @@ export async function GET(request: NextRequest) {
       epaHazards: epaHazardResult.status === "fulfilled" ? epaHazardResult.value : null,
       hazardAlerts: gdacsAlertResult.status === "fulfilled" ? gdacsAlertResult.value : null,
       weatherAlerts: nwsAlertResult.status === "fulfilled" ? nwsAlertResult.value : null,
-      landClassification: buildLandCoverBuckets(infrastructure),
+      landClassification,
       soilProfileExtended:
         soilProfileExtendedResult.status === "fulfilled" ? soilProfileExtendedResult.value : null,
       terrainDerivatives:
@@ -652,7 +589,7 @@ export async function GET(request: NextRequest) {
         freshness: "Cached up to 6 hours",
         coverage: "Global, map completeness varies by region",
         confidence:
-          infrastructure.length > 0
+          infrastructure
             ? "Direct mapped roads, power, waterways, and land-use features."
             : "Coverage depends on OpenStreetMap completeness near the selected point.",
       }),
@@ -788,13 +725,13 @@ export async function GET(request: NextRequest) {
         provider: "Derived from OpenStreetMap land-use and natural features",
         domain: "imagery",
         context: registryContext,
-        status: infrastructure.length > 0 ? "derived" : "limited",
+        status: landClassification.length > 0 ? "derived" : "limited",
         accessType: "derived",
         lastUpdated: now,
         freshness: "Derived from the current Overpass fetch",
         coverage: "Global where OSM land-use tagging exists",
         confidence:
-          infrastructure.length > 0
+          landClassification.length > 0
             ? "Approximate land-cover mix inferred from mapped land-use and natural tags."
             : "No mapped land-use context was available to derive land-cover buckets.",
       }),
@@ -924,7 +861,9 @@ export async function GET(request: NextRequest) {
             ? "USGS groundwater monitoring coverage is currently US-only."
             : groundwaterResult.status === "fulfilled" && groundwaterResult.value.wellCount > 0
               ? "Direct groundwater level readings from nearby USGS monitoring wells."
-              : "No nearby active groundwater monitoring well with recent readings was found in the current search box.",
+              : groundwaterResult.status === "rejected"
+                ? "Groundwater readings couldn't be checked just now."
+                : "No nearby active groundwater monitoring well with recent readings was found in the current search box.",
       }),
       soilProfile: buildRegistryAwareSourceMeta({
         id: "soil-profile",
@@ -1185,9 +1124,13 @@ export async function GET(request: NextRequest) {
       terrainDerivatives: geodata.terrainDerivatives,
     });
 
-    // Decide how long this result may be cached. A result with holes in it
-    // (weather missing, or core sources that timed out) is kept briefly or
-    // not at all, so the next visitor gets a fresh try once the source recovers.
+    return geodata;
+  };
+
+  // Decide how long a result may be cached. A result with holes in it
+  // (weather missing, or core sources that timed out) is kept briefly or
+  // not at all, so the next visitor gets a fresh try once the source recovers.
+  const cachePolicyFor = (geodata: GeodataResult, lateSources: string[]) => {
     const failedCoreSources = collectFailedSources(
       {
         infrastructure: infrastructureResult,
@@ -1203,14 +1146,28 @@ export async function GET(request: NextRequest) {
     if (geodata.elevationMeters === null) {
       failedCoreSources.push("elevation");
     }
-    const cachePolicy = decideGeodataCachePolicy({
+    return decideGeodataCachePolicy({
       hasWeather: geodata.weatherForecast.length > 0,
       failedCoreSources,
+      lateSources,
     });
+  };
+
+  try {
+    const geodata = assemble(cardResults.results);
+    const cachePolicy = cachePolicyFor(geodata, cardResults.late);
 
     if (cachePolicy.redisTtlSeconds > 0) {
       // Write after the response is sent; after() keeps the function alive for it.
       after(() => setGeodataCache(lat, lng, geodata, cachePolicy.redisTtlSeconds));
+    } else if (cardResults.late.length > 0) {
+      // The slow lookups are still running. Keep the version that has them for the next visitor.
+      after(async () => {
+        const { results } = await settleUntil(cardOnly);
+        const complete = assemble(results);
+        const { redisTtlSeconds } = cachePolicyFor(complete, []);
+        if (redisTtlSeconds > 0) await setGeodataCache(lat, lng, complete, redisTtlSeconds);
+      });
     }
 
     // Optionally include dataset attempt tracking in response

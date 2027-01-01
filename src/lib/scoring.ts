@@ -31,7 +31,7 @@ type DistanceSource = "water" | "power" | "road";
 export const MIN_KNOWN_WEIGHT = 0.7;
 
 /** How far around the spot the server looks for mapped roads, water and power lines. */
-const MAP_SEARCH_RADIUS_KM = 8;
+const MAP_SEARCH_RADIUS_KM = 12;
 
 /**
  * A weighted average of the parts that are known. Null when less than half of

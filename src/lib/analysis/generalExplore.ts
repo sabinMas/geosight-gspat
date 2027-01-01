@@ -1,14 +1,12 @@
-import { toBoundingBox } from "@/lib/geospatial";
 import { fetchClimateSnapshot } from "@/lib/open-meteo";
 import { fetchNearbyPlaces } from "@/lib/nearby-search";
-import { buildAmenitySignals, fetchNearbyInfrastructure } from "@/lib/overpass";
+import { describeNearest, fetchNearbyInfrastructure, NO_INFRASTRUCTURE } from "@/lib/nearby-infrastructure";
 import {
   LensAnalysisComputation,
   LensGeometryContext,
   buildMetricRow,
   formatDistanceKm,
   formatElevationFeet,
-  nearestMatchingFeature,
   sampleTerrainSnapshot,
   toRiskLevel,
 } from "@/lib/analysis/shared";
@@ -62,28 +60,13 @@ export async function analyzeGeneralExplore(
       },
       forecast: [],
     })),
-    fetchNearbyInfrastructure(toBoundingBox(geometryContext.centroid, searchRadiusKm)).catch(
-      () => ({
-        elements: [],
-      }),
-    ),
+    fetchNearbyInfrastructure(geometryContext.centroid, searchRadiusKm).catch(() => NO_INFRASTRUCTURE),
     fetchNearbyPlaces(geometryContext.centroid, locationName, "landmark").catch(() => []),
   ]);
 
-  const elements = infrastructure.elements ?? [];
-  const amenitySignals = buildAmenitySignals(elements);
-  const nearestRoad = nearestMatchingFeature(
-    geometryContext.centroid,
-    elements,
-    (element) => Boolean(element.tags?.highway),
-    "Road access",
-  );
-  const nearestWater = nearestMatchingFeature(
-    geometryContext.centroid,
-    elements,
-    (element) => Boolean(element.tags?.waterway || element.tags?.natural === "water"),
-    "Water feature",
-  );
+  const amenitySignals = infrastructure.counts;
+  const nearestRoad = describeNearest(infrastructure.nearestRoad, "Road access");
+  const nearestWater = describeNearest(infrastructure.nearestWater, "Water feature");
   const interestScore = buildInterestScore({
     landmarkCount: landmarks.length,
     trailheadCount: amenitySignals.trailheadCount,
