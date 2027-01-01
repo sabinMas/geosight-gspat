@@ -454,10 +454,10 @@ const WORKSPACE_CARD_REGISTRY_BASE = [
   {
     id: "fire-history",
     title: "Wildfire history",
-    summary: "Annual NASA FIRMS fire detection archive — season intensity by year and elevated-activity flags.",
+    summary: "Mapped wildfires within 15 miles over the last 10 years: acres by year, the largest fires, and the years that stand out.",
     questionAnswered: "Has this area experienced elevated wildfire activity in recent years?",
-    regionCoverage: "Global — NASA VIIRS_SNPP archive where the FIRMS API key is configured",
-    failureMode: "Returns zero-count years when FIRMS key is absent; shows unavailable state on API failure",
+    regionCoverage: "United States only, from NIFC fire outlines of 10 acres or more",
+    failureMode: "Years that did not load are named and left blank; outside the US the card says it has no fire maps there",
     freshnessWindow: "Cached 24 hours per coordinate",
     nextActions: ["Check hazard context for current fire alerts", "Review air quality", "Use with outdoor fit"],
     icon: "Flame",

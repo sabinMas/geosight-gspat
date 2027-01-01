@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
   }
 
   const years = Math.round(
-    clampNumber(parseCoordinate(request.nextUrl.searchParams.get("years")), 1, 10, 5),
+    clampNumber(parseCoordinate(request.nextUrl.searchParams.get("years")), 1, 25, 10),
   );
 
   try {
@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
       headers: {
         // Only a complete answer is kept for a day; a partial one gets a short cache.
         "Cache-Control":
-          summary.status === "ok"
+          summary.status === "ok" || summary.status === "not_covered"
             ? "s-maxage=86400, stale-while-revalidate=86400"
             : "s-maxage=1800",
         ...rateLimitHeaders(rateLimit),
