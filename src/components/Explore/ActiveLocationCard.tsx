@@ -221,6 +221,8 @@ export function ActiveLocationCard({
             variant="secondary"
             className="shrink-0 whitespace-nowrap rounded-full"
             onClick={onSaveSite}
+            disabled={!geodata || !siteScore}
+            title={!geodata || !siteScore ? "You can save this place once its data has loaded" : undefined}
           >
             Save site
           </Button>

@@ -1,4 +1,5 @@
 import { countNearbyHeatSpots, describeHeatSpots } from "@/lib/fire-detections";
+import { NEARBY_DISASTER_KM, alertLevelRank, nearbyDisasters } from "@/lib/disaster-alerts";
 import { DEFAULT_PROFILE } from "@/lib/profiles";
 import { describeFlood, floodLevel } from "@/lib/flood-risk";
 import { formatDistanceKm, getNearestStreamGauge } from "@/lib/stream-gauges";
@@ -598,19 +599,14 @@ function scoreHazardAlerts(hazardAlerts: GdacsAlertSummary | null): number {
     return 70;
   }
 
-  if (hazardAlerts.redCurrentAlerts > 0) {
-    return 25;
+  // The feed covers the whole world, so only disasters near this spot count.
+  const nearby = nearbyDisasters(hazardAlerts);
+  if (nearby.length === 0) {
+    return 85;
   }
 
-  if (hazardAlerts.elevatedCurrentAlerts > 0) {
-    return 50;
-  }
-
-  if (hazardAlerts.totalCurrentAlerts > 10) {
-    return 65;
-  }
-
-  return 85;
+  const worst = alertLevelRank(nearby[0]);
+  return worst === 3 ? 25 : worst === 2 ? 50 : 65;
 }
 
 export function scoreSeismicRisk(geodata: GeodataResult) {
@@ -1325,9 +1321,9 @@ export function buildHazardResilienceSummary(geodata: GeodataResult): HazardResi
       tier: getHazardTier(scoreHazardAlerts(geodata.hazardAlerts)),
       detail: geodata.hazardAlerts === null
         ? "GDACS global disaster alert feed unavailable"
-        : geodata.hazardAlerts.totalCurrentAlerts === 0
-          ? "No active GDACS alerts in the current feed"
-          : `${geodata.hazardAlerts.totalCurrentAlerts} active alerts — ${geodata.hazardAlerts.elevatedCurrentAlerts} elevated (Orange/Red)`,
+        : nearbyDisasters(geodata.hazardAlerts).length === 0
+          ? `No GDACS disaster alerts within ${NEARBY_DISASTER_KM} km`
+          : `${nearbyDisasters(geodata.hazardAlerts).length} GDACS disaster alerts within ${NEARBY_DISASTER_KM} km`,
       available: geodata.hazardAlerts !== null,
       coverage: "global",
     },

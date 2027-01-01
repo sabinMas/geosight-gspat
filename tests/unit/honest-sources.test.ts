@@ -91,7 +91,7 @@ describe("what the assistant is told about its sources", () => {
   });
 
   it("calls missing fire data unknown, not zero", () => {
-    expect(facts).toContain("whether there are fires nearby is unknown");
+    expect(facts).toMatch(/unknown whether fires are burning nearby|whether there are fires nearby is unknown/);
     expect(facts).not.toContain("defaults to 0");
   });
 });

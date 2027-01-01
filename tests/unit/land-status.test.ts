@@ -116,7 +116,14 @@ describe("the brief's land box", () => {
     ({ coordinates: { lat, lng }, sources: {}, weatherForecast: [], climate: {}, ...extra }) as unknown as GeodataResult;
   const render = (geodata: GeodataResult, landCheck: "outside" | "done") =>
     renderToStaticMarkup(
-      createElement(FieldBrief, { geodata, loading: false, savedBriefAt: null, lensId: "hunt-planner", landCheck }),
+      createElement(FieldBrief, {
+        geodata,
+        loading: false,
+        savedBriefAt: null,
+        tab: "hunt",
+        onTabChange: () => {},
+        landCheck,
+      }),
     );
 
   it("never tells someone in Banff to treat it as private US land", () => {

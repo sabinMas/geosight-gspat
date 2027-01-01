@@ -28,6 +28,52 @@ test("landing puts the start card first at phone and desktop widths", async ({ p
   }
 });
 
+test("saved places lead with their names, list kept phone briefs, and can be put back", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/saved");
+  await expect(page.getByText("No saved places yet")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/Save site/)).toBeHidden();
+
+  await page.evaluate(() => {
+    const spot = { lat: 48.7207, lng: -120.6706 };
+    window.localStorage.setItem(
+      "geosight.saved-sites",
+      JSON.stringify([
+        {
+          id: "1",
+          name: "Field Research Site 1",
+          regionName: "Harts Pass, Okanogan County, Washington, United States",
+          profileId: "field-research",
+          coordinates: spot,
+          score: { total: 72, recommendation: "", factors: [] },
+        },
+      ]),
+    );
+    window.localStorage.setItem(
+      "geosight.savedBriefs.v1",
+      JSON.stringify([
+        { lat: 48.6, lng: -120.5, savedAt: Date.now(), name: "Camp saddle", pinned: true, data: { coordinates: spot } },
+        { lat: 48.5, lng: -120.4, savedAt: Date.now(), name: "Just looked", data: { coordinates: spot } },
+      ]),
+    );
+  });
+  await page.reload();
+
+  await expect(page.getByText("Harts Pass", { exact: true })).toBeVisible();
+  await expect(page.getByText("Field Research Site 1")).toHaveCount(0);
+  await expect(page.getByText("Camp saddle", { exact: true })).toBeVisible();
+  await expect(page.getByText("Just looked")).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+
+  for (const name of ["Harts Pass", "Camp saddle"]) {
+    await page.getByRole("button", { name: `Remove ${name}` }).click();
+    await expect(page.getByText(`Removed ${name}.`)).toBeVisible();
+    await expect(page.getByRole("link", { name: `Open ${name}` })).toHaveCount(0);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(page.getByRole("link", { name: `Open ${name}` })).toBeVisible();
+  }
+});
+
 test("searching coordinates from the landing opens the explore page with the chosen tab", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");

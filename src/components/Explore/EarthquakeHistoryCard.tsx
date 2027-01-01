@@ -70,8 +70,11 @@ export function EarthquakeHistoryCard({
   const [error, setError] = useState<string | null>(null);
   const [globeMarkersOn, setGlobeMarkersOn] = useState(false);
 
+  // Only whether a brief is loaded matters here. It changes every few minutes as alerts refresh.
+  const hasBrief = Boolean(geodata);
+
   useEffect(() => {
-    if (!geodata || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    if (!hasBrief || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
 
     setLoading(true);
     setError(null);
@@ -95,7 +98,7 @@ export function EarthquakeHistoryCard({
       });
 
     return () => controller.abort();
-  }, [geodata, lat, lng]);
+  }, [hasBrief, lat, lng]);
 
   // Clear globe markers when card unmounts
   useEffect(() => {

@@ -9,7 +9,14 @@ const brief = (coordinates: Coordinates) =>
 
 const render = (briefSpot: Coordinates, pin: Coordinates) =>
   renderToStaticMarkup(
-    createElement(FieldBrief, { geodata: brief(briefSpot), loading: false, savedBriefAt: Date.now(), spot: pin }),
+    createElement(FieldBrief, {
+      geodata: brief(briefSpot),
+      loading: false,
+      savedBriefAt: Date.now(),
+      spot: pin,
+      tab: "discover",
+      onTabChange: () => {},
+    }),
   );
 
 describe("the brief belongs to the pin", () => {

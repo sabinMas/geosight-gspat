@@ -1,6 +1,7 @@
 import { alertBadge, nearbyDisasters } from "@/lib/disaster-alerts";
 import { buildFallbackAssessment, describeWeatherAlerts } from "@/lib/geosight-assistant";
 import { buildResilienceScore } from "@/lib/resilience-score";
+import { buildHazardResilienceSummary } from "@/lib/scoring";
 import type { AnalyzeRequestBody, GdacsAlertSummary, GdacsAlertSummaryItem, GeodataResult } from "@/types";
 
 function item(eventId: number, alertLevel: string, distanceKm: number | null): GdacsAlertSummaryItem {
@@ -74,6 +75,24 @@ describe("far-away disasters", () => {
     expect(ask({ ...geodata, hazardAlerts: feed([item(1, "Red", 200)]) })).toContain(
       "meaningful loaded hazard signals here",
     );
+  });
+});
+
+describe("the disaster part of the hazard score", () => {
+  const score = (alerts: GdacsAlertSummaryItem[]) => {
+    const geodata = {
+      climate: {},
+      hazards: { activeFireCount7d: null, nearestFireKm: null },
+      hazardAlerts: feed(alerts),
+    } as unknown as GeodataResult;
+    return buildHazardResilienceSummary(geodata).domains.find((domain) => domain.domain === "alerts")?.score;
+  };
+
+  it("counts only disasters near the spot", () => {
+    expect(score([])).toBe(85);
+    expect(score([item(1, "Red", 9000)])).toBe(85);
+    expect(score([item(1, "Green", 200)])).toBe(65);
+    expect(score([item(1, "Green", 200), item(2, "Red", 300)])).toBe(25);
   });
 });
 

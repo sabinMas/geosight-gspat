@@ -123,9 +123,9 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
   },
   scoreHazardAlerts: {
     description:
-      "Scores the current regional disaster risk using GDACS live alert counts. Red-level alerts trigger the sharpest penalty; orange/elevated alerts apply a moderate penalty; high global alert volumes apply a light penalty; quiet periods score highest.",
+      "Scores active GDACS disaster alerts within 500 km of the spot. A red alert counts most, then orange, then green. Alerts elsewhere in the world don't count.",
     calibration:
-      "Thresholds are count-based: any active red alert drops the score to 25, any elevated alert drops it to 50, more than ten total active alerts drop it to 65, and a quiet global period scores 85. Null data returns a neutral 70 rather than tanking the score.",
+      "A red alert nearby gives 25, an orange one 50, a green one 65, and none nearby 85.",
     scoreRange: "25-85",
     nullBehavior: "Returns 70 when GDACS alert data is unavailable, treating the absence of data as a mildly cautious neutral rather than assuming safety or danger.",
   },
