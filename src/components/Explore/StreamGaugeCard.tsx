@@ -5,7 +5,7 @@ import { WorkspaceCardShell } from "@/components/Explore/WorkspaceCardShell";
 import { TrustSummaryPanel } from "@/components/Source/TrustSummaryPanel";
 import { StatePanel } from "@/components/Status/StatePanel";
 import { summarizeSourceTrust } from "@/lib/source-trust";
-import { formatDistanceKm, sanitizeStreamGauges } from "@/lib/stream-gauges";
+import { describeMissingGauge, formatDistanceKm, sanitizeStreamGauges } from "@/lib/stream-gauges";
 import { GeodataResult, StreamGaugeResult } from "@/types";
 
 interface StreamGaugeCardProps {
@@ -132,14 +132,17 @@ export function StreamGaugeCard({ geodata }: StreamGaugeCardProps) {
         <StatePanel
           tone="partial"
           eyebrow="Coverage"
-          title="No active gauges within range"
-          description="No active stream gauges were found within 50 km of this location. This card covers the United States (USGS) and Canada (Water Survey of Canada)."
+          title={geodata.usGaugesUnanswered ? "River flow unknown right now" : "No active gauges within range"}
+          description={describeMissingGauge(
+            geodata,
+            "No stream gauge within 50 km of this location has reported a flow in the last week. This card covers the United States (USGS) and Canada (Water Survey of Canada).",
+          )}
           compact
         />
         <TrustSummaryPanel
           summary={trustSummary}
           sources={sources}
-          note="USGS National Water Information System for the US and the Water Survey of Canada real-time network for Canada. Other countries are not covered by this card yet."
+          note="USGS Water Data for the US and the Water Survey of Canada real-time network for Canada. Other countries are not covered by this card yet."
         />
       </WorkspaceCardShell>
     );
@@ -160,6 +163,11 @@ export function StreamGaugeCard({ geodata }: StreamGaugeCardProps) {
       {/* Summary */}
       <div className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4">
         <p className="text-sm leading-6 text-[var(--muted-foreground)]">{rating.description}</p>
+        {geodata.usGaugesUnanswered ? (
+          <p className="mt-2 text-sm leading-6 text-[var(--muted-foreground)]">
+            These are Canadian gauges only. USGS didn&apos;t answer just now.
+          </p>
+        ) : null}
       </div>
 
       {/* Stat row */}
@@ -229,7 +237,7 @@ export function StreamGaugeCard({ geodata }: StreamGaugeCardProps) {
       <TrustSummaryPanel
         summary={trustSummary}
         sources={sources}
-        note="Discharge readings are instantaneous values from the USGS National Water Information System (NWIS) in the US and the Water Survey of Canada real-time network in Canada (converted from m³/s to cfs). Flow classification uses normalized runoff index (CFS per square mile of drainage area) when available; falls back to raw CFS thresholds when drainage area is not mapped."
+        note="Discharge readings are the latest readings from the USGS Water Data service in the US and the Water Survey of Canada real-time network in Canada (converted from m³/s to cfs). Flow classification uses normalized runoff index (CFS per square mile of drainage area) when available; falls back to raw CFS thresholds when drainage area is not mapped."
       />
     </WorkspaceCardShell>
   );

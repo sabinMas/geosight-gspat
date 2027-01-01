@@ -117,7 +117,7 @@ export function GroundwaterCard({ geodata }: GroundwaterCardProps) {
         <StatePanel
           tone={geodata.sources.groundwater.status === "unavailable" ? "unavailable" : "partial"}
           eyebrow="Monitoring coverage"
-          title="No nearby groundwater monitoring well was returned"
+          title={geodata.groundwater.unanswered ? "Groundwater unknown right now" : "No nearby groundwater monitoring well was returned"}
           description={geodata.sources.groundwater.note ?? "GeoSight searched the current groundwater window but did not find a usable monitoring well close enough to summarize here."}
           compact
         />

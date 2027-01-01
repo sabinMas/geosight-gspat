@@ -1,5 +1,5 @@
 import { buildSourceMeta } from "@/lib/source-metadata";
-import { formatDistanceKm, getNearestStreamGauge } from "@/lib/stream-gauges";
+import { describeMissingGauge, formatDistanceKm, getNearestStreamGauge } from "@/lib/stream-gauges";
 import { DataTrend, GeodataResult } from "@/types";
 
 function dominantLandCover(geodata: GeodataResult | null) {
@@ -105,7 +105,10 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
             : `${nearestGauge.dischargeCfs.toLocaleString()} cfs`,
       detail:
         !nearestGauge
-          ? "No nearby live USGS discharge gauge was returned within the current search radius."
+          ? describeMissingGauge(
+              geodata,
+              "No nearby live USGS discharge gauge was returned within the current search radius.",
+            )
           : `${nearestGauge.siteName} is ${formatDistanceKm(nearestGauge.distanceKm)} away${
               nearestGauge.drainageAreaSqMi === null
                 ? "."

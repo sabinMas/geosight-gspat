@@ -73,7 +73,7 @@ export function CoolingWaterCard({ geodata }: CoolingWaterCardProps) {
               <StatePanel
                 tone={geodata.sources.water.status === "unavailable" ? "unavailable" : "partial"}
                 eyebrow="Hydrology coverage"
-                title="No nearby USGS stream gauge was returned"
+                title={geodata.usGaugesUnanswered ? "River flow unknown right now" : "No nearby USGS stream gauge was returned"}
                 description={geodata.sources.water.note ?? "GeoSight found mapped water access, but it could not tie this point to a nearby discharge gauge within the current search radius."}
                 compact
               />

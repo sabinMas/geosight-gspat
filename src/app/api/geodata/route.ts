@@ -42,7 +42,7 @@ import {
   resolveSourceRegistryContext,
 } from "@/lib/source-registry";
 import { buildRegistryAwareSourceMeta, downgradeEmptyLiveSources } from "@/lib/source-metadata";
-import { sanitizeStreamGauges } from "@/lib/stream-gauges";
+import { sanitizeStreamGauges, US_GAUGES_UNANSWERED } from "@/lib/stream-gauges";
 import { fetchEarthquakeSummary } from "@/lib/usgs-earthquakes";
 import { ELEVATION_SOURCE_LABELS, fetchElevationWithSource } from "@/lib/usgs";
 import { getNearbyStreamGauges } from "@/lib/water";
@@ -116,6 +116,8 @@ class DatasetTracker {
 // /api/geodata after 18 seconds, so sources that haven't answered by then are
 // dropped and the brief shows what did arrive.
 const GEODATA_BUDGET_MS = 10_000;
+const GROUNDWATER_UNANSWERED =
+  "USGS didn't answer just now, so groundwater levels here are unknown.";
 
 const PROVIDER_TIMEOUTS = {
   infrastructure: 20_000,
@@ -517,6 +519,13 @@ export async function GET(request: NextRequest) {
     if (canadianGaugeResult.status === "rejected") {
       console.warn(`[geodata] ECCC hydrometric failed: ${String(canadianGaugeResult.reason)}`);
     }
+    const usGaugesUnanswered = isUsPoint && waterGaugeResult.status === "rejected";
+    if (waterGaugeResult.status === "rejected") {
+      console.warn(`[geodata] USGS stream gauges failed: ${String(waterGaugeResult.reason)}`);
+    }
+    if (groundwaterResult.status === "rejected") {
+      console.warn(`[geodata] USGS groundwater failed: ${String(groundwaterResult.reason)}`);
+    }
     const streamGauges = sanitizeStreamGauges([...usGauges, ...canadianGauges]);
     const hasSoilProfile =
       soilProfile !== null && Object.values(soilProfile).some((value) => value !== null);
@@ -589,10 +598,11 @@ export async function GET(request: NextRequest) {
       broadband: broadbandData,
       floodZone: floodZoneResult.status === "fulfilled" ? floodZoneResult.value : null,
       streamGauges,
+      usGaugesUnanswered,
       groundwater:
         groundwaterResult.status === "fulfilled"
           ? groundwaterResult.value
-          : { wells: [], nearestWell: null, wellCount: 0 },
+          : { wells: [], nearestWell: null, wellCount: 0, unanswered: true },
       soilProfile,
       seismicDesign,
       climateHistory,
@@ -883,10 +893,10 @@ export async function GET(request: NextRequest) {
         label: "Stream gauges",
         provider:
           isUsPoint && askCanadianGauges
-            ? "USGS Water Services + ECCC Hydrometric"
+            ? "USGS Water Data + ECCC Hydrometric"
             : askCanadianGauges
               ? "ECCC Hydrometric (Water Survey of Canada)"
-              : "USGS Water Services",
+              : "USGS Water Data",
         domain: "hydrology",
         context: registryContext,
         status:
@@ -897,15 +907,20 @@ export async function GET(request: NextRequest) {
               : "limited",
         lastUpdated: now,
         freshness: isUsPoint
-          ? "Cached up to 15 minutes for discharge and 30 minutes for gauge metadata"
+          ? "Cached up to 15 minutes for discharge and a day for gauge names"
           : "Latest 5-minute reading from each station",
         coverage: "United States (USGS) and Canada (Water Survey of Canada) stream gauge networks",
         confidence:
           !isUsPoint && !askCanadianGauges
             ? "Live stream gauges are currently used for the US and Canada only."
             : streamGauges.length > 0
-              ? "Direct live readings from nearby active stream gauges."
-              : "No nearby active stream gauges were returned within the current search radius.",
+              ? usGaugesUnanswered
+                ? "These are Canadian gauges only. USGS didn't answer just now, so a closer US gauge may be missing."
+                : "Direct live readings from nearby active stream gauges."
+              : usGaugesUnanswered
+                ? US_GAUGES_UNANSWERED
+                : "No nearby active stream gauges were returned within the current search radius.",
+        note: usGaugesUnanswered ? US_GAUGES_UNANSWERED : undefined,
       }),
       groundwater: buildRegistryAwareSourceMeta({
         id: "groundwater",
@@ -927,7 +942,11 @@ export async function GET(request: NextRequest) {
             ? "USGS groundwater monitoring coverage is currently US-only."
             : groundwaterResult.status === "fulfilled" && groundwaterResult.value.wellCount > 0
               ? "Direct groundwater level readings from nearby USGS monitoring wells."
-              : "No nearby active groundwater monitoring well with recent readings was found in the current search box.",
+              : groundwaterResult.status === "rejected"
+                ? GROUNDWATER_UNANSWERED
+                : "No nearby active groundwater monitoring well with recent readings was found in the current search box.",
+        note:
+          isUsPoint && groundwaterResult.status === "rejected" ? GROUNDWATER_UNANSWERED : undefined,
       }),
       soilProfile: buildRegistryAwareSourceMeta({
         id: "soil-profile",
@@ -1165,8 +1184,8 @@ export async function GET(request: NextRequest) {
           : null,
       !isUsPoint
         ? registryContext.scopes.includes("europe")
-          ? "Europe uses Eurostat for broadband baselines, EEA E-PRTR for contamination, and SoilGrids (ISRIC) + GloFAS for soil and flood context. USGS Water Services, groundwater wells, and seismic design maps remain US-only."
-          : "Broadband point lookups, USGS Water Services, groundwater wells, and seismic design maps are currently US-only. Soil data is global via SoilGrids (ISRIC); flood context is global via GloFAS (Open-Meteo)."
+          ? "Europe uses Eurostat for broadband baselines, EEA E-PRTR for contamination, and SoilGrids (ISRIC) + GloFAS for soil and flood context. USGS stream gauges, groundwater wells, and seismic design maps remain US-only."
+          : "Broadband point lookups, USGS stream gauges, groundwater wells, and seismic design maps are currently US-only. Soil data is global via SoilGrids (ISRIC); flood context is global via GloFAS (Open-Meteo)."
         : null,
       ].filter((note): note is string => typeof note === "string" && note.trim().length > 0),
     };
@@ -1196,8 +1215,16 @@ export async function GET(request: NextRequest) {
         earthquakes: hazardResult,
         "flood zone": floodZoneResult,
         "terrain derivatives": terrainDerivativesResult,
+        "stream gauges": waterGaugeResult,
       },
-      ["infrastructure", "climate", "earthquakes", "flood zone", "terrain derivatives"],
+      [
+        "infrastructure",
+        "climate",
+        "earthquakes",
+        "flood zone",
+        "terrain derivatives",
+        "stream gauges",
+      ],
     );
     if (geodata.elevationMeters === null || elevationResult.status === "rejected") {
       failedCoreSources.push("elevation");

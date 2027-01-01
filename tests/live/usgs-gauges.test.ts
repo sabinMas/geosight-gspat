@@ -40,31 +40,38 @@ it.each(rivers)("%s has a gauge with a flow", async (name, lat, lng, siteNumber)
   log(`   expected: ${JSON.stringify(gauges.find((gauge) => gauge.siteNumber === siteNumber))}`);
 });
 
-it("old service, for comparison", async () => {
-  const response = await fetch(
-    `https://waterservices.usgs.gov/nwis/iv/?format=json&parameterCd=00060&sites=${rivers.map((river) => river[3]).join(",")}`,
-  );
-  log(`old service ${response.status}`);
-  const body = await response.json();
-  for (const series of body.value.timeSeries) {
-    log(`   ${series.sourceInfo.siteCode[0].value} ${series.sourceInfo.siteName}: ${JSON.stringify(series.values.map((v: { value: unknown[] }) => v.value[0]))}`);
+it("EXPLORE old boxes", async () => {
+  const limits = await fetch(`${USGS_WATER_API}/latest-continuous/items?f=json&limit=1&monitoring_location_id=USGS-01646500&parameter_code=00060`);
+  log(JSON.stringify([...limits.headers]));
+  for (const [name, lat, lng] of [rivers[0], rivers[1], rivers[3]]) {
+    try {
+      const box = await fetch(
+        `https://waterservices.usgs.gov/nwis/iv/?format=json&bBox=${[lng - 0.5, lat - 0.5, lng + 0.5, lat + 0.5].map((d) => d.toFixed(4)).join(",")}&parameterCd=00060&siteType=ST&siteStatus=active`,
+      );
+      const now = await getNearbyStreamGauges(lat, lng, 1000);
+      const ids = new Set(now.map((gauge) => gauge.siteNumber));
+      const series = (await box.json()).value.timeSeries.map((s: any) => [s.sourceInfo.siteCode[0].value, s.sourceInfo.siteName, s.values.map((v: any) => v.value[0]?.dateTime + "=" + v.value[0]?.value).join("|")]);
+      const old = new Set(series.map((s: string[]) => s[0]));
+      log(`${name}: old ${series.length} series ${old.size} sites; new ${ids.size}; only old: ${JSON.stringify(series.filter((s: string[]) => !ids.has(s[0])))}; only new: ${JSON.stringify(now.filter((g) => !old.has(g.siteNumber)).map((g) => [g.siteNumber, g.siteName, g.dischargeCfs]))}`);
+    } catch (error) { log(`${name}: ${String(error)}`); }
   }
-  for (const [name, lat, lng] of rivers.slice(0, 5)) {
-    const box = await fetch(
-      `https://waterservices.usgs.gov/nwis/iv/?format=json&bBox=${[lng - 0.5, lat - 0.5, lng + 0.5, lat + 0.5].map((d) => d.toFixed(4)).join(",")}&parameterCd=00060&siteType=ST&siteStatus=active`,
-    );
-    const series = box.ok ? (await box.json()).value.timeSeries : [];
-    const stale = series.filter((s: { values: Array<{ value: Array<{ dateTime: string }> }> }) => Date.now() - Date.parse(s.values[0]?.value[0]?.dateTime ?? "") > 7 * 864e5).length;
-    log(`   old box ${name}: ${box.status}, ${series.length} series, ${stale} older than 7 days`);
-  }
-});
+}, 100000);
 
-it("groundwater", async () => {
-  for (const [name, lat, lng] of rivers.slice(0, 5)) {
-    const started = Date.now();
-    const result = await getNearbyGroundwaterWells({ lat, lng });
-    log(`${name}: ${result.wellCount} wells in ${Date.now() - started} ms ${JSON.stringify(result.nearestWell)}`);
+it("EXPLORE groundwater timing", async () => {
+  const start = new Date(Date.now() - 30 * 864e5).toISOString();
+  for (const [name, lat, lng] of rivers.slice(0, 4)) {
+    const bbox = [lng - 0.5, lat - 0.5, lng + 0.5, lat + 0.5].map((d) => d.toFixed(4)).join(",");
+    for (const [label, url] of [
+      ["v0 sorted", `https://api.waterdata.usgs.gov/ogcapi/v0/collections/field-measurements/items?bbox=${bbox}&parameter_code=72019&time=${start}/..&sortby=-time&limit=200`],
+      ["v1 sorted", `${USGS_WATER_API}/field-measurements/items?f=json&bbox=${bbox}&parameter_code=72019&time=P30D&sortby=-time&limit=200`],
+      ["v1 latest", `${USGS_WATER_API}/latest-field-measurements/items?f=json&bbox=${bbox}&parameter_code=72019&time=P30D&limit=200`],
+    ]) {
+      const t = Date.now();
+      try {
+        const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
+        const text = await r.text();
+        log(`${name} ${label}: ${r.status} ${Date.now() - t} ms, ${(JSON.parse(text).features ?? []).length} rows; ${text.slice(0, 700)}`);
+      } catch (error) { log(`${name} ${label}: ${Date.now() - t} ms ${String(error)}`); }
+    }
   }
-  const old = await fetch("https://waterservices.usgs.gov/nwis/gwlevels/?format=json&bBox=-122,38,-121,39&siteType=GW&period=P30D&siteStatus=active", { redirect: "manual" });
-  log(`old gwlevels ${old.status} ${old.headers.get("location")} ${(await old.text()).slice(0, 200)}`);
-});
+}, 250000);

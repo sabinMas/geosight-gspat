@@ -14,6 +14,7 @@ import type { Saddle } from "@/lib/saddles";
 import { useViewshed, type ViewCheck } from "@/hooks/useViewshed";
 import type { Viewshed } from "@/lib/viewshed";
 import { spotFormats } from "@/lib/spot-formats";
+import { US_GAUGES_UNANSWERED } from "@/lib/stream-gauges";
 import { buildGpx, gpxFilename, spotLink, spotShareText } from "@/lib/gpx";
 import { downloadTextFile } from "@/lib/export";
 
@@ -617,8 +618,10 @@ export function FieldBrief({
   const gaugeLine = gauge ? (
     <p className="text-sm text-[var(--foreground)]">
       Nearest stream gauge: {titleCase(gauge.siteName)} ({miles(gauge.distanceKm)} away)
-      {typeof gauge.dischargeCfs === "number" ? `, flowing ${Math.round(gauge.dischargeCfs).toLocaleString()} cfs.` : "."}
+      {typeof gauge.dischargeCfs === "number" ? `, flowing ${Math.round(gauge.dischargeCfs).toLocaleString()} cfs.` : ", flow unknown right now."}
     </p>
+  ) : geodata.usGaugesUnanswered ? (
+    <p className="text-sm text-[var(--muted-foreground)]">{US_GAUGES_UNANSWERED}</p>
   ) : null;
 
   return (

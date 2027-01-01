@@ -673,6 +673,8 @@ export interface GeodataResult {
   broadband: BroadbandResult | null;
   floodZone: FloodZoneResult | null;
   streamGauges: StreamGaugeResult[];
+  /** True when USGS didn't answer for a US spot, so its river flow is unknown rather than absent. */
+  usGaugesUnanswered?: boolean;
   groundwater: GroundwaterSummary;
   soilProfile: SoilProfile | null;
   seismicDesign: SeismicDesignParams | null;

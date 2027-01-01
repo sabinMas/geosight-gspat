@@ -722,7 +722,11 @@ function buildFactorDetail(geodata: GeodataResult, factor: ScoringFactor) {
         const nearestGauge = getNearestStreamGauge(geodata);
         const waterLine = describeNearestFeature(geodata.nearestWaterBody, "water").replace(/\.$/, "");
         if (!nearestGauge) {
-          return `${waterLine}; no USGS stream gauge in range.`;
+          return `${waterLine}; ${
+            geodata.usGaugesUnanswered
+              ? "USGS stream gauges didn't answer, so flow is unknown"
+              : "no USGS stream gauge in range"
+          }.`;
         }
 
         return `${waterLine}; nearest USGS gauge ${nearestGauge.siteName} (${formatDistanceKm(nearestGauge.distanceKm)}) reporting ${
