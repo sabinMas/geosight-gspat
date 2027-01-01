@@ -6,11 +6,15 @@ import { Button } from "@/components/ui/button";
 export const KEYBOARD_SHORTCUTS = [
   { keys: "Cmd/Ctrl + K", description: "Open the command palette" },
   { keys: "Escape", description: "Close the active panel or cancel drawing" },
-  { keys: "1-5", description: "Switch mission lens" },
-  { keys: "D", description: "Toggle drawing mode" },
-  { keys: "L", description: "Toggle the layers panel" },
-  { keys: "M", description: "Toggle measurement mode" },
-  { keys: "F", description: "Fly to the current location" },
+  { keys: "Cmd/Ctrl + G", description: "Go to coordinates" },
+  { keys: "1, 2, 3", description: "Discover, Trail, Hunt" },
+  { keys: "M", description: "Map style" },
+  { keys: "L", description: "Layers" },
+  { keys: "D", description: "Draw an area" },
+  { keys: "R", description: "Measure a distance" },
+  { keys: "I", description: "Identify what you click on the map" },
+  { keys: "F", description: "Fly to your spot" },
+  { keys: "Cmd/Ctrl + Z", description: "Undo the last shape (add Shift to redo)" },
   { keys: "?", description: "Show keyboard shortcuts" },
 ] as const;
 
@@ -62,7 +66,7 @@ export function KeyboardShortcuts({ open, onClose }: KeyboardShortcutsProps) {
           </Button>
         </div>
 
-        <div className="grid gap-3 px-5 py-5">
+        <div className="grid gap-3 px-5 py-5 sm:grid-cols-2">
           {KEYBOARD_SHORTCUTS.map((shortcut) => (
             <div
               key={shortcut.keys}
@@ -71,7 +75,7 @@ export function KeyboardShortcuts({ open, onClose }: KeyboardShortcutsProps) {
               <span className="text-sm text-[var(--foreground-soft)]">
                 {shortcut.description}
               </span>
-              <kbd className="rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-panel)] px-3 py-1 font-[var(--font-jetbrains-mono)] text-xs text-[var(--foreground)]">
+              <kbd className="shrink-0 whitespace-nowrap rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-panel)] px-3 py-1 font-[var(--font-jetbrains-mono)] text-xs text-[var(--foreground)]">
                 {shortcut.keys}
               </kbd>
             </div>

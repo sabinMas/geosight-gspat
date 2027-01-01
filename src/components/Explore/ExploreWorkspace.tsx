@@ -75,8 +75,7 @@ import { SearchBar } from "@/components/Shell/SearchBar";
 import { Sidebar } from "@/components/Shell/Sidebar";
 import { isExplorerMode } from "@/lib/app-mode";
 import { WALKTHROUGH_STEPS } from "@/lib/demos/walkthrough";
-import { EXPLORER_LENSES, getExplorerLensById } from "@/lib/explorer-lenses";
-import { toLensParam } from "@/lib/lenses";
+import { EXPLORER_LENSES, getExplorerLensById, lensNameFor } from "@/lib/explorer-lenses";
 import { ClientErrorBoundary } from "@/components/ui/client-error-boundary";
 import { NoMapNotice } from "@/components/Globe/NoMapNotice";
 import { browserSupportsWebGL } from "@/lib/webgl";
@@ -98,6 +97,7 @@ import {
   downloadBlob,
   downloadText,
 } from "@/lib/analysis-export";
+import { hasWorkToRestore } from "@/lib/autosave";
 import type { ImportedLayer } from "@/lib/file-import";
 import {
   deserializeProject,
@@ -106,7 +106,7 @@ import {
   serializeProject,
   type GeoSightProject,
 } from "@/lib/project";
-import { getProfileById, PROFILES } from "@/lib/profiles";
+import { getProfileById } from "@/lib/profiles";
 import { shortPlaceName } from "@/lib/saved-places";
 import { cn } from "@/lib/utils";
 import {
@@ -337,6 +337,9 @@ export function ExploreWorkspace() {
   } | null>(null);
   const [restoreAutosaveProject, setRestoreAutosaveProject] = useState<GeoSightProject | null>(null);
 
+  const restorable =
+    restoreAutosaveProject !== null && hasWorkToRestore(restoreAutosaveProject, state.drawnShapes);
+
   useEffect(() => {
     if (!workspaceNotice) {
       return;
@@ -425,6 +428,22 @@ export function ExploreWorkspace() {
     }
   }, [openAdvancedBoard]);
 
+  /** Sets the lens and its profile together, and keeps the page's link on it. */
+  const selectLens = useCallback(
+    (lensId: string) => {
+      const lens = getExplorerLensById(lensId);
+      if (!lens) return;
+      setActiveLensId(lens.id);
+      setActiveProfile(getProfileById(lens.profileId));
+
+      const params = new URLSearchParams(window.location.search);
+      params.set("lens", lens.id);
+      params.delete("profile");
+      window.history.replaceState(window.history.state, "", `?${params.toString()}`);
+    },
+    [setActiveLensId, setActiveProfile],
+  );
+
   /** How often each card was opened by hand, and the last one, to bring into view. */
   const [openedCards, setOpenedCards] = useState<Partial<Record<WorkspaceCardId, number>>>({});
   const [lastOpenedCard, setLastOpenedCard] = useState<{ id: WorkspaceCardId } | null>(null);
@@ -494,8 +513,8 @@ export function ExploreWorkspace() {
   );
   const reportPrompt = useMemo(
     () =>
-      `Generate a full intelligence report for the ${state.activeProfile.name} mission at ${state.selectedLocationName}. Keep it grounded in the live GeoSight context, call out data gaps explicitly, and structure it as a professional site assessment briefing.`,
-    [state.activeProfile.name, state.selectedLocationName],
+      `Generate a full intelligence report for the ${lensNameFor(state.activeLensId, state.activeProfile.name)} mission at ${state.selectedLocationName}. Keep it grounded in the live GeoSight context, call out data gaps explicitly, and structure it as a professional site assessment briefing.`,
+    [state.activeLensId, state.activeProfile.name, state.selectedLocationName],
   );
   const reportSources = useMemo(
     () =>
@@ -765,10 +784,10 @@ export function ExploreWorkspace() {
 
     const timeout = window.setTimeout(() => {
       try {
-        window.localStorage.setItem(
-          AUTOSAVE_STORAGE_KEY,
-          JSON.stringify(buildAutosaveProject()),
-        );
+        const project = buildAutosaveProject();
+        // While older work is on offer, don't write an empty session over it.
+        if (restorable && !hasWorkToRestore(project, [])) return;
+        window.localStorage.setItem(AUTOSAVE_STORAGE_KEY, JSON.stringify(project));
       } catch {
         // Ignore quota / serialization failures so the workspace stays responsive.
       }
@@ -777,6 +796,7 @@ export function ExploreWorkspace() {
     return () => window.clearTimeout(timeout);
   }, [
     buildAutosaveProject,
+    restorable,
     data.openCardIds,
     state.drawnShapes,
     state.globeViewMode,
@@ -937,16 +957,10 @@ export function ExploreWorkspace() {
         return;
       }
 
-      if (/^[1-5]$/.test(event.key)) {
-        const profileIndex = Number.parseInt(event.key, 10) - 1;
-        const nextProfile = PROFILES[profileIndex];
-        if (!nextProfile) {
-          return;
-        }
-
+      const lensForKey = /^[1-9]$/.test(event.key) ? EXPLORER_LENSES[Number(event.key) - 1] : undefined;
+      if (lensForKey) {
         event.preventDefault();
-        setActiveProfile(nextProfile);
-        setActiveLensId(toLensParam(nextProfile.id) ?? null);
+        selectLens(lensForKey.id);
         return;
       }
 
@@ -959,7 +973,8 @@ export function ExploreWorkspace() {
           event.preventDefault();
           setLayersPanelOpen((current) => !current);
           return;
-        case "m":
+        // M is the Map Style menu, which listens for it itself.
+        case "r":
           event.preventDefault();
           setDrawingTool((current) => (current === "measure" ? "none" : "measure"));
           return;
@@ -990,8 +1005,7 @@ export function ExploreWorkspace() {
     locationReady,
     selectedPoint,
     selectedRegion,
-    setActiveProfile,
-    setActiveLensId,
+    selectLens,
     setDrawingTool,
     state.undoDrawing,
     state.redoDrawing,
@@ -1493,13 +1507,7 @@ export function ExploreWorkspace() {
       }
 
       if (item.id.startsWith("lens-")) {
-        const lensId = item.id.replace("lens-", "");
-        const lens = getExplorerLensById(lensId);
-        if (lens) {
-          state.setActiveLensId(lensId);
-          const profile = getProfileById(lens.profileId);
-          if (profile) state.setActiveProfile(profile);
-        }
+        selectLens(item.id.replace("lens-", ""));
         return;
       }
 
@@ -1614,6 +1622,7 @@ export function ExploreWorkspace() {
       handleSelectRegion,
       openCard,
       router,
+      selectLens,
       state,
     ],
   );
@@ -1661,14 +1670,16 @@ export function ExploreWorkspace() {
     visibleUiCardIds,
   ]);
 
+  const lensOn = Boolean(inExplorer && state.activeLensId && getExplorerLensById(state.activeLensId));
+
   const sidebarElement = (
     <Sidebar
       activeProfile={state.activeProfile}
-      profiles={PROFILES}
+      lenses={EXPLORER_LENSES}
+      activeLensId={state.activeLensId}
       selectedRegion={state.selectedRegion}
-      onSelectProfile={(profile) => {
-        setActiveProfile(profile);
-        setActiveLensId(toLensParam(profile.id) ?? null);
+      onSelectLens={(lensId) => {
+        selectLens(lensId);
         setSidebarOpen(false);
       }}
       onSelectRegion={(region) => {
@@ -1889,8 +1900,8 @@ export function ExploreWorkspace() {
           <span className="text-sm font-semibold text-[var(--foreground)]">GeoSight</span>
         </Link>
 
-        {/* Active profile pill */}
-        <span className="hidden shrink-0 cursor-default select-none rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-2.5 py-0.5 text-xs text-[var(--muted-foreground)] pointer-events-none xl:inline">
+        {/* Active profile pill, for older links that open without a lens */}
+        <span className={cn("hidden shrink-0 cursor-default select-none rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-2.5 py-0.5 text-xs text-[var(--muted-foreground)] pointer-events-none", !lensOn && "xl:inline")}>
           {state.activeProfile.name}
         </span>
 
@@ -1996,8 +2007,9 @@ export function ExploreWorkspace() {
         ) : null}
       </div>
 
-      {restoreAutosaveProject ? (
-        <div className="border-b border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-4 py-3">
+      {/* Only with work to bring back, and not on phones, where the search bar covers it */}
+      {restoreAutosaveProject && restorable ? (
+        <div className="hidden border-b lg:block border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-4 py-3">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div className="text-sm font-semibold text-[var(--foreground)]">
@@ -2582,7 +2594,7 @@ export function ExploreWorkspace() {
       <PrintLayout
         open={printLayoutOpen}
         locationName={state.selectedLocationName}
-        profileName={state.activeProfile.name}
+        profileName={lensNameFor(state.activeLensId, state.activeProfile.name)}
         siteScore={data.siteScore}
         geodata={data.geodata}
         workspaceContentRef={rightPanelContentRef}

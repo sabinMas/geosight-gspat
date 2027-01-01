@@ -34,6 +34,8 @@ const STARTER_PROMPTS = [
 
 interface ChatPanelProps {
   session: ChatSession;
+  /** Offered in place of the profile's own when a lens is on. */
+  lensQuestions?: string[];
   profile: MissionProfile;
   location: Coordinates;
   locationName: string;
@@ -55,6 +57,7 @@ function isAbortError(error: unknown) {
 
 export function ChatPanel({
   session,
+  lensQuestions,
   profile,
   location,
   locationName,
@@ -87,9 +90,11 @@ export function ChatPanel({
   const [showSuggestions, setShowSuggestions] = useState(true);
   const [showGrounding, setShowGrounding] = useState(false);
   const messagesViewportRef = useRef<HTMLDivElement | null>(null);
-  const suggestionPrompts = profile.exampleQuestions.length
-    ? profile.exampleQuestions
-    : [...STARTER_PROMPTS];
+  const suggestionPrompts = lensQuestions?.length
+    ? lensQuestions
+    : profile.exampleQuestions.length
+      ? profile.exampleQuestions
+      : [...STARTER_PROMPTS];
   const groundingSources = useMemo(() => {
     const uniqueSources = (
       candidates: Array<DataSourceMeta | null | undefined>,

@@ -61,6 +61,7 @@ export function GlobeViewSelector({
         return;
       }
 
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (!isTypingContext() && event.key.toLowerCase() === "m") {
         event.preventDefault();
         setGlobeViewOpen((current) => !current);
