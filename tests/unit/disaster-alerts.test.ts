@@ -84,6 +84,7 @@ describe("the disaster part of the hazard score", () => {
       climate: {},
       hazards: { activeFireCount7d: null, nearestFireKm: null },
       hazardAlerts: feed(alerts),
+      sources: { floodZone: { status: "unavailable" }, climate: {}, epaHazards: {} },
     } as unknown as GeodataResult;
     return buildHazardResilienceSummary(geodata).domains.find((domain) => domain.domain === "alerts")?.score;
   };
