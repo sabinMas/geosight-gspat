@@ -53,6 +53,7 @@ function AgentPanelDrawer() {
             : "pointer-events-none translate-y-4 opacity-0",
         )}
         aria-hidden={!panelOpen}
+        inert={!panelOpen}
       >
         <div className="glass-panel h-[480px] max-h-[60vh] rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-overlay-light)] px-4 pb-4 pt-4 md:px-5">
           <div className="flex h-full flex-col gap-4">

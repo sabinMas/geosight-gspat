@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { GeodataResult } from "@/types";
 import { OldFeaturesBox } from "@/components/Mobile/OldFeaturesBox";
 import { describeSavedAge } from "@/lib/offline-briefs";
 import { formatResolution } from "@/lib/lidar-terrain";
 import { cn } from "@/lib/utils";
-import { BRIEF_TABS, defaultBriefTab, type BriefTab } from "@/lib/brief-tabs";
+import { BRIEF_TABS, type BriefTab } from "@/lib/brief-tabs";
 import { describeLandStatus, type LandCheck, type LandUse } from "@/lib/land-status";
 import { describeDaylight } from "@/lib/daylight";
 import { useSaddles, type SaddleCheck } from "@/hooks/useSaddles";
@@ -23,7 +23,8 @@ interface FieldBriefProps {
   savedBriefAt: number | null;
   fieldAccessFailed?: boolean;
   landCheck?: LandCheck;
-  lensId?: string | null;
+  tab: BriefTab;
+  onTabChange: (tab: BriefTab) => void;
   /** The place name, for sharing the spot and naming its GPX waypoint. */
   spotName?: string | null;
 }
@@ -546,13 +547,10 @@ export function FieldBrief({
   savedBriefAt,
   fieldAccessFailed = false,
   landCheck = "unknown",
-  lensId = null,
+  tab,
+  onTabChange,
   spotName = null,
 }: FieldBriefProps) {
-  const [tab, setTab] = useState<BriefTab>(() => defaultBriefTab(lensId));
-  useEffect(() => {
-    setTab(defaultBriefTab(lensId));
-  }, [lensId]);
   const saddleState = useSaddles(geodata?.coordinates ?? null, tab === "hunt");
   const viewState = useViewshed(geodata?.coordinates ?? null);
 
@@ -644,7 +642,7 @@ export function FieldBrief({
             id={`brief-tab-${item.id}`}
             aria-selected={tab === item.id}
             aria-controls="brief-tabpanel"
-            onClick={() => setTab(item.id)}
+            onClick={() => onTabChange(item.id)}
             className={cn(
               "min-h-11 rounded-full text-sm font-medium transition",
               tab === item.id

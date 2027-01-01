@@ -256,6 +256,7 @@ export function ExploreWorkspace() {
       ? DEMO_SCENARIOS.find((s) => s.id === state.init.demoScenarioId) ?? null
       : null,
   );
+  const [discoveryShown, setDiscoveryShown] = useState(false);
   const [captureOverlayArmed, setCaptureOverlayArmed] = useState(false);
   const [captureViewSnapshot, setCaptureViewSnapshot] = useState<GlobeViewSnapshot | null>(null);
   /** Live GPS fix while the phone's locate button is following the user. */
@@ -2434,10 +2435,10 @@ export function ExploreWorkspace() {
         ) : null}
       </div>
 
-      {/* ── Bottom bar — mobile only; desktop uses the floating location card ── */}
+      {/* ── Bottom bar for 1024 to 1279 wide. Phones have the sheet, wider screens the floating location card ── */}
       <footer
         role="toolbar"
-        className="flex shrink-0 flex-col gap-3 border-t border-[color:var(--border-soft)] bg-[var(--background-elevated)] px-4 py-3 xl:hidden"
+        className="hidden shrink-0 flex-col gap-3 border-t border-[color:var(--border-soft)] bg-[var(--background-elevated)] px-4 py-3 lg:flex xl:hidden"
         aria-label="Workspace actions"
       >
         <div className="min-w-0 flex-1 xl:max-w-[28rem]" data-walkthrough="score-card" data-demo-id="demo-score">
@@ -2666,7 +2667,6 @@ export function ExploreWorkspace() {
       <MobileChrome
         locationName={state.selectedLocationName}
         locationReady={state.locationReady}
-        profile={state.activeProfile}
         lensId={state.activeLensId}
         score={data.siteScore}
         loading={data.loading}
@@ -2703,6 +2703,7 @@ export function ExploreWorkspace() {
         landCheck={data.landCheck}
         mapEngine={state.mapEngine}
         onMapEngineChange={state.setMapEngine}
+        keepSheetDown={discoveryShown || activeDemoScenario !== null}
         onOpenSavedBrief={(coords, name) => {
           state.setInitError(null);
           setCalloutDismissed(false);
@@ -2735,6 +2736,7 @@ export function ExploreWorkspace() {
 
       {!activeDemoScenario ? (
         <DiscoveryTourCard
+          onShownChange={setDiscoveryShown}
           onGo={(discovery) => {
             setCalloutDismissed(false);
             state.selectPoint({ lat: discovery.lat, lng: discovery.lng }, discovery.name);

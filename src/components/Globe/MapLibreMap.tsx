@@ -44,6 +44,7 @@ import {
   describeWalkingPace,
   walkingRingLabels,
 } from "@/lib/walking-rings";
+import { phoneSpotLift } from "@/lib/phone-sheet";
 import { USER_ACCURACY_SOURCE_ID, accuracyCircle, type UserFix } from "@/lib/way-back";
 
 interface MapLibreMapProps {
@@ -637,7 +638,13 @@ export function MapLibreMap({
     markerRef.current = new maplibregl.Marker({ element: el })
       .setLngLat([selectedPoint.lng, selectedPoint.lat])
       .addTo(map);
-    map.easeTo({ center: [selectedPoint.lng, selectedPoint.lat], duration: 400 });
+    // The phone's sheet covers the lower half when it opens, so aim higher there.
+    const phone = window.matchMedia?.("(max-width: 1023px)").matches === true;
+    map.easeTo({
+      center: [selectedPoint.lng, selectedPoint.lat],
+      offset: [0, phone ? -phoneSpotLift(map.getContainer().clientHeight) : 0],
+      duration: 400,
+    });
   }, [selectedPoint.lat, selectedPoint.lng]);
 
   // Live position dot and accuracy circle while the phone follows the user.

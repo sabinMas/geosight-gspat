@@ -1937,7 +1937,7 @@ export function CesiumGlobe({
 
       {/* Zoom controls — positioned above DataLayers button (bottom-10) */}
       {!driveMode ? (
-        <div className="pointer-events-auto absolute bottom-24 right-4 z-10 flex flex-col gap-1">
+        <div className="pointer-events-auto absolute bottom-[calc(var(--phone-controls)+4.5rem)] right-4 z-10 flex flex-col lg:bottom-24 gap-1">
           <button
             type="button"
             title="Zoom in"
@@ -1960,7 +1960,7 @@ export function CesiumGlobe({
       ) : null}
 
       {!driveMode && !captureMode ? (
-        <div className="pointer-events-none absolute bottom-44 right-4 z-10">
+        <div className="pointer-events-none absolute bottom-[calc(var(--phone-controls)+9.5rem)] right-4 z-10 lg:bottom-44">
           <OrbitFlyoverButton
             viewerRef={viewerRef}
             viewerReady={viewerReady}

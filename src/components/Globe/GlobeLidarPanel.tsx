@@ -16,6 +16,7 @@ import {
 } from "@/lib/lidar-overlay-prefs";
 import { SWIPE_DEFAULT, swipeFromKey, swipePercentFromPointer } from "@/lib/swipe";
 import { useCesiumLidarLayers } from "@/hooks/useCesiumLidarLayers";
+import { cn } from "@/lib/utils";
 
 interface GlobeLidarPanelProps {
   viewerRef: React.RefObject<Viewer | null>;
@@ -70,7 +71,7 @@ export function GlobeLidarPanel({ viewerRef, viewerReady, hidden = false }: Glob
   if (hidden) return null;
 
   return (
-    <div ref={frameRef} className="pointer-events-none absolute inset-0 z-20">
+    <div ref={frameRef} className={cn("pointer-events-none absolute inset-0 z-20", panelOpen && "max-lg:z-[31]")}>
       {swipeOn ? (
         <>
           <div className="absolute inset-y-0 w-0" style={{ left: `${swipePercent}%` }}>
@@ -130,11 +131,11 @@ export function GlobeLidarPanel({ viewerRef, viewerReady, hidden = false }: Glob
         </>
       ) : null}
 
-      <div className="absolute bottom-20 left-4 flex flex-col items-start gap-2">
+      <div className="absolute bottom-[calc(var(--phone-controls)+1rem)] left-4 flex flex-col items-start gap-2 lg:bottom-20">
         {panelOpen ? (
           <div
             id="globe-lidar-panel"
-            className="pointer-events-auto max-h-[calc(100dvh-14rem)] w-[min(18rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-panel)] p-3 text-sm text-[var(--foreground)] shadow-xl backdrop-blur"
+            className="pointer-events-auto max-h-[calc(100dvh-var(--phone-controls)-9rem)] w-[min(18rem,calc(100vw-2rem))] overflow-y-auto lg:max-h-[calc(100dvh-14rem)] rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-panel)] p-3 text-sm text-[var(--foreground)] shadow-xl backdrop-blur"
           >
             <ul className="space-y-1">
               {LIDAR_OVERLAYS.map((overlay) => (

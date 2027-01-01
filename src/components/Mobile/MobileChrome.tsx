@@ -21,8 +21,9 @@ import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { requestCompassPermission, useCompassHeading } from "@/hooks/useCompassHeading";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { getExplorerLensById } from "@/lib/explorer-lenses";
+import { BRIEF_TABS, defaultBriefTab, type BriefTab } from "@/lib/brief-tabs";
 import type { LandCheck } from "@/lib/land-status";
+import { NO_BRIEF_WATCH, watchBrief, type SheetSnap } from "@/lib/phone-sheet";
 import {
   arrowRotation,
   bearingDeg,
@@ -31,14 +32,11 @@ import {
   fixFromPosition,
   type UserFix,
 } from "@/lib/way-back";
-import { Coordinates, GeodataResult, LocationSearchResult, MissionProfile, SiteScore } from "@/types";
-
-type SnapPoint = "peek" | "half" | "full";
+import { Coordinates, GeodataResult, LocationSearchResult, SiteScore } from "@/types";
 
 interface MobileChromeProps {
   locationName: string;
   locationReady: boolean;
-  profile: MissionProfile;
   /** The explorer lens the user picked, which sets the brief's opening tab. */
   lensId?: string | null;
   score: SiteScore | null;
@@ -67,6 +65,8 @@ interface MobileChromeProps {
   landCheck?: LandCheck;
   mapEngine?: "cesium" | "maplibre";
   onMapEngineChange?: (engine: "cesium" | "maplibre") => void;
+  /** Keep the sheet down when a brief arrives, while a tour is showing. */
+  keepSheetDown?: boolean;
   /** Open a brief saved on this phone. */
   onOpenSavedBrief?: (coords: Coordinates, name: string) => void;
 }
@@ -74,7 +74,6 @@ interface MobileChromeProps {
 export function MobileChrome({
   locationName,
   locationReady,
-  profile,
   lensId = null,
   score,
   loading,
@@ -94,9 +93,28 @@ export function MobileChrome({
   landCheck = "unknown",
   mapEngine,
   onMapEngineChange,
+  keepSheetDown = false,
   onOpenSavedBrief,
 }: MobileChromeProps) {
-  const [snap, setSnap] = useState<SnapPoint>("peek");
+  const [snap, setSnap] = useState<SheetSnap>("peek");
+  const [tab, setTab] = useState<BriefTab>(() => defaultBriefTab(lensId));
+  useEffect(() => {
+    setTab(defaultBriefTab(lensId));
+  }, [lensId]);
+
+  // Open the brief by itself once per spot, when it arrives.
+  const briefWatch = useRef(NO_BRIEF_WATCH);
+  const spotKey = locationReady && spot ? `${spot.lat},${spot.lng}` : null;
+  useEffect(() => {
+    const next = watchBrief(briefWatch.current, { spotKey, loading, brief: geodata, error });
+    briefWatch.current = next.watch;
+    if (next.open && !keepSheetDown) setSnap((current) => (current === "peek" ? "half" : current));
+  }, [spotKey, loading, geodata, error, keepSheetDown]);
+
+  const moveSheet = useCallback((next: SheetSnap) => {
+    briefWatch.current = { ...briefWatch.current, settled: true };
+    setSnap(next);
+  }, []);
   const [tracking, setTracking] = useState(false);
   const [locateMessage, setLocateMessage] = useState<string | null>(null);
   const [fix, setFix] = useState<UserFix | null>(null);
@@ -157,7 +175,7 @@ export function MobileChrome({
 
   useEffect(() => () => stopTracking(), [stopTracking]);
 
-  const lensLabel = lensId ? getExplorerLensById(lensId)?.label : undefined;
+  const tabLabel = BRIEF_TABS.find((item) => item.id === tab)?.label;
   const scoreValue = score && !loading ? Math.round(score.total) : null;
   const wayToSpot = tracking && fix && spot && locationReady ? describeWayToSpot(fix, spot) : null;
   const wayBack =
@@ -181,9 +199,13 @@ export function MobileChrome({
     <div className="flex items-center gap-3">
       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)]">
         {scoreValue !== null ? (
-          <span className="text-sm font-semibold tabular-nums text-[var(--foreground)]">
-            {scoreValue}
-          </span>
+          <>
+            <span aria-hidden="true" className="text-center leading-none text-[var(--foreground)]">
+              <span className="block text-sm font-semibold leading-none tabular-nums">{scoreValue}</span>
+              <span className="text-[10px] leading-none">/100</span>
+            </span>
+            <span className="sr-only">Score {scoreValue} out of 100</span>
+          </>
         ) : finding ? (
           <Loader2 className="h-4 w-4 animate-spin text-[var(--muted-foreground)]" />
         ) : (
@@ -215,7 +237,7 @@ export function MobileChrome({
         ) : lookupError && !locationReady ? null : (
           <div className="truncate text-xs text-[var(--muted-foreground)]">
             {locationReady
-              ? (lensLabel ?? profile.name)
+              ? tabLabel
               : finding
                 ? "This can take a few seconds"
                 : "Tap the search above"}
@@ -254,7 +276,8 @@ export function MobileChrome({
         savedBriefAt={savedBriefAt}
         fieldAccessFailed={fieldAccessFailed}
         landCheck={landCheck}
-        lensId={lensId}
+        tab={tab}
+        onTabChange={setTab}
         spotName={locationReady ? locationName : null}
       />
 
@@ -340,7 +363,7 @@ export function MobileChrome({
           aria-label={mapEngine === "cesium" ? "Switch to 2D map" : "Switch to 3D globe"}
           className={cn(
             "fixed left-3 z-30 flex h-12 items-center gap-2 rounded-full border border-[color:var(--border-soft)] bg-[var(--background-elevated)] px-4 text-sm font-semibold text-[var(--foreground)] shadow-[var(--shadow-panel)]",
-            "bottom-[calc(min(140px,22vh)+env(safe-area-inset-bottom)+4.5rem)]",
+            "bottom-[calc(var(--phone-controls)+4.5rem)]",
           )}
         >
           {mapEngine === "cesium" ? <MapIcon className="h-4 w-4" /> : <Globe className="h-4 w-4" />}
@@ -355,7 +378,7 @@ export function MobileChrome({
         aria-label={tracking ? "Stop following my location" : "Brief where I'm standing"}
         className={cn(
           "fixed right-3 z-30 flex h-12 w-12 items-center justify-center rounded-full border bg-[var(--background-elevated)] shadow-[var(--shadow-panel)] transition",
-          "bottom-[calc(min(140px,22vh)+env(safe-area-inset-bottom)+1rem)]",
+          "bottom-[calc(var(--phone-controls)+1rem)]",
           tracking
             ? "border-[color:var(--accent-strong)] text-[var(--accent)]"
             : "border-[color:var(--border-soft)] text-[var(--foreground)]",
@@ -364,13 +387,9 @@ export function MobileChrome({
         <Crosshair className="h-5 w-5" />
       </button>
 
-      <MobileBottomSheet
-        snap={snap}
-        onSnapChange={setSnap}
-        peekContent={peek}
-        halfContent={body}
-        fullContent={body}
-      />
+      <MobileBottomSheet snap={snap} onSnapChange={moveSheet} peekContent={peek}>
+        {body}
+      </MobileBottomSheet>
     </div>
   );
 }
