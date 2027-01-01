@@ -1459,7 +1459,7 @@ export function CesiumGlobe({
         position: Cartesian3.fromDegrees(site.coordinates.lng, site.coordinates.lat, 180),
         point: {
           color:
-            site.score.total > 80
+            (site.score.total ?? 0) > 80
               ? Color.fromCssColorString("#5be49b")
               : Color.fromCssColorString("#ffab00"),
           pixelSize: 10,

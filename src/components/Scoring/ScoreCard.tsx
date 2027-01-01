@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SafeResponsiveContainer } from "@/components/ui/safe-responsive-container";
 import { rankFactorInsights } from "@/lib/analysis-summary";
+import { describeScoreBasis } from "@/lib/scoring";
 import { PolarAngleAxis, RadialBar, RadialBarChart } from "recharts";
 import { MissionProfile, SiteScore } from "@/types";
 
@@ -42,8 +43,10 @@ export function ScoreCard({ score, title = "Site score", profile, onOpenDetails 
   }
 
   const accent = profile?.accentColor ?? "#00e5ff";
-  const barColor = score.total > 80 ? "#5be49b" : score.total > 60 ? accent : "#ffab00";
-  const bandLabel = getBandLabel(score.total, profile);
+  const total = score.total;
+  const barColor = total !== null && total > 80 ? "#5be49b" : total !== null && total > 60 ? accent : "#ffab00";
+  const bandLabel = total === null ? null : getBandLabel(total, profile);
+  const basis = describeScoreBasis(score);
   const evidenceCounts = score.factors.reduce<Record<string, number>>((acc, factor) => {
     const key = factor.evidenceKind ?? "derived_live";
     acc[key] = (acc[key] ?? 0) + 1;
@@ -78,7 +81,7 @@ export function ScoreCard({ score, title = "Site score", profile, onOpenDetails 
                   height={120}
                   innerRadius="70%"
                   outerRadius="100%"
-                  data={[{ value: score.total, fill: barColor }]}
+                  data={[{ value: total ?? 0, fill: barColor }]}
                   startAngle={90}
                   endAngle={-270}
                 >
@@ -88,12 +91,15 @@ export function ScoreCard({ score, title = "Site score", profile, onOpenDetails 
               </SafeResponsiveContainer>
             ) : null}
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <div className="text-3xl font-semibold text-[var(--foreground)]">{score.total}</div>
-              <div className="text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">/ 100</div>
+              <div className="text-3xl font-semibold text-[var(--foreground)]">{total ?? "–"}</div>
+              <div className="text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
+                {total === null ? "No score" : "/ 100"}
+              </div>
             </div>
           </div>
           <div className="min-w-0 flex-1 space-y-1.5 pt-1">
             <p className="text-sm leading-6 text-[var(--muted-foreground)]">{score.recommendation}</p>
+            {basis ? <p className="text-xs text-[var(--muted-foreground)]">Score {basis}.</p> : null}
             {bandLabel ? (
               <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
                 {bandLabel}

@@ -22,7 +22,7 @@ describe("missing readings say so plainly", () => {
       weatherRiskSummary: null,
     };
     expect(describeClimateReading(empty)).toBe("Weather not available for this spot right now.");
-    expect(describeClimateReading({ ...empty, averageTempC: 2.5 })).toBe("Avg 2.5 C.");
-    expect(describeClimateReading({ ...empty, averageTempC: 2.5, precipitationMm: 0 })).toBe("Avg 2.5 C, precipitation 0 mm.");
+    expect(describeClimateReading({ ...empty, averageTempC: 2.5 })).toBe("Today: average 2.5 C.");
+    expect(describeClimateReading({ ...empty, averageTempC: 2.5, precipitationMm: 0 })).toBe("Today: average 2.5 C, 0 mm of rain or snow.");
   });
 });

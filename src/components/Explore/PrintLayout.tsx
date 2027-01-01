@@ -94,7 +94,7 @@ export function PrintLayout({
               (factor) => `
                 <tr>
                   <td>${escapeHtml(factor.label)}</td>
-                  <td>${factor.score}</td>
+                  <td>${factor.score ?? "Not checked"}</td>
                   <td>${factor.weight.toFixed(2)}</td>
                   <td>${escapeHtml(factor.detail)}</td>
                 </tr>`,
@@ -161,7 +161,9 @@ export function PrintLayout({
           ? `<section>
               <h2>Site score summary</h2>
               ${
-                siteScore
+                siteScore && siteScore.total === null
+                  ? `<p>${escapeHtml(siteScore.recommendation)}</p>`
+                  : siteScore
                   ? `<div class="score"><strong>${siteScore.total}</strong><span class="muted">out of 100</span></div><p>${escapeHtml(siteScore.recommendation)}</p>`
                   : `<p class="muted">Site score is not available for this location yet.</p>`
               }

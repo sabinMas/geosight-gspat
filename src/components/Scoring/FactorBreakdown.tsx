@@ -63,6 +63,7 @@ export function FactorBreakdown({ score, title = "Factor breakdown", initialExpa
     return acc;
   }, {});
   const rankedFactors = rankFactorInsights(score);
+  const unchecked = score.factors.filter((factor) => factor.score === null).map((factor) => factor.label);
   const strongestFactors = [...rankedFactors].sort((a, b) => b.impact - a.impact).slice(0, 3);
   const mainConstraints = [...rankedFactors].sort((a, b) => b.gap - a.gap).slice(0, 3);
   const orderedFactors = [...rankedFactors].sort((a, b) => b.maxImpact - a.maxImpact);
@@ -91,6 +92,11 @@ export function FactorBreakdown({ score, title = "Factor breakdown", initialExpa
             </span>
           ) : null}
         </div>
+        {unchecked.length > 0 ? (
+          <p className="text-sm leading-6 text-[var(--muted-foreground)]">
+            Left out because the data didn&apos;t come back: {unchecked.join(", ")}.
+          </p>
+        ) : null}
         <div className="grid gap-3 lg:grid-cols-2">
           <div className="rounded-[1.25rem] border border-[color:var(--success-border)] bg-[var(--success-soft)] p-4">
             <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">

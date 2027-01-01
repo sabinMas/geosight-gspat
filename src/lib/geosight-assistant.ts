@@ -672,7 +672,7 @@ function buildSupportedFacts(payload: AnalyzeRequestBody) {
     payload.geodata?.climate?.coolingDegreeDays !== null &&
     payload.geodata?.climate?.coolingDegreeDays !== undefined &&
     payload.geodata?.climate?.averageTempC !== null
-      ? `Thermal load context (Open-Meteo, derived live): average temperature ${payload.geodata.climate.averageTempC?.toFixed(1) ?? "unknown"}°C, cooling degree days ${payload.geodata.climate.coolingDegreeDays}, wind ${payload.geodata.climate.windSpeedKph ?? "unknown"} km/h.`
+      ? `Thermal load context (Open-Meteo, derived live): today's average temperature ${payload.geodata.climate.averageTempC?.toFixed(1) ?? "unknown"}°C, today's cooling degree days ${payload.geodata.climate.coolingDegreeDays}, wind ${payload.geodata.climate.windSpeedKph ?? "unknown"} km/h.`
       : null,
     payload.geodata?.groundwater?.wellCount !== null &&
     payload.geodata?.groundwater?.wellCount !== undefined

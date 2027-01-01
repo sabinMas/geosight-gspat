@@ -5,6 +5,9 @@ export interface ScoringMethodologyEntry {
   nullBehavior: string;
 }
 
+const LEFT_OUT =
+  "Left out of the score when its data is missing, and the rest is averaged. No score is shown when less than 70% of the weight is known.";
+
 export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
   scoreCountSignal: {
     description:
@@ -12,7 +15,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "Used for amenities, providers, and other count-based context where more is helpful up to a mission-specific ceiling rather than indefinitely.",
     scoreRange: "15-100",
-    nullBehavior: "Returns 50 when count data is unavailable and 15 when the observed count is zero or below.",
+    nullBehavior: LEFT_OUT,
   },
   scoreFromDistance: {
     description:
@@ -20,7 +23,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "Ideal and cutoff distances are tuned per mission profile so infrastructure-heavy profiles reward tighter access while recreation profiles tolerate or reward more separation.",
     scoreRange: "15-100",
-    nullBehavior: "Returns 50 when the distance reading is unavailable.",
+    nullBehavior: LEFT_OUT,
   },
   scoreTerrain: {
     description:
@@ -28,7 +31,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "Cooling and commercial cases favor flatter lower-elevation terrain; hiking favors moderate relief and visual variety; residential buildability sits between those extremes.",
     scoreRange: "30-90",
-    nullBehavior: "Returns 55 when elevation is unavailable.",
+    nullBehavior: LEFT_OUT,
   },
   scoreDischargeVolume: {
     description:
@@ -36,7 +39,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "Thresholds roughly separate very large rivers, medium industrially relevant flows, and small streams that are less meaningful for cooling or water-intake screening.",
     scoreRange: "28-100",
-    nullBehavior: "Returns 60 when no discharge reading is available.",
+    nullBehavior: LEFT_OUT,
   },
   scoreClimate: {
     description:
@@ -44,7 +47,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "Cooling mode rewards cooler annual conditions and fewer cooling degree days; outdoor mode favors moderate temperatures and manageable precipitation.",
     scoreRange: "20-100",
-    nullBehavior: "Returns 60 when temperature or cooling-demand data is missing, with precipitation treated as partially optional in outdoor mode.",
+    nullBehavior: LEFT_OUT,
   },
   scoreLandCover: {
     description:
@@ -52,7 +55,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "Developed and industrial surfaces are favored for infrastructure, vegetation for hiking, mixed urban/open land for residential, and dense developed land for commercial uses.",
     scoreRange: "15-100",
-    nullBehavior: "Returns 50 when land-cover classification is unavailable.",
+    nullBehavior: LEFT_OUT,
   },
   scoreBroadbandAvailability: {
     description:
@@ -60,7 +63,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "Data-center mode uses stricter throughput targets than residential mode for US point lookups, while Europe-wide baselines score from fixed and mobile household coverage shares instead of pretending to be address-level service.",
     scoreRange: "15-100",
-    nullBehavior: "Returns roughly neutral values between 58 and 60 when broadband data is unavailable or unsupported.",
+    nullBehavior: LEFT_OUT,
   },
   scoreFloodRisk: {
     description:
@@ -92,7 +95,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "Mapped access sets the baseline, gauge distance refines whether the water source is instrumented nearby, and discharge volume pushes large reliable rivers upward.",
     scoreRange: "15-100",
-    nullBehavior: "Falls back toward neutral when gauge data is unavailable because mapped water proximity is still considered.",
+    nullBehavior: LEFT_OUT,
   },
   scoreGroundwaterDepth: {
     description:
@@ -100,7 +103,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "Data-center screening prefers deeper water tables to reduce dewatering exposure, while residential screening prefers moderate depths that avoid both saturation and extreme excavation complexity.",
     scoreRange: "40-100",
-    nullBehavior: "Returns 55 when no nearby groundwater monitoring well has a usable water-level reading.",
+    nullBehavior: LEFT_OUT,
   },
   scoreSoilBuildability: {
     description:
@@ -108,7 +111,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "Well-drained group A soils receive the strongest score, group B with moderate drainage remains favorable, group C is middling, and poorly drained group D soils receive the sharpest penalty.",
     scoreRange: "30-95",
-    nullBehavior: "Returns 50 when soil-profile data is unavailable.",
+    nullBehavior: LEFT_OUT,
   },
   scoreSeismicRisk: {
     description:
@@ -132,23 +135,31 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "The factor is intended as a global first-pass hazard signal supplementing site-specific FEMA and seismic data, not as a replacement for local emergency planning or engineering assessment.",
     scoreRange: "25-85",
-    nullBehavior: "Returns 70 when the GDACS feed is unavailable so the factor does not unfairly penalize locations where the feed timed out.",
+    nullBehavior: LEFT_OUT,
   },
   waterProximity: {
     description:
-      "Cooling water access is scored with the composite water-access method, not just raw distance. GeoSight combines mapped water proximity with nearby USGS stream-gauge distance and discharge volume.",
+      "Uses the straight-line distance to the nearest mapped river, stream or lake.",
     calibration:
-      "This factor is tuned for data-center cooling where large nearby monitored water sources are materially better than small uninstrumented channels.",
+      "Within 1 km scores highest and 15 km lowest. When the map has no water within its 8 km search, 8 km is used.",
     scoreRange: "15-100",
-    nullBehavior: "Degrades toward a neutral screening score when gauge data is sparse or missing.",
+    nullBehavior: LEFT_OUT,
   },
   terrain: {
     description:
-      "Terrain factors use elevation-band scoring rather than slope rasters. Depending on profile, the same terrain helper rewards either lower buildability-friendly terrain or moderate elevation variety.",
+      "Discover uses the slope at the spot, where sloping ground scores above flat ground. Energy uses elevation bands that favor low ground.",
     calibration:
-      "Data-center and commercial scoring favors flatter lower-elevation terrain; hiking favors mid-elevation terrain variety; residential buildability uses the buildability banding.",
+      "Slopes of 15 to 30 degrees score highest for Discover; past 40 degrees, too steep to walk, scores the same as flat ground.",
     scoreRange: "30-90",
-    nullBehavior: "Returns 55 when elevation is unavailable.",
+    nullBehavior: LEFT_OUT,
+  },
+  terrainSlope: {
+    description:
+      "Uses the slope at the spot. It measures how interesting the ground is, not how easy it is to walk.",
+    calibration:
+      "Slopes of 15 to 30 degrees score highest. Past 30 degrees the score drops, and past 40, too steep to walk in most places, it scores the same as flat ground.",
+    scoreRange: "45-95",
+    nullBehavior: LEFT_OUT,
   },
   powerInfrastructure: {
     description:
@@ -156,15 +167,15 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "Data-center and commercial profiles use tighter ideal distances so nearby utility adjacency is rewarded more strongly than in general exploration.",
     scoreRange: "15-100",
-    nullBehavior: "Returns 50 when no power-distance reading is available.",
+    nullBehavior: LEFT_OUT,
   },
   climate: {
     description:
-      "Climate suitability uses the infrastructure-focused climate blend: annual temperature and cooling-degree demand are weighted together.",
+      "Uses today's average temperature (60%) and today's rain or snow (40%) at the spot.",
     calibration:
-      "Cooler average temperatures and lower cooling demand rate highest for infrastructure and thermal-efficiency use cases.",
+      "Around 15 C and dry scores highest. 5 mm is treated as a wet day and 15 mm as a washout. It says nothing about the climate over a year.",
     scoreRange: "20-100",
-    nullBehavior: "Returns 60 when climate values are incomplete.",
+    nullBehavior: LEFT_OUT,
   },
   transportation: {
     description:
@@ -172,15 +183,15 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "Infrastructure profiles use relatively tight ideal access because construction and operations logistics worsen as road distance increases.",
     scoreRange: "15-100",
-    nullBehavior: "Returns 50 when no road-distance reading is available.",
+    nullBehavior: LEFT_OUT,
   },
   landClassification: {
     description:
-      "Land classification is derived from GeoSight's land-cover mix and then scored differently by mission: developed for infrastructure, vegetation for hiking, residential mix for housing, and commercial intensity for retail/logistics.",
+      "Land classification is derived from GeoSight's land-cover mix and then scored differently by mission: natural land and water for Discover, and developed or open ground for energy. It is a count of what people have mapped on OpenStreetMap, not a satellite measurement.",
     calibration:
       "The same underlying land-cover data is interpreted through mission-specific weightings rather than one universal land-cover score.",
     scoreRange: "15-100",
-    nullBehavior: "Returns 50 when land-cover classification is unavailable.",
+    nullBehavior: LEFT_OUT,
   },
   broadbandConnectivity: {
     description:
@@ -188,7 +199,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "Fiber availability adds a bonus, cable adds a smaller lift, and fixed wireless reduces the score slightly when it is the strongest available option.",
     scoreRange: "15-100",
-    nullBehavior: "Returns near-neutral values when broadband coverage is unsupported or missing.",
+    nullBehavior: LEFT_OUT,
   },
   floodRisk: {
     description:
@@ -196,7 +207,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "This is a screening heuristic for due diligence, not a parcel-scale hydraulic model or local floodplain permit determination.",
     scoreRange: "0-100",
-    nullBehavior: "Returns roughly neutral values when FEMA data is unsupported or missing.",
+    nullBehavior: LEFT_OUT,
   },
   contaminationRisk: {
     description:
@@ -204,15 +215,15 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "The factor is intentionally conservative and is meant to trigger diligence rather than declare a site unusable on its own.",
     scoreRange: "15-92",
-    nullBehavior: "Returns near-neutral values when EPA screening is unsupported or unavailable.",
+    nullBehavior: LEFT_OUT,
   },
   terrainVariety: {
     description:
-      "Terrain variety uses the terrain helper's hiking-oriented elevation bands, rewarding moderate elevation gain and landscape variation more than flat lowlands.",
+      "Uses elevation bands that rise from sea level to about 220 m and level off above that. Slope is a separate check.",
     calibration:
-      "The bands are designed for recreation value rather than construction cost, so very flat land and extremely high alpine terrain both score lower than mid-range terrain.",
+      "Higher ground tends to mean hills and views, but elevation alone can't tell a high plain from a mountain.",
     scoreRange: "42-88",
-    nullBehavior: "Returns 55 when elevation is unavailable.",
+    nullBehavior: LEFT_OUT,
   },
   vegetationDensity: {
     description:
@@ -220,7 +231,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "It is intended as a recreation and scenic-context factor, not an ecological health index.",
     scoreRange: "15-100",
-    nullBehavior: "Returns 50 when land-cover classification is unavailable.",
+    nullBehavior: LEFT_OUT,
   },
   waterFeatures: {
     description:
@@ -228,7 +239,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "Hiking profiles use a much tighter ideal distance than infrastructure profiles because visible, reachable water is part of the destination value.",
     scoreRange: "15-100",
-    nullBehavior: "Returns 50 when mapped water proximity is unavailable.",
+    nullBehavior: LEFT_OUT,
   },
   remoteness: {
     description:
@@ -236,7 +247,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "This factor intentionally rewards some separation from roads without treating total inaccessibility as ideal.",
     scoreRange: "15-100",
-    nullBehavior: "Falls back toward neutral when road or trailhead context is missing.",
+    nullBehavior: LEFT_OUT,
   },
   trailAccess: {
     description:
@@ -244,15 +255,15 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "3 trailheads scores near the ideal; 12+ saturates the count signal. Road proximity is still required because most trailheads involve vehicular access. The blend upgrades this factor from a road-proxy to a live trail-density signal.",
     scoreRange: "15-100",
-    nullBehavior: "Returns 50 when both OSM count and road-distance context are unavailable; count signal alone returns at least 15.",
+    nullBehavior: LEFT_OUT,
   },
   weather: {
     description:
-      "Outdoor weather uses the recreation-oriented climate blend, favoring moderate temperatures and manageable precipitation.",
+      "Uses today's average temperature (60%) and today's rain or snow (40%) at the spot.",
     calibration:
-      "This is meant as an annualized comfort signal for broad usability rather than a short-term forecast or shoulder-season specialty metric.",
+      "Around 15 C and dry scores highest. 5 mm is treated as a wet day and 15 mm as a washout. It says nothing about the climate over a year.",
     scoreRange: "25-100",
-    nullBehavior: "Returns 60 when the required climate fields are incomplete.",
+    nullBehavior: LEFT_OUT,
   },
   airQuality: {
     description:
@@ -260,7 +271,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "The factor is calibrated for lifestyle and recreation screening, not medical risk certification or regulatory compliance.",
     scoreRange: "10-94",
-    nullBehavior: "Returns 60 when no air-quality context is available.",
+    nullBehavior: LEFT_OUT,
   },
   roadTransit: {
     description:
@@ -268,7 +279,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "Residential scoring uses closer ideal access than hiking but wider cutoffs than freight-heavy commercial screening.",
     scoreRange: "15-100",
-    nullBehavior: "Returns 50 when no road-distance reading is available.",
+    nullBehavior: LEFT_OUT,
   },
   buildability: {
     description:
@@ -276,7 +287,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "It is a coarse grading and constructability signal, not a geotechnical slope-stability model.",
     scoreRange: "30-88",
-    nullBehavior: "Returns 55 when elevation is unavailable.",
+    nullBehavior: LEFT_OUT,
   },
   groundwaterDepth: {
     description:
@@ -284,7 +295,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "This is a screening signal for dewatering and foundation context, not a parcel-specific hydrogeologic study.",
     scoreRange: "40-100",
-    nullBehavior: "Returns 55 when groundwater monitoring data is unavailable nearby.",
+    nullBehavior: LEFT_OUT,
   },
   soilBuildability: {
     description:
@@ -292,7 +303,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "It rewards well-drained group A and B soils and penalizes poorly drained group D soils most strongly.",
     scoreRange: "30-95",
-    nullBehavior: "Returns 50 when NRCS soil data is unavailable.",
+    nullBehavior: LEFT_OUT,
   },
   seismicRisk: {
     description:
@@ -300,7 +311,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "This is a code-oriented hazard screening metric, not a replacement for structural engineering or site-specific geotechnical review.",
     scoreRange: "30-95",
-    nullBehavior: "Returns 60 when USGS seismic design values are unavailable.",
+    nullBehavior: LEFT_OUT,
   },
   slopeRuggedness: {
     description:
@@ -308,7 +319,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "Flatter, smoother terrain (slope < 5°, TRI < 15 m) rates highest for development missions; steeper, more rugged terrain (slope > 30°, TRI > 50 m) rates lowest. Hiking missions reward moderate to steep terrain for variety and interest.",
     scoreRange: "35-90",
-    nullBehavior: "Returns 55 when slope or TRI data from SRTM elevation analysis is unavailable.",
+    nullBehavior: LEFT_OUT,
   },
   amenities: {
     description:
@@ -316,7 +327,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "It is intended as a neighborhood convenience proxy for housing, not a full walkability or retail-demand model.",
     scoreRange: "15-100",
-    nullBehavior: "Falls back toward neutral when amenity counts are sparse.",
+    nullBehavior: LEFT_OUT,
   },
   trafficPopulation: {
     description:
@@ -324,7 +335,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "This is intentionally a first-pass screening factor because the project does not yet use parcel-level traffic counts or sub-city population grids globally.",
     scoreRange: "15-100",
-    nullBehavior: "Falls back toward neutral when live amenity or road context is incomplete.",
+    nullBehavior: LEFT_OUT,
   },
   freightAccess: {
     description:
@@ -332,7 +343,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "Warehouse and logistics use cases receive stronger penalties once road access moves beyond the commercial cutoff distance.",
     scoreRange: "15-100",
-    nullBehavior: "Returns 50 when no road-distance reading is available.",
+    nullBehavior: LEFT_OUT,
   },
   commercialDensity: {
     description:
@@ -340,7 +351,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "The factor is aimed at retail and warehouse context, where visible activity and utility readiness often reinforce each other.",
     scoreRange: "15-100",
-    nullBehavior: "Falls back toward neutral when one or more supporting signals are unavailable.",
+    nullBehavior: LEFT_OUT,
   },
   landCostIndicators: {
     description:
@@ -348,7 +359,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "This is a heuristic proxy for early site-readiness cost, not an appraisal or parcel-price model.",
     scoreRange: "15-100",
-    nullBehavior: "Falls back toward neutral when supporting infrastructure or land-cover data is missing.",
+    nullBehavior: LEFT_OUT,
   },
   utilities: {
     description:
@@ -356,7 +367,7 @@ export const SCORING_METHODOLOGY: Record<string, ScoringMethodologyEntry> = {
     calibration:
       "It is tuned to site-readiness screening rather than electric-load modeling or utility-capacity guarantees.",
     scoreRange: "15-100",
-    nullBehavior: "Returns 50 when no power-distance reading is available.",
+    nullBehavior: LEFT_OUT,
   },
 };
 

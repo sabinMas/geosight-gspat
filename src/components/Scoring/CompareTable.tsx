@@ -179,7 +179,7 @@ export function CompareTable({
                       <div className="font-medium text-[var(--foreground)]">{site.name}</div>
                       <div className="text-xs text-[var(--muted-foreground)]">{site.regionName}</div>
                     </td>
-                    <td className="px-4 py-3 font-semibold">{site.score.total}</td>
+                    <td className="px-4 py-3 font-semibold">{site.score.total ?? "No score"}</td>
                     {factorColumns.map((factor) => {
                       const match = site.score.factors.find((candidate) => candidate.key === factor.key);
                       return (

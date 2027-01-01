@@ -64,10 +64,10 @@ function downloadSitesGpx(sites: SavedSite[]) {
   downloadTextFile(gpx, "geosight-saved-sites.gpx", "application/gpx+xml");
 }
 
-function ScorePill({ score }: { score: number }) {
+function ScorePill({ score }: { score: number | null }) {
   return (
     <span className="shrink-0 rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[var(--foreground)] cursor-default pointer-events-none select-none">
-      {Math.round(score)}/100
+      {score === null ? "No score" : `${Math.round(score)}/100`}
     </span>
   );
 }
