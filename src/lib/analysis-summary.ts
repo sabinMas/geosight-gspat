@@ -40,6 +40,11 @@ function trimDetail(detail: string, maxLength: number = 110) {
   return shortened.endsWith(".") ? shortened : `${shortened}`;
 }
 
+/** What to say about the part of the score that has no direct measurement behind it. */
+export function describeStandIn(proxyWeight: number): string {
+  return `${Math.round(proxyWeight * 100)}% of the score is a rough stand-in, not a direct measure of what it's named for.`;
+}
+
 /** The factors that had data, with what each adds. Ones without data add and cost nothing. */
 export function rankFactorInsights(score: SiteScore | null): RankedFactorInsight[] {
   if (!score) {
@@ -128,9 +133,7 @@ function buildTrustNotes(geodata: GeodataResult | null, ranked: RankedFactorInsi
   }
 
   if (proxyWeight >= 0.3) {
-    notes.push(
-      `${Math.round(proxyWeight * 100)}% of the score is estimated. Good for comparing places, but nobody measured it.`,
-    );
+    notes.push(describeStandIn(proxyWeight));
   }
 
   return notes;

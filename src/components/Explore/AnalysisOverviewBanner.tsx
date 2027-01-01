@@ -4,7 +4,7 @@ import { AlertTriangle, ArrowRight, Info, ShieldCheck } from "lucide-react";
 import { StateBadge } from "@/components/Status/StatePanel";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
-import { buildAnalysisOverview } from "@/lib/analysis-summary";
+import { buildAnalysisOverview, describeStandIn } from "@/lib/analysis-summary";
 import { describeScoreBasis } from "@/lib/scoring";
 import { GeodataResult, MissionProfile, SiteScore } from "@/types";
 
@@ -132,7 +132,7 @@ export function AnalysisOverviewBanner({
               {overview.proxyWeight >= 0.3 ? (
                 <div className="flex items-center gap-2 rounded-full border border-[color:var(--warning-border)] bg-[var(--warning-soft)] px-3 py-1.5 text-xs text-[var(--warning-foreground)]">
                   <AlertTriangle aria-hidden className="h-3.5 w-3.5 shrink-0" />
-                  {Math.round(overview.proxyWeight * 100)}% proxy-estimated — screening only, not direct measurement.
+                  {describeStandIn(overview.proxyWeight)}
                 </div>
               ) : null}
               {overview.dataGaps.length > 0 ? (

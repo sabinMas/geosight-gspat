@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MobileChrome } from "@/components/Mobile/MobileChrome";
-import { buildAnalysisOverview } from "@/lib/analysis-summary";
+import { buildAnalysisOverview, describeStandIn } from "@/lib/analysis-summary";
 import { getProfileById } from "@/lib/profiles";
 import { calculateProfileScore, describeScoreBasis, describeSlope, scoreSlopeInterest } from "@/lib/scoring";
 import type { GeodataResult } from "@/types";
@@ -79,6 +79,19 @@ describe("the score leaves out what it doesn't know", () => {
       expect(score.checksKnown).toBe(0);
       expect(score.factors.every((factor) => factor.score === null)).toBe(true);
     }
+  });
+
+  it("doesn't call a measured height an estimate, or say nobody measured what was", () => {
+    const geodata = spot({ cover: { Vegetation: 100 } });
+    const profile = getProfileById("hiking");
+    const score = calculateProfileScore(geodata, profile);
+    expect(score.factors.find((factor) => factor.key === "terrainVariety")?.evidenceKind).toBe("derived_live");
+    const overview = buildAnalysisOverview({ geodata, score, profile, locationName: "Here", loading: false, error: null });
+    expect(overview.strengths.join(" ")).toMatch(/Hills and high ground: .* · worked out from live data/);
+    // Only the distance from towns is left standing in for something else.
+    expect(overview.proxyWeight).toBeLessThan(0.3);
+    expect(describeStandIn(0.38)).toBe("38% of the score is a rough stand-in, not a direct measure of what it's named for.");
+    expect(JSON.stringify([overview, score])).not.toMatch(/nobody measured/);
   });
 
   it("gives no number when the map lookup failed, since most of the score rests on it", () => {
