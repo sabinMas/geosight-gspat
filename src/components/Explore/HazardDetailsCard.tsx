@@ -126,9 +126,9 @@ export function HazardDetailsCard({ geodata }: { geodata: GeodataResult | null }
           <SectionHeader icon={Flame} label="Fire detection (NASA FIRMS)" />
           <div className="rounded-xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-4 py-1">
             <ParamRow
-              label="VIIRS detections (7d)"
+              label="VIIRS detections (5d)"
               value={hazards.activeFireCount7d !== null ? `${hazards.activeFireCount7d}` : null}
-              note={hazards.activeFireCount7d === null ? "NASA FIRMS key not configured" : undefined}
+              note={hazards.activeFireCount7d === null ? "NASA FIRMS did not answer, so this is unknown" : undefined}
             />
             <ParamRow
               label="Nearest fire detection"

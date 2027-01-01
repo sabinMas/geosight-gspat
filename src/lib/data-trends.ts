@@ -315,7 +315,7 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
     },
     {
       id: "trend-fire",
-      label: "Active fires (7d)",
+      label: "Active fires (5d)",
       value:
         activeFireCount === null
           ? "Unavailable"
@@ -326,8 +326,8 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
         activeFireCount === null
           ? "NASA FIRMS VIIRS fire detections are unavailable for this point."
           : activeFireCount === 0
-            ? "No VIIRS fire detections were returned within the active analysis region over the last 7 days."
-            : `VIIRS satellite fire detections in the last 7 days. Nearest detection ${
+            ? "No VIIRS fire detections were returned within the active analysis region over the last 5 days."
+            : `VIIRS satellite fire detections in the last 5 days. Nearest detection ${
                 nearestFireKm === null ? "distance unavailable" : `${nearestFireKm.toFixed(1)} km away`
               }.`,
       direction: activeFireCount !== null && activeFireCount > 10 ? "watch" : "neutral",

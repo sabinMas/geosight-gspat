@@ -132,7 +132,7 @@ function scoreFire(geodata: GeodataResult): ResilienceDomain {
     score: 85,
     weight,
     status: "good",
-    detail: "No active fires detected in 7-day window",
+    detail: "No active fires detected in 5-day window",
   };
 }
 

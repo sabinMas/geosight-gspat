@@ -39,7 +39,7 @@ function scoreFireActivity(
       label: "Current fire activity",
       points: 15,
       maxPoints: max,
-      detail: "NASA FIRMS not configured — unknown activity",
+      detail: "NASA FIRMS did not answer, so current fire activity is unknown",
       available: false,
     };
   }
@@ -65,7 +65,7 @@ function scoreFireActivity(
     label: "Current fire activity",
     points: 0,
     maxPoints: max,
-    detail: "No active fires in 7-day NASA FIRMS window",
+    detail: "No active fires in 5-day NASA FIRMS window",
     available: true,
   };
 }
@@ -281,7 +281,7 @@ export function WildfireRiskCard({ geodata }: WildfireRiskCardProps) {
       {/* FIRMS data gap warning */}
       {!assessment.firmsAvailable && (
         <div className="rounded-[1.5rem] border border-[color:var(--warning-border)] bg-[var(--warning-soft)] p-4 text-sm leading-6 text-[var(--warning-foreground)]">
-          NASA FIRMS fire detection is not configured for this deployment. Current fire activity
+          NASA FIRMS did not answer, so GeoSight doesn&apos;t know if fires are burning. Current fire activity
           contributes an estimated risk penalty but cannot be confirmed. The structural risk score
           reflects climate dryness and vegetation load only.
         </div>
@@ -290,7 +290,7 @@ export function WildfireRiskCard({ geodata }: WildfireRiskCardProps) {
       <TrustSummaryPanel
         summary={trustSummary}
         sources={sources}
-        note="Wildfire risk index combines current NASA FIRMS fire proximity (7-day), Open-Meteo ERA5 climate aridity (2015–2024 avg annual precipitation), OSM-derived vegetation land cover, and detected temperature trend direction. This is a structural risk indicator — it does not replace local fire weather forecasts or official wildfire hazard zone maps."
+        note="Wildfire risk index combines current NASA FIRMS fire proximity (5-day), Open-Meteo ERA5 climate aridity (2015–2024 avg annual precipitation), OSM-derived vegetation land cover, and detected temperature trend direction. This is a structural risk indicator — it does not replace local fire weather forecasts or official wildfire hazard zone maps."
       />
     </WorkspaceCardShell>
   );
