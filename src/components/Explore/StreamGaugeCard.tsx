@@ -135,7 +135,7 @@ export function StreamGaugeCard({ geodata }: StreamGaugeCardProps) {
           title={geodata.usGaugesUnanswered ? "River flow unknown right now" : "No active gauges within range"}
           description={describeMissingGauge(
             geodata,
-            "No stream gauge within 50 km of this location has reported a flow in the last week. This card covers the United States (USGS) and Canada (Water Survey of Canada).",
+            "No stream gauge within 50 km of this location has reported a recent flow. This card covers the United States (USGS) and Canada (Water Survey of Canada).",
           )}
           compact
         />
