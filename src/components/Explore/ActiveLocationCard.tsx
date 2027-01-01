@@ -15,6 +15,7 @@ import {
   inferSourceRegistryContextFromGeodata,
   summarizeRegistryContext,
 } from "@/lib/source-registry";
+import { describeBriefOffset } from "@/lib/way-back";
 import {
   AnalysisCapability,
   AnalysisCapabilityId,
@@ -128,6 +129,7 @@ export function ActiveLocationCard({
         geodata.sources.demographics,
       ]
     : [];
+  const briefOffset = geodata ? describeBriefOffset(geodata.coordinates, { lat, lng }) : null;
   const registryContext = inferSourceRegistryContextFromGeodata(geodata);
   const coverageLabel = summarizeRegistryContext(registryContext);
   const overview = buildAnalysisOverview({
@@ -229,6 +231,11 @@ export function ActiveLocationCard({
         <div className="font-mono text-xs text-[var(--muted-foreground)]">
           {lat.toFixed(4)}, {lng.toFixed(4)}
         </div>
+        {briefOffset ? (
+          <p role="status" className="text-sm text-[var(--warning-foreground)]">
+            {briefOffset} The readings below are for that spot.
+          </p>
+        ) : null}
 
         <div className="space-y-4">
           <div className="space-y-3">

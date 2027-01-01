@@ -222,6 +222,7 @@ export function MobileChrome({
         fieldAccessFailed={fieldAccessFailed}
         landCheck={landCheck}
         lensId={lensId}
+        spot={spot}
         spotName={locationReady ? locationName : null}
       />
 
@@ -241,6 +242,7 @@ export function MobileChrome({
       {onOpenSavedBrief ? (
         <SavedOnPhone
           geodata={locationReady && !loading ? geodata : null}
+          spot={spot}
           locationName={locationName}
           locationReady={locationReady}
           online={online}
