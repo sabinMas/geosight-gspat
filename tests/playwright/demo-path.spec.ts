@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { DEMO_SCENARIOS, demoStepsFor } from "@/lib/demo-scenarios";
-import { LIDAR_DISCOVERIES } from "@/lib/lidar-discoveries";
+import { discoveryHref, LIDAR_DISCOVERIES } from "@/lib/lidar-discoveries";
 import { answerBriefs } from "./phone-fixtures";
 
 // The 60-second demo path: the demos page, then the Franklin tour, step by
@@ -145,6 +145,40 @@ test.describe("map controls on a computer", () => {
       await page.getByRole("button", { name: "Collapse tools panel" }).click();
       await page.getByRole("button", { name: "Collapse cards panel" }).click();
       await checkEverySize();
+    });
+  }
+
+  for (const view of ["3d", "2d"] as const) {
+    test(`a discovery card leaves the ${view.toUpperCase()} map's buttons and panels in reach`, async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await page.goto(discoveryHref(LIDAR_DISCOVERIES[0], view));
+      const card = page.getByRole("region", { name: "LiDAR discovery tour" });
+      await expect(card).toBeVisible({ timeout: 90_000 });
+      const mapButton = page.getByRole("button", { name: view === "3d" ? /^LiDAR layers/ : /^Map layers/ });
+      const noMap = page.getByText(/can't draw maps|globe unavailable/i).first();
+      await expect(mapButton.or(noMap).first()).toBeVisible({ timeout: 90_000 });
+      await expect(page.locator('button[aria-controls="geosight-agent-panel"]')).toBeVisible({ timeout: 60_000 });
+
+      for (const [width, height] of [[1280, 720], [1024, 768], [1366, 768], [1440, 900]]) {
+        await page.setViewportSize({ width, height });
+        await expect.poll(() => coveredControls(page), { timeout: 15_000, message: `at ${width}` }).toEqual([]);
+      }
+
+      // A short window keeps the card to one row, with what to look for a press away.
+      await page.setViewportSize({ width: 1280, height: 720 });
+      const lookFor = card.getByText("Look for:");
+      await expect(lookFor).toBeHidden();
+      await card.getByRole("button", { name: /what to look for/ }).click();
+      await expect(lookFor).toBeVisible();
+      await card.getByRole("button", { name: /what to look for/ }).click();
+
+      // The 2D panel scrolls all the way to its last button.
+      const layers = page.getByRole("button", { name: /^Map layers/ });
+      if (!(await layers.isVisible())) return;
+      await layers.click();
+      const save = page.getByRole("button", { name: /^Save this area for offline/ });
+      test.skip((await save.count()) === 0, "This browser can't keep map tiles.");
+      await save.click({ trial: true });
     });
   }
 

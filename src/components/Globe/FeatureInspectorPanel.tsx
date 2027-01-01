@@ -152,7 +152,7 @@ export function FeatureInspectorPanel({
 }: FeatureInspectorPanelProps) {
   if (!result) return null;
   return (
-    <div className="absolute bottom-14 left-4 z-20 flex w-80 max-h-[60vh] flex-col rounded-2xl border border-[color:var(--border-soft)] bg-[var(--background)] shadow-[var(--shadow-panel)] backdrop-blur-md">
+    <div className="absolute bottom-14 left-4 z-20 flex w-80 max-h-[60vh] flex-col lg:bottom-[calc(var(--map-floor)+6.75rem)] lg:left-[var(--map-left)] lg:z-[31] lg:max-h-[min(60vh,calc(100dvh-21rem-var(--map-tour-card)))] rounded-2xl border border-[color:var(--border-soft)] bg-[var(--background)] shadow-[var(--shadow-panel)] backdrop-blur-md">
       {/* Header */}
       <div className="flex items-center justify-between gap-2 border-b border-[color:var(--border-soft)] px-4 py-3">
         <div className="flex items-center gap-2">

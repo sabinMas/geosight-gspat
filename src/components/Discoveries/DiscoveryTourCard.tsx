@@ -12,7 +12,7 @@ import {
 } from "@/lib/lidar-discoveries";
 import { cn } from "@/lib/utils";
 
-const PHONE_BUTTON =
+const SMALL_CARD_BUTTON =
   "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--foreground)] hover:bg-[var(--surface-soft)]";
 
 interface DiscoveryTourCardProps {
@@ -44,7 +44,7 @@ export function DiscoveryTourCard({ onGo, onShownChange }: DiscoveryTourCardProp
   const [current, setCurrent] = useState<LidarDiscovery | null>(() =>
     discoveryById(searchParams.get(DISCOVERY_PARAM)),
   );
-  /** On a phone, "Look for" waits behind a tap so the card stays small. */
+  /** On a phone or a short window, "Look for" waits behind a tap so the card stays small. */
   const [lookForOpen, setLookForOpen] = useState(false);
   const cardRef = useRef<HTMLDivElement | null>(null);
 
@@ -94,11 +94,11 @@ export function DiscoveryTourCard({ onGo, onShownChange }: DiscoveryTourCardProp
       ref={cardRef}
       // On a phone it sits just above the brief sheet, and the sheet slides over it.
       // On a computer it sits above the location card, between the side panels.
-      className="pointer-events-auto fixed bottom-[calc(var(--phone-sheet-peek)+0.5rem)] left-1/2 z-[31] w-[min(26rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-2xl border border-[color:var(--border-soft)] bg-[var(--background-elevated)] p-2 text-sm text-[var(--foreground)] shadow-xl backdrop-blur lg:bottom-20 lg:left-[var(--map-left)] lg:right-[var(--map-right)] lg:z-40 lg:mx-auto lg:w-auto lg:max-w-2xl lg:translate-x-0 lg:p-4 xl:bottom-24"
+      className="pointer-events-auto fixed bottom-[calc(var(--phone-sheet-peek)+0.5rem)] left-1/2 z-[31] w-[min(26rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-2xl border border-[color:var(--border-soft)] bg-[var(--background-elevated)] p-2 text-sm text-[var(--foreground)] shadow-xl backdrop-blur lg:bottom-20 lg:left-[var(--map-left)] lg:right-[var(--map-right)] lg:z-40 lg:mx-auto lg:w-auto lg:max-w-2xl lg:translate-x-0 tall-desk:p-4 xl:bottom-24"
       role="region"
       aria-label="LiDAR discovery tour"
     >
-      <div className="flex items-center gap-1 lg:hidden">
+      <div className="flex items-center gap-1 tall-desk:hidden">
         <button
           type="button"
           onClick={() => setLookForOpen((open) => !open)}
@@ -108,20 +108,20 @@ export function DiscoveryTourCard({ onGo, onShownChange }: DiscoveryTourCardProp
         >
           <span className="block truncate font-semibold">{current.name}</span>
           <span className="block truncate text-xs text-[var(--muted-foreground)]">
-            {lookForOpen ? "Hide what to look for" : "Tap for what to look for"}
+            {lookForOpen ? "Hide what to look for" : "Show what to look for"}
           </span>
         </button>
-        <button type="button" onClick={() => go(-1)} aria-label="Previous discovery" className={PHONE_BUTTON}>
+        <button type="button" onClick={() => go(-1)} aria-label="Previous discovery" className={SMALL_CARD_BUTTON}>
           <ChevronLeft className="h-5 w-5" aria-hidden="true" />
         </button>
-        <button type="button" onClick={() => go(1)} aria-label="Next discovery" className={PHONE_BUTTON}>
+        <button type="button" onClick={() => go(1)} aria-label="Next discovery" className={SMALL_CARD_BUTTON}>
           <ChevronRight className="h-5 w-5" aria-hidden="true" />
         </button>
-        <button type="button" onClick={close} aria-label="Close the discovery tour" className={PHONE_BUTTON}>
+        <button type="button" onClick={close} aria-label="Close the discovery tour" className={SMALL_CARD_BUTTON}>
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
-      <div className="hidden items-start justify-between gap-3 lg:flex">
+      <div className="hidden items-start justify-between gap-3 tall-desk:flex">
         <div className="min-w-0">
           <div className="text-xs uppercase tracking-wide text-[var(--muted-foreground)]">
             LiDAR discovery {index + 1} of {LIDAR_DISCOVERIES.length}
@@ -141,17 +141,17 @@ export function DiscoveryTourCard({ onGo, onShownChange }: DiscoveryTourCardProp
       <p
         id="discovery-look-for"
         className={cn(
-          "px-2 pb-1 leading-6 text-[var(--muted-foreground)] lg:mt-2 lg:block lg:p-0",
+          "px-2 pb-1 leading-6 text-[var(--muted-foreground)] tall-desk:mt-2 tall-desk:block tall-desk:p-0",
           !lookForOpen && "hidden",
         )}
       >
         <span className="font-semibold text-[var(--foreground)]">Look for: </span>
         {current.lookFor}{" "}
-        <a href="/discoveries" className="font-medium text-[var(--accent-text)] underline lg:hidden">
+        <a href="/discoveries" className="font-medium text-[var(--accent-text)] underline tall-desk:hidden">
           All places
         </a>
       </p>
-      <div className="mt-3 hidden items-center justify-between gap-2 lg:flex">
+      <div className="mt-3 hidden items-center justify-between gap-2 tall-desk:flex">
         <button
           type="button"
           onClick={() => go(-1)}

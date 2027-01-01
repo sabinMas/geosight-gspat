@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* A computer window tall enough for the full discovery card above the location
+   card. On a shorter one the map buttons would run into each other. */
+@custom-variant tall-desk {
+  @media (min-width: 1024px) and (min-height: 840px) {
+    @slot;
+  }
+}
+
 :root {
   color-scheme: light;
   /* Typography scale — 1 = default (16px base), 0.9 = small, 1.15 = large */
