@@ -554,6 +554,12 @@ export interface RegionalBroadbandBaselineResult extends BroadbandResultBase {
 
 export type BroadbandResult = AddressBroadbandResult | RegionalBroadbandBaselineResult;
 
+/**
+ * How the FEMA flood zone lookup went: a zone came back, FEMA answered with no
+ * zone here, FEMA couldn't be reached, or the spot is outside the US.
+ */
+export type FemaFloodCheck = "mapped" | "unmapped" | "failed" | "outside";
+
 export interface FloodZoneResult {
   floodZone: string;
   isSpecialFloodHazard: boolean;
@@ -564,7 +570,7 @@ export interface FloodZoneResult {
   peakDischargeCms?: number | null;
   /** GloFAS only: qualitative tier — "Low" | "Moderate" | "Significant" | "Major" */
   dischargeRiskLabel?: string | null;
-  /** FEMA SFHA only: Base Flood Elevation in feet above NAVD88 (from NFHL layer 17) */
+  /** FEMA SFHA only: elevation in feet on the nearest Base Flood Elevation line within about 500 m (NFHL layer 16) */
   baseFloodElevationFt?: number | null;
 }
 
@@ -677,6 +683,7 @@ export interface GeodataResult {
   };
   broadband: BroadbandResult | null;
   floodZone: FloodZoneResult | null;
+  femaFloodCheck?: FemaFloodCheck;
   streamGauges: StreamGaugeResult[];
   groundwater: GroundwaterSummary;
   soilProfile: SoilProfile | null;

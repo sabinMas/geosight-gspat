@@ -38,7 +38,8 @@ function parseNullableNumber(value: unknown) {
     return value;
   }
 
-  if (typeof value === "string") {
+  // A blank is "not reported". Number("") would call it 0.
+  if (typeof value === "string" && value.trim()) {
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : null;
   }
@@ -50,7 +51,12 @@ function parseNullableString(value: unknown) {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
 }
 
-function buildQuery({ lat, lng }: Coordinates) {
+/**
+ * One column that doesn't exist makes Soil Data Access reject the whole query,
+ * which left every soil field empty. Texture is not in chorizon: it is in
+ * chtexturegrp, where rvindicator marks the typical one for the layer.
+ */
+export function buildSoilQuery({ lat, lng }: Coordinates) {
   return `
 SELECT TOP 1
   mu.muname AS mapUnitName,
@@ -58,7 +64,7 @@ SELECT TOP 1
   c.hydgrpdcd AS hydrologicGroup,
   c.wtdepannmin AS depthToWaterTableCm,
   c.brockdepmin AS depthToBedrockCm,
-  hz.texturerv AS dominantTexture,
+  hz.texdesc AS dominantTexture,
   hz.kffact AS kFactor,
   c.aws050wta AS availableWaterStorageCm
 FROM sacatalog sc
@@ -66,9 +72,10 @@ INNER JOIN legend l ON sc.areasymbol = l.areasymbol
 INNER JOIN mapunit mu ON l.lkey = mu.lkey
 INNER JOIN muaggatt c ON mu.mukey = c.mukey
 OUTER APPLY (
-  SELECT TOP 1 ch.texturerv, ch.kffact
+  SELECT TOP 1 tg.texdesc, ch.kffact
   FROM component co
   INNER JOIN chorizon ch ON co.cokey = ch.cokey
+  LEFT JOIN chtexturegrp tg ON ch.chkey = tg.chkey AND tg.rvindicator = 'Yes'
   WHERE co.mukey = mu.mukey
   ORDER BY co.comppct_r DESC, ch.hzdept_r ASC
 ) hz
@@ -280,8 +287,9 @@ export async function getSoilProfile(coords: Coordinates): Promise<SoilProfile> 
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          query: buildQuery(coords),
-          format: "JSON",
+          query: buildSoilQuery(coords),
+          // Plain "JSON" sends the values with no column names.
+          format: "JSON+COLUMNNAME",
         }),
         next: { revalidate: 60 * 60 * 24 },
       },
@@ -289,6 +297,7 @@ export async function getSoilProfile(coords: Coordinates): Promise<SoilProfile> 
     );
 
     if (!response.ok) {
+      console.warn(`[soil] Soil Data Access answered HTTP ${response.status}`);
       return NULL_SOIL_PROFILE;
     }
 

@@ -1,4 +1,5 @@
 import { describeHeatSpots } from "@/lib/fire-detections";
+import { describeFlood, floodLevel } from "@/lib/flood-risk";
 import { GeodataResult, GdacsAlertSummary } from "@/types";
 
 export interface ResilienceDomain {
@@ -26,7 +27,7 @@ function scoreFlood(geodata: GeodataResult): ResilienceDomain {
       score: 50,
       weight,
       status: "unknown",
-      detail: "Flood zone data unavailable",
+      detail: describeFlood(geodata),
     };
   }
 
@@ -41,14 +42,14 @@ function scoreFlood(geodata: GeodataResult): ResilienceDomain {
     };
   }
 
-  if (floodZone.floodZone === "X") {
+  if (floodLevel(floodZone) === "low") {
     return {
       key: "flood",
       label: "Flood",
       score: 90,
       weight,
       status: "good",
-      detail: "Minimal flood hazard (Zone X)",
+      detail: `Outside FEMA's high-risk areas (Zone ${floodZone.floodZone})`,
     };
   }
 
@@ -58,7 +59,7 @@ function scoreFlood(geodata: GeodataResult): ResilienceDomain {
     score: 50,
     weight,
     status: "caution",
-    detail: "Moderate flood hazard zone",
+    detail: floodZone.label,
   };
 }
 

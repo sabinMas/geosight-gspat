@@ -1,5 +1,6 @@
 import { describeHeatSpots } from "@/lib/fire-detections";
 import { buildSourceMeta } from "@/lib/source-metadata";
+import { describeFlood, floodLevel } from "@/lib/flood-risk";
 import { formatDistanceKm, getNearestStreamGauge } from "@/lib/stream-gauges";
 import { DataTrend, GeodataResult } from "@/types";
 
@@ -237,12 +238,12 @@ export function buildLocationTrends(geodata: GeodataResult | null): DataTrend[] 
     {
       id: "trend-flood",
       label: "Flood zone",
-      value: floodZone?.floodZone ?? "Unavailable",
-      detail: floodZone?.label ?? "FEMA flood-zone data is not available for this point.",
+      value: floodZone?.source === "fema" ? floodZone.floodZone : "Unavailable",
+      detail: `${describeFlood(geodata)}.`,
       direction:
         floodZone?.isSpecialFloodHazard
           ? "watch"
-          : floodZone?.floodZone === "X"
+          : floodLevel(floodZone) === "low"
             ? "positive"
             : "neutral",
       source: geodata.sources.floodZone,

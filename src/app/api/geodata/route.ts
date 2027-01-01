@@ -15,6 +15,7 @@ import { getEPAHazards } from "@/lib/epa-envirofacts";
 import { getEEAIndustrialFacilities } from "@/lib/eea-industrial";
 import { fetchEurostatBroadbandBaseline } from "@/lib/eurostat";
 import { getFloodZone } from "@/lib/fema-flood";
+import { FEMA_GAP_TEXT } from "@/lib/flood-risk";
 import { getFCCBroadband } from "@/lib/fcc-broadband";
 import { toBoundingBox } from "@/lib/geospatial";
 import { calculateDistanceKm } from "@/lib/nearby-places";
@@ -490,6 +491,9 @@ export async function GET(request: NextRequest) {
             incomeReferenceYear: null,
             incomeDefinition: null,
           };
+    const floodLookup = floodZoneResult.status === "fulfilled" ? floodZoneResult.value : null;
+    const floodZoneData = floodLookup?.result ?? null;
+    const femaFloodCheck = floodLookup?.fema ?? (isUsPoint ? "failed" : "outside");
     const climateHistory =
       climateHistoryResult.status === "fulfilled" ? climateHistoryResult.value : null;
     const eurostatBroadband =
@@ -579,7 +583,8 @@ export async function GET(request: NextRequest) {
               commercialCount: null,
             },
       broadband: broadbandData,
-      floodZone: floodZoneResult.status === "fulfilled" ? floodZoneResult.value : null,
+      floodZone: floodZoneData,
+      femaFloodCheck,
       streamGauges,
       groundwater:
         groundwaterResult.status === "fulfilled"
@@ -831,11 +836,11 @@ export async function GET(request: NextRequest) {
       floodZone: buildRegistryAwareSourceMeta({
         id: "flood-zone",
         label:
-          floodZoneResult.status === "fulfilled" && floodZoneResult.value?.source === "glofas"
+          floodZoneData?.source === "glofas"
             ? "River discharge forecast"
             : "Flood zone",
         provider:
-          floodZoneResult.status === "fulfilled" && floodZoneResult.value?.source === "glofas"
+          floodZoneData?.source === "glofas"
             ? "GloFAS via Open-Meteo"
             : "FEMA NFHL",
         domain: "hazards",
@@ -843,30 +848,26 @@ export async function GET(request: NextRequest) {
         // In the US a GloFAS fallback means FEMA returned nothing, so the
         // flood-zone row itself is limited even though the forecast is live.
         status:
-          floodZoneResult.status === "fulfilled" && floodZoneResult.value
-            ? floodZoneResult.value.source === "glofas" && registryContext.countryCode === "US"
-              ? "limited"
-              : "live"
-            : "limited",
+          femaFloodCheck === "mapped" || (femaFloodCheck === "outside" && floodZoneData) ? "live" : "limited",
         note:
-          floodZoneResult.status === "fulfilled" &&
-          floodZoneResult.value?.source === "glofas" &&
-          registryContext.countryCode === "US"
-            ? "FEMA did not return a flood-zone designation here. The river discharge forecast below is not a flood zone."
-            : undefined,
+          femaFloodCheck === "failed"
+            ? `${FEMA_GAP_TEXT.failed} just now. Check FEMA's Flood Map Service Center.`
+            : femaFloodCheck === "unmapped"
+              ? `${FEMA_GAP_TEXT.unmapped}. That doesn't mean it can't flood.`
+              : undefined,
         lastUpdated: now,
         freshness:
-          floodZoneResult.status === "fulfilled" && floodZoneResult.value?.source === "glofas"
+          floodZoneData?.source === "glofas"
             ? "7-day ensemble forecast — refreshed every 6 hours"
-            : "Cached up to 24 hours",
+            : "Cached up to 1 hour",
         coverage:
-          floodZoneResult.status === "fulfilled" && floodZoneResult.value?.source === "glofas"
+          floodZoneData?.source === "glofas"
             ? "Global (~10 km resolution, river channels only)"
             : "United States only",
         confidence:
-          floodZoneResult.status === "fulfilled" && floodZoneResult.value?.source === "glofas"
+          floodZoneData?.source === "glofas"
             ? "GloFAS river-discharge forecast — hydrological context only, not a regulatory flood zone. Meaningful near rivers; may be zero in areas without modelled channels."
-            : floodZoneResult.status === "fulfilled" && floodZoneResult.value
+            : floodZoneData
               ? "Direct FEMA flood-zone designation at or immediately around the selected point."
               : "FEMA did not return a flood-zone designation for this point.",
       }),
@@ -1186,7 +1187,9 @@ export async function GET(request: NextRequest) {
         infrastructure: infrastructureResult,
         climate: climateResult,
         earthquakes: hazardResult,
-        "flood zone": floodZoneResult,
+        // A FEMA error is caught inside the lookup, but must not be kept for the hour.
+        "flood zone":
+          femaFloodCheck === "failed" ? { status: "rejected", reason: "FEMA did not answer" } : floodZoneResult,
         "terrain derivatives": terrainDerivativesResult,
       },
       ["infrastructure", "climate", "earthquakes", "flood zone", "terrain derivatives"],

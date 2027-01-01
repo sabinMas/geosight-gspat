@@ -1,3 +1,4 @@
+import { describeFlood } from "@/lib/flood-risk";
 import { fetchNearbyPlaces } from "@/lib/overpass";
 import { calculateDistanceKm } from "@/lib/nearby-places";
 import { EXTERNAL_TIMEOUTS, fetchWithTimeout } from "@/lib/network";
@@ -316,7 +317,7 @@ function buildRegionHighlights(profile: MissionProfile, geodata: GeodataResult, 
     case "home-buying":
       return [
         `${geodata.amenities.schoolCount ?? 0} schools mapped`,
-        geodata.floodZone?.label ?? "Flood context unavailable",
+        describeFlood(geodata),
         geodata.climate.airQualityIndex !== null && geodata.climate.airQualityIndex !== undefined
           ? `AQI ${geodata.climate.airQualityIndex}`
           : "AQI unavailable",
@@ -324,7 +325,7 @@ function buildRegionHighlights(profile: MissionProfile, geodata: GeodataResult, 
     case "site-development":
       return [
         `${geodata.amenities.schoolCount ?? 0} schools mapped`,
-        geodata.floodZone?.label ?? "Flood context unavailable",
+        describeFlood(geodata),
         geodata.climate.airQualityIndex !== null && geodata.climate.airQualityIndex !== undefined
           ? `AQI ${geodata.climate.airQualityIndex}`
           : "AQI unavailable",
