@@ -30,7 +30,8 @@ export function checkWeatherAlerts(geodata: GeodataResult, now: Date = new Date(
   const active = (geodata.weatherAlerts?.alerts ?? []).filter((alert) => !isAlertOver(alert, now));
   if (active.length > 0) return { state: "active", alerts: active };
   if (source?.status === "unavailable") return { state: "outside" };
-  if (!geodata.weatherAlerts) return { state: "unchecked" };
+  // "limited" with a summary means an earlier check worked and the latest one didn't.
+  if (!geodata.weatherAlerts || source?.status === "limited") return { state: "unchecked" };
   const checkedAt = Date.parse(source?.lastUpdated ?? "");
   if (Number.isFinite(checkedAt) && now.getTime() - checkedAt > ALERT_CHECK_MAX_AGE_MS) {
     return { state: "unchecked" };

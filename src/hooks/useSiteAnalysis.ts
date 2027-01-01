@@ -8,6 +8,8 @@ import { DEFAULT_GLOBE_VIEW } from "@/lib/starter-regions";
 import { describeSavedAge, findSavedBrief, roundCoordinate, saveBrief } from "@/lib/offline-briefs";
 import { fetchFieldAccess, mergeFieldAccess, needsFieldAccess } from "@/lib/field-access";
 import { fetchDeviceWeather, mergeDeviceWeather, needsDeviceWeather } from "@/lib/weather-fallback";
+import { useFreshAlerts } from "@/hooks/useFreshAlerts";
+import { needsFreshAlerts } from "@/lib/fresh-alerts";
 import { withFreshWeather } from "@/lib/weather-freshness";
 import {
   fetchLidarTerrain,
@@ -342,6 +344,26 @@ export function useSiteAnalysis(coords: Coordinates, profile: MissionProfile, re
         setLandFailedKey(requestKey);
       });
   }, [geodata, online, savedBriefAt, coords.lat, coords.lng]);
+
+  // The brief can be an hour old, so weather alerts are checked on their own.
+  useFreshAlerts({
+    lat: roundCoordinate(coords.lat),
+    lng: roundCoordinate(coords.lng),
+    enabled: online && savedBriefAt === null && needsFreshAlerts(geodata),
+    apply: (change) => {
+      const requestKey = `${roundCoordinate(coords.lat)}:${roundCoordinate(coords.lng)}`;
+      const cached = geodataCache.get(requestKey);
+      if (cached) {
+        const merged = change(cached.data);
+        geodataCache.set(requestKey, { data: merged, cachedAt: cached.cachedAt });
+        // Keep the brief's own age: only the alerts are newer.
+        saveBrief(coords.lat, coords.lng, merged, undefined, cached.cachedAt);
+      }
+      if (lastRequestKeyRef.current === requestKey) {
+        setGeodata((current) => (current ? change(current) : current));
+      }
+    },
+  });
 
   useEffect(() => {
     if (!geodata) {
