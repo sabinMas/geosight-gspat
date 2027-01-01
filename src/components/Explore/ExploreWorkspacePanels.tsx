@@ -298,6 +298,7 @@ export function ExplorePrimaryPanel({
         lng={state.selectedPoint.lng}
         profile={state.activeProfile}
         siteScore={data.siteScore}
+        savedBriefAt={data.savedBriefAt}
         onSaveSite={onSaveCurrentSite}
         onOpenSources={() => onOpenCard("source-awareness")}
         showCompareCta={data.showComparePrompt}
@@ -397,7 +398,7 @@ export function ExploreWorkspacePanel({
             <CardTitle>Comparison</CardTitle>
           </CardHeader>
           <CardContent className="text-sm leading-6 text-[var(--muted-foreground)]">
-            Save two places to compare them side by side.
+            Save two places with the same lens to compare them side by side.
           </CardContent>
         </Card>
       );

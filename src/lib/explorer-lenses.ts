@@ -1,3 +1,4 @@
+import { normalizeProfileId, toPublicLensId } from "@/lib/lenses";
 import type { WorkspaceCardId } from "@/types";
 
 export interface ExplorerLens {
@@ -153,4 +154,44 @@ export function getExplorerLensById(id: string): ExplorerLens | undefined {
 /** The name to show: the lens's when one is on, else the older profile's. */
 export function lensNameFor(lensId: string | null | undefined, profileName: string): string {
   return (lensId && getExplorerLensById(lensId)?.label) || profileName;
+}
+
+/** In a link, says the older lens in `profile` was picked on purpose. */
+export const OLDER_LENS_PARAM = "older";
+
+/**
+ * What a link or a saved project opens with. A lens decides its own profile.
+ * With no lens, the two profiles that Discover and Trail run on open as those,
+ * unless somebody picked the older one on purpose.
+ */
+export function openingLens({
+  lens,
+  profile,
+  keepProfile = false,
+}: {
+  lens?: string | null;
+  profile?: string | null;
+  keepProfile?: boolean;
+}): { lensId?: string; profileId?: string } {
+  const named = lens ? getExplorerLensById(lens) : undefined;
+  if (named) return { lensId: named.id, profileId: named.profileId };
+  // Older links also wrote the hiking profile as a lens.
+  const profileId: string | undefined = normalizeProfileId(profile ?? toPublicLensId(lens));
+  if (keepProfile) return { profileId };
+  if (!profileId || profileId === "field-research") return openingLens({ lens: "general-explore" });
+  if (profileId === "hiking") return openingLens({ lens: "trail-scout" });
+  return { profileId };
+}
+
+/** The page's link with this lens, or this older profile, in place of the one it had. */
+export function withLensInLink(search: string, chosen: { lensId: string } | { olderProfileId: string }): string {
+  const params = new URLSearchParams(search);
+  for (const name of ["lens", "profile", OLDER_LENS_PARAM]) params.delete(name);
+  if ("lensId" in chosen) {
+    params.set("lens", chosen.lensId);
+  } else {
+    params.set("profile", chosen.olderProfileId);
+    params.set(OLDER_LENS_PARAM, "1");
+  }
+  return `?${params.toString()}`;
 }

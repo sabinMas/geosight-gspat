@@ -253,11 +253,12 @@ export function useExploreState(init: ExploreInitParams): ExploreState {
     (mode: AppMode) => {
       appModeRef.current = mode;
       setAppModeState(mode);
-      const params = new URLSearchParams(searchParams.toString());
+      // The address bar, not searchParams: picking a lens changes only the first.
+      const params = new URLSearchParams(window.location.search);
       params.set("mode", mode);
       router.replace(`${pathname}?${params.toString()}`, { scroll: false });
     },
-    [pathname, router, searchParams],
+    [pathname, router],
   );
 
   const [activeProfile, setActiveProfile] = useState<MissionProfile>(() =>
@@ -735,7 +736,7 @@ export function useExploreState(init: ExploreInitParams): ExploreState {
     }
 
     shapesUrlSyncTimeoutRef.current = window.setTimeout(() => {
-      const params = new URLSearchParams(searchParams.toString());
+      const params = new URLSearchParams(window.location.search);
       if (nextShapesParam) {
         params.set("shapes", nextShapesParam);
       } else {

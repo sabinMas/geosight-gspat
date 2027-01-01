@@ -40,6 +40,11 @@ function trimDetail(detail: string, maxLength: number = 110) {
   return shortened.endsWith(".") ? shortened : `${shortened}`;
 }
 
+/** What to say about the part of the score that has no direct measurement behind it. */
+export function describeStandIn(proxyWeight: number): string {
+  return `${Math.round(proxyWeight * 100)}% of the score is a rough stand-in, not a direct measure of what it's named for.`;
+}
+
 /** The factors that had data, with what each adds. Ones without data add and cost nothing. */
 export function rankFactorInsights(score: SiteScore | null): RankedFactorInsight[] {
   if (!score) {
@@ -100,7 +105,7 @@ function buildSummaryFromScore(score: SiteScore, ranked: RankedFactorInsight[]) 
   )}. What helps most: ${formatFactorPhrase(strongest)}.`;
 }
 
-function buildTrustNotes(geodata: GeodataResult | null, ranked: RankedFactorInsight[]) {
+function buildTrustNotes(geodata: GeodataResult | null, ranked: RankedFactorInsight[], saved: boolean) {
   if (!geodata) {
     return [];
   }
@@ -115,10 +120,11 @@ function buildTrustNotes(geodata: GeodataResult | null, ranked: RankedFactorInsi
     .filter((factor) => factor.evidenceKind === "proxy")
     .reduce((total, factor) => total + factor.weight, 0);
 
+  const when = saved ? " when this was saved" : "";
   const notes = [
     derivedCount > 0
-      ? `${liveCount} live sources answered, and ${derivedCount} readings were worked out from them.`
-      : `${liveCount} live sources answered.`,
+      ? `${liveCount} live sources answered${when}, and ${derivedCount} readings were worked out from them.`
+      : `${liveCount} live sources answered${when}.`,
   ];
 
   if (limitedCount > 0 || unavailableCount > 0) {
@@ -128,9 +134,7 @@ function buildTrustNotes(geodata: GeodataResult | null, ranked: RankedFactorInsi
   }
 
   if (proxyWeight >= 0.3) {
-    notes.push(
-      `${Math.round(proxyWeight * 100)}% of the score is estimated. Good for comparing places, but nobody measured it.`,
-    );
+    notes.push(describeStandIn(proxyWeight));
   }
 
   return notes;
@@ -143,8 +147,10 @@ export function buildAnalysisOverview(args: {
   locationName: string;
   loading: boolean;
   error: string | null;
+  /** The brief is a copy saved on this device, not a fresh answer. */
+  saved?: boolean;
 }): AnalysisOverview {
-  const { geodata, score, locationName, loading, error } = args;
+  const { geodata, score, locationName, loading, error, saved = false } = args;
 
   if (!geodata && loading) {
     return {
@@ -197,7 +203,7 @@ export function buildAnalysisOverview(args: {
     .filter((factor) => factor.evidenceKind === "proxy")
     .reduce((total, factor) => total + factor.weight, 0);
 
-  const tone = error?.toLowerCase().includes("cached")
+  const tone = saved || error?.toLowerCase().includes("cached")
     ? "cached"
     : unavailableCount > 0 || limitedCount > 1
       ? "partial"
@@ -241,7 +247,7 @@ export function buildAnalysisOverview(args: {
       : `The readings for ${locationName} are in, but too little came back to give it a score.`,
     statusDetail:
       tone === "cached"
-        ? "The sources took too long, so these are the last readings that loaded."
+        ? "New readings couldn't be loaded, so these are the last ones that were."
         : tone === "partial"
           ? `${limitedCount + unavailableCount} sources gave little or nothing here, so this only covers what could be checked.`
           : tone === "estimated"
@@ -250,7 +256,7 @@ export function buildAnalysisOverview(args: {
     strengths,
     watchouts,
     dataGaps,
-    trustNotes: buildTrustNotes(geodata, ranked),
+    trustNotes: buildTrustNotes(geodata, ranked, saved),
     nextSteps: [
       "Open Why this score to see what helped and what hurt.",
       "Open Where this comes from to see how fresh the readings are.",

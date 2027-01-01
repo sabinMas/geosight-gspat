@@ -62,42 +62,44 @@ export function HazardCard({ geodata }: HazardCardProps) {
 
   return (
     <WorkspaceCardShell eyebrow="Hazards" title="Risk snapshot">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <HazardMetric
-            label="Seismic activity"
-            value={
-              hazards?.earthquakeCount30d === null || hazards?.earthquakeCount30d === undefined
-                ? "Unavailable"
-                : `${hazards.earthquakeCount30d} events`
-            }
-            detail={`Strongest ${
-              hazards?.strongestEarthquakeMagnitude30d === null ||
-              hazards?.strongestEarthquakeMagnitude30d === undefined
-                ? "magnitude unavailable"
-                : `M${hazards.strongestEarthquakeMagnitude30d.toFixed(1)}`
-            }; nearest ${
-              hazards?.nearestEarthquakeKm === null || hazards?.nearestEarthquakeKm === undefined
-                ? "distance unavailable"
-                : `${formatDistance(hazards.nearestEarthquakeKm, units)} away`
-            }.`}
-          />
-          <HazardMetric
-            label="Fire heat spots"
-            value={heatSpots?.value ?? "Unavailable"}
-            detail={
-              heatSpots
-                ? `${heatSpots.detail}${heatSpots.count > 0 ? ` ${HEAT_SPOT_NOTE}` : ""}`
-                : "Couldn't check NASA's fire satellites just now."
-            }
-          />
-          <HazardMetric
-            label="Weather and alerts"
-            value={weatherRisk.value}
-            detail={weatherRisk.detail}
-          />
+        <div className="@container">
+          <div className="grid gap-3 @md:grid-cols-2 @2xl:grid-cols-3">
+            <HazardMetric
+              label="Seismic activity"
+              value={
+                hazards?.earthquakeCount30d === null || hazards?.earthquakeCount30d === undefined
+                  ? "Unavailable"
+                  : `${hazards.earthquakeCount30d} events`
+              }
+              detail={`Strongest ${
+                hazards?.strongestEarthquakeMagnitude30d === null ||
+                hazards?.strongestEarthquakeMagnitude30d === undefined
+                  ? "magnitude unavailable"
+                  : `M${hazards.strongestEarthquakeMagnitude30d.toFixed(1)}`
+              }; nearest ${
+                hazards?.nearestEarthquakeKm === null || hazards?.nearestEarthquakeKm === undefined
+                  ? "distance unavailable"
+                  : `${formatDistance(hazards.nearestEarthquakeKm, units)} away`
+              }.`}
+            />
+            <HazardMetric
+              label="Fire heat spots"
+              value={heatSpots?.value ?? "Unavailable"}
+              detail={
+                heatSpots
+                  ? `${heatSpots.detail}${heatSpots.count > 0 ? ` ${HEAT_SPOT_NOTE}` : ""}`
+                  : "Couldn't check NASA's fire satellites just now."
+              }
+            />
+            <HazardMetric
+              label="Weather and alerts"
+              value={weatherRisk.value}
+              detail={weatherRisk.detail}
+            />
+          </div>
         </div>
 
-        <div className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4">
+        <div className="@container rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4">
           <div className="eyebrow">Disasters worldwide</div>
           {gdacsAlerts ? (
             <>
@@ -112,7 +114,7 @@ export function HazardCard({ geodata }: HazardCardProps) {
                 {formatAlertDistance(gdacsAlerts, units)}
               </div>
 
-              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="mt-4 grid gap-3 @md:grid-cols-2 @2xl:grid-cols-3">
                 <HazardMetric
                   label="Active worldwide"
                   value={`${gdacsAlerts.totalCurrentAlerts}`}

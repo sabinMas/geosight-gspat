@@ -76,8 +76,12 @@ import { SearchBar } from "@/components/Shell/SearchBar";
 import { Sidebar } from "@/components/Shell/Sidebar";
 import { isExplorerMode } from "@/lib/app-mode";
 import { WALKTHROUGH_STEPS } from "@/lib/demos/walkthrough";
-import { EXPLORER_LENSES, getExplorerLensById, lensNameFor } from "@/lib/explorer-lenses";
-import { toLensParam } from "@/lib/lenses";
+import {
+  EXPLORER_LENSES,
+  getExplorerLensById,
+  lensNameFor,
+  withLensInLink,
+} from "@/lib/explorer-lenses";
 import { ClientErrorBoundary } from "@/components/ui/client-error-boundary";
 import { NoMapNotice } from "@/components/Globe/NoMapNotice";
 import { browserSupportsWebGL } from "@/lib/webgl";
@@ -112,7 +116,7 @@ import {
 } from "@/lib/project";
 import { DISCOVERY_PARAM, discoveryById } from "@/lib/lidar-discoveries";
 import { getProfileById, PROFILES } from "@/lib/profiles";
-import { shortPlaceName } from "@/lib/saved-places";
+import { compareNotice, shortPlaceName } from "@/lib/saved-places";
 import { formatHeight, unitsFor } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { cardLabel, cardSummary } from "@/lib/workspace-cards";
@@ -474,10 +478,8 @@ export function ExploreWorkspace() {
       setActiveLensId(lens.id);
       setActiveProfile(getProfileById(lens.profileId));
 
-      const params = new URLSearchParams(window.location.search);
-      params.set("lens", lens.id);
-      params.delete("profile");
-      window.history.replaceState(window.history.state, "", `?${params.toString()}`);
+      const link = withLensInLink(window.location.search, { lensId: lens.id });
+      window.history.replaceState(window.history.state, "", link);
     },
     [setActiveLensId, setActiveProfile],
   );
@@ -485,13 +487,11 @@ export function ExploreWorkspace() {
   /** Turns on one of the older profiles, which takes the lens off. */
   const selectOlderLens = useCallback(
     (profile: MissionProfile) => {
-      setActiveLensId(toLensParam(profile.id) ?? null);
+      setActiveLensId(null);
       setActiveProfile(profile);
 
-      const params = new URLSearchParams(window.location.search);
-      params.set("profile", profile.id);
-      params.delete("lens");
-      window.history.replaceState(window.history.state, "", `?${params.toString()}`);
+      const link = withLensInLink(window.location.search, { olderProfileId: profile.id });
+      window.history.replaceState(window.history.state, "", link);
     },
     [setActiveLensId, setActiveProfile],
   );
@@ -547,25 +547,21 @@ export function ExploreWorkspace() {
     visibility,
   ]);
 
-  const savedCount = data.sites.length;
+  const savedCount = data.allSites.length;
+  const whyNoCompare = compareNotice(data.sites.length, savedCount);
   const handleCompare = useCallback(() => {
-    if (savedCount >= 2) {
+    if (!whyNoCompare) {
       openCard("compare");
       return;
     }
-    setWorkspaceNotice({
-      tone: "info",
-      message:
-        savedCount === 0
-          ? "Save this place first, then search for a second one to compare."
-          : "Search for one more place and save it to compare the two.",
-    });
+    setWorkspaceNotice({ tone: "info", message: whyNoCompare });
+    if (savedCount >= 2) return;
     const searchInput = document.querySelector<HTMLInputElement>(
       '[data-walkthrough="search-bar"] input',
     );
     searchInput?.focus();
     searchInput?.select();
-  }, [openCard, savedCount]);
+  }, [openCard, savedCount, whyNoCompare]);
 
   // Register so the floating "Ask GeoSight" button in AgentPanel opens the
   // real Cerebras-backed chat card instead of the deterministic geo-analyst agent.
@@ -575,6 +571,10 @@ export function ExploreWorkspace() {
       setDesktopRightPanelOpen(true);
       data.setActivePrimaryCardId("chat");
       if (data.shellMode !== "guided") setShellMode("guided");
+      // The Ask button goes away once the chat shows, so focus moves to the question.
+      window.requestAnimationFrame(() => {
+        document.querySelector<HTMLElement>("#evidence-panel textarea")?.focus();
+      });
     });
   }, [registerOpenChat, data.setActivePrimaryCardId, data.shellMode, setShellMode]);
 
@@ -733,6 +733,13 @@ export function ExploreWorkspace() {
     (project: GeoSightProject) => {
       const restored = deserializeProject(project);
 
+      const link = withLensInLink(
+        window.location.search,
+        restored.activeLensId
+          ? { lensId: restored.activeLensId }
+          : { olderProfileId: restored.activeProfileId },
+      );
+      window.history.replaceState(window.history.state, "", link);
       state.applyProjectState({
         appMode: restored.appMode,
         activeProfileId: restored.activeProfileId,
@@ -1374,10 +1381,7 @@ export function ExploreWorkspace() {
       {
         id: "action-compare",
         label: "Compare saved places",
-        description:
-          data.sites.length >= 2
-            ? "See them side by side."
-            : "Save two places first.",
+        description: whyNoCompare ?? "See them side by side.",
         section: "Actions",
         Icon: Plus,
         keywords: "compare saved sites shortlist",
@@ -1430,7 +1434,7 @@ export function ExploreWorkspace() {
       },
       {
         id: "action-view-saved",
-        label: `View saved places${data.sites.length > 0 ? ` (${data.sites.length})` : ""}`,
+        label: `View saved places${savedCount > 0 ? ` (${savedCount})` : ""}`,
         description: "Everything you saved.",
         section: "Actions",
         Icon: Bookmark,
@@ -1571,7 +1575,8 @@ export function ExploreWorkspace() {
     data.geodata,
     data.reportLoading,
     data.siteScore,
-    data.sites.length,
+    savedCount,
+    whyNoCompare,
     state.drawnShapes.length,
     state.globeRotateMode,
     state.locationReady,
@@ -1634,7 +1639,7 @@ export function ExploreWorkspace() {
           handleOpenLibraryMode();
           return;
         case "action-compare":
-          openCard("compare");
+          handleCompare();
           return;
         case "action-generate-report":
           handleGenerateReport();
@@ -1703,6 +1708,7 @@ export function ExploreWorkspace() {
       data,
       flatMap,
       sayNeedsGlobe,
+      handleCompare,
       handleCopyLink,
       handleCapturePng,
       handleExportBundle,
@@ -2000,7 +2006,7 @@ export function ExploreWorkspace() {
           <span className="text-sm font-semibold text-[var(--foreground)]">GeoSight</span>
         </Link>
 
-        {/* Active profile pill, for older links that open without a lens */}
+        {/* The older lens in use, when none of the three is on */}
         <span className={cn("hidden shrink-0 cursor-default select-none rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-2.5 py-0.5 text-xs text-[var(--muted-foreground)] pointer-events-none", !lensOn && "xl:inline")}>
           {state.activeProfile.name}
         </span>
@@ -2009,16 +2015,8 @@ export function ExploreWorkspace() {
         {inExplorer && state.activeLensId && (() => {
           const lens = getExplorerLensById(state.activeLensId);
           return lens ? (
-            <span className="hidden shrink-0 items-center gap-1.5 rounded-full border border-[color:var(--accent-strong)] bg-[var(--accent-soft)] pl-3 pr-1.5 py-1 text-xs uppercase tracking-[0.18em] text-[var(--accent-foreground)] cursor-default select-none xl:inline-flex">
+            <span className="hidden shrink-0 items-center gap-1.5 rounded-full border border-[color:var(--accent-strong)] bg-[var(--accent-soft)] px-3 py-1 text-xs uppercase tracking-[0.18em] text-[var(--accent-foreground)] cursor-default select-none xl:inline-flex">
               {lens.label}
-              <button
-                type="button"
-                onClick={() => state.setActiveLensId(null)}
-                className="flex h-4 w-4 items-center justify-center rounded-full transition hover:bg-[color:var(--accent-strong)]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
-                aria-label="Clear lens filter"
-              >
-                <X className="h-2.5 w-2.5" />
-              </button>
             </span>
           ) : null;
         })()}
@@ -2053,15 +2051,15 @@ export function ExploreWorkspace() {
           <Link href="/saved" title="Saved places" aria-label="Saved places" className={HEADER_BUTTON}>
             <Bookmark className="h-3.5 w-3.5 shrink-0" />
             <span className="hidden xl:inline">Saved</span>
-            {data.sites.length > 0 ? <span className="tabular-nums">{data.sites.length}</span> : null}
+            {savedCount > 0 ? <span className="tabular-nums">{savedCount}</span> : null}
           </Link>
           <button
             type="button"
             onClick={handleCompare}
             title={
-              data.sites.length >= 2
-                ? `Compare your ${data.sites.length} saved places side by side`
-                : "Save two places to compare them"
+              whyNoCompare
+                ? "Save two places with the same lens to compare them"
+                : `Compare your ${data.sites.length} places saved with this lens side by side`
             }
             aria-label="Compare saved places"
             className={HEADER_BUTTON}
@@ -2567,7 +2565,7 @@ export function ExploreWorkspace() {
                   onClick={handleGenerateReport}
                 >
                   <FileText className="mr-1.5 h-3 w-3" />
-                  {data.reportLoading ? "Building…" : "Report"}
+                  {data.reportLoading ? "Writing…" : "Report"}
                 </Button>
                 <button
                   type="button"
@@ -2642,13 +2640,14 @@ export function ExploreWorkspace() {
               locationName={state.selectedLocationName}
               loading={data.loading}
               error={data.error}
+              saved={data.savedBriefAt !== null}
               onOpenFactorBreakdown={() => openCard("factor-breakdown")}
               onOpenSources={() => openCard("source-awareness")}
               lensLabel={state.activeLensId ? getExplorerLensById(state.activeLensId)?.label : undefined}
             />
           ) : (
             <span className="text-sm text-[var(--muted-foreground)]">
-              Search a location to begin analysis
+              Search for a place to start
             </span>
           )}
         </div>
@@ -2664,7 +2663,7 @@ export function ExploreWorkspace() {
           >
           <FileText className="mr-1.5 h-3.5 w-3.5" />
           <span className="hidden sm:inline">
-            {data.reportLoading ? "Building…" : "Generate report"}
+            {data.reportLoading ? "Writing…" : "Write a report"}
           </span>
           <span className="sm:hidden">Report</span>
           </Button>
@@ -2696,8 +2695,8 @@ export function ExploreWorkspace() {
           className={cn(
             "fixed bottom-20 left-1/2 z-50 -translate-x-1/2 lg:left-[calc((100vw+var(--map-left)-var(--map-right))/2)] rounded-full border px-4 py-2 text-sm backdrop-blur-sm",
             workspaceNotice.tone === "warning"
-              ? "border-[color:var(--warning-border)] bg-[var(--warning-soft)] text-[var(--warning-foreground)]"
-              : "border-[color:var(--accent-strong)] bg-[var(--accent-soft)] text-[var(--accent-foreground)]",
+              ? "border-[color:var(--warning-border)] bg-[var(--warning-solid)] text-[var(--warning-foreground)]"
+              : "border-[color:var(--accent-strong)] bg-[var(--background-elevated)] text-[var(--foreground)]",
           )}
           role="status"
           aria-live="polite"

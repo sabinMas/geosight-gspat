@@ -118,7 +118,7 @@ export function LegendPanel({
             <div>
               <div className="text-sm font-semibold text-[var(--foreground)]">Legend</div>
               <div className="text-xs text-[var(--muted-foreground)]">
-                Active map services, imports, and GeoSight overlays.
+                What&apos;s on the globe right now.
               </div>
             </div>
           </div>
@@ -128,7 +128,7 @@ export function LegendPanel({
               {visibleWmsLayers.length > 0 ? (
                 <div className="space-y-2">
                   <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
-                    Map Services
+                    Maps
                   </div>
                   {visibleWmsLayers.map((layer) => (
                     <div
@@ -152,7 +152,7 @@ export function LegendPanel({
               {visibleImportedLayers.length > 0 ? (
                 <div className="space-y-2">
                   <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
-                    Imported Layers
+                    Your files
                   </div>
                   {visibleImportedLayers.map((layer) => (
                     <div
@@ -182,7 +182,7 @@ export function LegendPanel({
 
               <div className="space-y-2">
                 <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
-                  GeoSight Overlays
+                  GeoSight layers
                 </div>
                 {overlayItems.map(({ id, label, active, Icon }) => (
                   <div
@@ -211,7 +211,7 @@ export function LegendPanel({
             </div>
           ) : (
             <div className="pt-4 text-sm text-[var(--muted-foreground)]">
-              Turn on overlays or add a layer to populate the legend.
+              Turn on a layer and it shows here.
             </div>
           )}
         </section>

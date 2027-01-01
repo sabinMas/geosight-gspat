@@ -15,6 +15,7 @@ import { SafeResponsiveContainer } from "@/components/ui/safe-responsive-contain
 import { WorkspaceCardShell } from "./WorkspaceCardShell";
 import { ClimateYearSummary } from "@/lib/climate-history";
 import { summarizeSourceTrust } from "@/lib/source-trust";
+import { formatRain, toRain, toTemp, unitsFor, type UnitSystem } from "@/lib/units";
 import { GeodataResult } from "@/types";
 
 interface ClimateHistoryCardProps {
@@ -89,13 +90,12 @@ function precipTrendDirection(summaries: ClimateYearSummary[]): TrendDirection {
   return "stable";
 }
 
-function formatTemp(value: number | null) {
-  return value === null ? "--" : `${value.toFixed(1)} C`;
+/** To a tenth, since ten years of change is often less than a degree. */
+function averageTemp(celsius: number | null, units: UnitSystem) {
+  return celsius === null ? "--" : `${toTemp(celsius, units).toFixed(1)}${units === "us" ? "°F" : "°C"}`;
 }
 
-function formatPrecip(value: number | null) {
-  return value === null ? "--" : `${Math.round(value)} mm`;
-}
+const tenth = (value: number) => Number(value.toFixed(1));
 
 export function ClimateHistoryCard({ geodata }: ClimateHistoryCardProps) {
   if (!geodata) {
@@ -143,6 +143,13 @@ export function ClimateHistoryCard({ geodata }: ClimateHistoryCardProps) {
     ? Math.round(recentSummaries.reduce((sum, s) => sum + s.totalPrecipitationMm, 0) / recentSummaries.length)
     : null;
 
+  const units = unitsFor(geodata.coordinates);
+  const years = climateHistory.summaries.map((summary) => ({
+    year: summary.year,
+    temp: tenth(toTemp(summary.avgTempC, units)),
+    rain: tenth(toRain(summary.totalPrecipitationMm, units)),
+  }));
+
   const tooltipStyle = {
     background: "#081221",
     border: "1px solid rgba(0,229,255,0.18)",
@@ -164,26 +171,26 @@ export function ClimateHistoryCard({ geodata }: ClimateHistoryCardProps) {
           </span>
         </div>
         <SafeResponsiveContainer className="h-52">
-          <LineChart data={climateHistory.summaries}>
+          <LineChart data={years}>
             <XAxis dataKey="year" stroke="#6b7d93" />
             <YAxis stroke="#6b7d93" />
             <Tooltip cursor={{ stroke: "rgba(255,255,255,0.08)" }} contentStyle={tooltipStyle} />
             <Line
               type="monotone"
-              dataKey="avgTempC"
+              dataKey="temp"
               stroke="#ff8a65"
               strokeWidth={3}
               dot={{ r: 3 }}
-              name="Avg temp (°C)"
+              name={units === "us" ? "Avg temp (°F)" : "Avg temp (°C)"}
             />
           </LineChart>
         </SafeResponsiveContainer>
         <div className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">
           2015–2019 avg:{" "}
-          <span className="text-[var(--foreground)]">{formatTemp(climateHistory.baselineAvgTempC)}</span>
+          <span className="text-[var(--foreground)]">{averageTemp(climateHistory.baselineAvgTempC, units)}</span>
           {" · "}
           2020–2024 avg:{" "}
-          <span className="text-[var(--foreground)]">{formatTemp(climateHistory.recentAvgTempC)}</span>
+          <span className="text-[var(--foreground)]">{averageTemp(climateHistory.recentAvgTempC, units)}</span>
         </div>
       </div>
 
@@ -200,23 +207,23 @@ export function ClimateHistoryCard({ geodata }: ClimateHistoryCardProps) {
           </span>
         </div>
         <SafeResponsiveContainer className="h-36">
-          <BarChart data={climateHistory.summaries}>
+          <BarChart data={years}>
             <XAxis dataKey="year" stroke="#6b7d93" />
             <YAxis stroke="#6b7d93" />
             <Tooltip
               cursor={{ fill: "rgba(255,255,255,0.04)" }}
               contentStyle={tooltipStyle}
             />
-            <Bar dataKey="totalPrecipitationMm" fill="#38bdf8" name="Annual precip (mm)" />
+            <Bar dataKey="rain" fill="#38bdf8" name={units === "us" ? "Rain and snow (in)" : "Rain and snow (mm)"} />
           </BarChart>
         </SafeResponsiveContainer>
         {baselinePrecipMm !== null && recentPrecipMm !== null ? (
           <div className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">
             2015–2019 avg:{" "}
-            <span className="text-[var(--foreground)]">{formatPrecip(baselinePrecipMm)}</span>
+            <span className="text-[var(--foreground)]">{formatRain(baselinePrecipMm, units)}</span>
             {" · "}
             2020–2024 avg:{" "}
-            <span className="text-[var(--foreground)]">{formatPrecip(recentPrecipMm)}</span>
+            <span className="text-[var(--foreground)]">{formatRain(recentPrecipMm, units)}</span>
           </div>
         ) : null}
       </div>

@@ -850,7 +850,7 @@ export function MapLibreMap({
         {panelOpen ? (
           <div
             id="lidar-layer-panel"
-            className="pointer-events-auto max-h-[calc(100dvh-12rem)] lg:max-h-[calc(100dvh-16.5rem)] w-[min(18rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-panel)] p-3 text-sm text-[var(--foreground)] shadow-xl backdrop-blur"
+            className="pointer-events-auto max-h-[calc(100dvh-12rem)] lg:max-h-[calc(100dvh-20rem-var(--map-tour-card))] w-[min(18rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-panel)] p-3 text-sm text-[var(--foreground)] shadow-xl backdrop-blur"
           >
             <ul className="space-y-1">
               {LIDAR_OVERLAYS.map((overlay) => (

@@ -58,5 +58,5 @@ export function useSavedSites(activeProfileId: string) {
     [allSites, normalizedProfileId],
   );
 
-  return { sites, addSite, setSites: setSitesForProfile, isSyncing: false };
+  return { sites, allSites, addSite, setSites: setSitesForProfile, isSyncing: false };
 }

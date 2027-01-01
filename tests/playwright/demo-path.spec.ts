@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { DEMO_SCENARIOS, demoStepsFor } from "@/lib/demo-scenarios";
-import { LIDAR_DISCOVERIES } from "@/lib/lidar-discoveries";
-import { answerBriefs } from "./phone-fixtures";
+import { discoveryHref, LIDAR_DISCOVERIES } from "@/lib/lidar-discoveries";
+import { answerBriefs, briefFixture } from "./phone-fixtures";
 
 // The 60-second demo path: the demos page, then the Franklin tour, step by
 // step, on the 3D globe and on the 2D map.
@@ -148,6 +148,40 @@ test.describe("map controls on a computer", () => {
     });
   }
 
+  for (const view of ["3d", "2d"] as const) {
+    test(`a discovery card leaves the ${view.toUpperCase()} map's buttons and panels in reach`, async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await page.goto(discoveryHref(LIDAR_DISCOVERIES[0], view));
+      const card = page.getByRole("region", { name: "LiDAR discovery tour" });
+      await expect(card).toBeVisible({ timeout: 90_000 });
+      const mapButton = page.getByRole("button", { name: view === "3d" ? /^LiDAR layers/ : /^Map layers/ });
+      const noMap = page.getByText(/can't draw maps|globe unavailable/i).first();
+      await expect(mapButton.or(noMap).first()).toBeVisible({ timeout: 90_000 });
+      await expect(page.locator('button[aria-controls="geosight-agent-panel"]')).toBeVisible({ timeout: 60_000 });
+
+      for (const [width, height] of [[1280, 720], [1024, 768], [1366, 768], [1440, 900]]) {
+        await page.setViewportSize({ width, height });
+        await expect.poll(() => coveredControls(page), { timeout: 15_000, message: `at ${width}` }).toEqual([]);
+      }
+
+      // A short window keeps the card to one row, with what to look for a press away.
+      await page.setViewportSize({ width: 1280, height: 720 });
+      const lookFor = card.getByText("Look for:");
+      await expect(lookFor).toBeHidden();
+      await card.getByRole("button", { name: /what to look for/ }).click();
+      await expect(lookFor).toBeVisible();
+      await card.getByRole("button", { name: /what to look for/ }).click();
+
+      // The 2D panel scrolls all the way to its last button.
+      const layers = page.getByRole("button", { name: /^Map layers/ });
+      if (!(await layers.isVisible())) return;
+      await layers.click();
+      const save = page.getByRole("button", { name: /^Save this area for offline/ });
+      test.skip((await save.count()) === 0, "This browser can't keep map tiles.");
+      await save.click({ trial: true });
+    });
+  }
+
   test("the 2D/3D switch and the LiDAR button work with both side panels open", async ({ page }) => {
     await page.goto(spotUrl("3d"));
     const to2d = page.getByRole("button", { name: "Switch to 2D map" });
@@ -190,6 +224,36 @@ test.describe("cards and chat on a computer", () => {
     await page.getByPlaceholder("Search cards").fill("fire history");
     await page.getByRole("button", { name: "Open card" }).first().click();
     await expect(page.locator("#workspace-card-fire-history")).toBeVisible({ timeout: 30_000 });
+  });
+
+  test("Ask GeoSight puts the keyboard in the question box", async ({ page }) => {
+    const ask = page.locator('button[aria-controls="geosight-agent-panel"]');
+    await ask.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#evidence-panel").getByPlaceholder(/Ask anything about this place/)).toBeFocused();
+  });
+
+  test("a live weather warning is on the first card", async ({ page }) => {
+    await page.route("**/api/geodata?*", (route) =>
+      route.fulfill({
+        json: {
+          ...briefFixture(48.7207, -120.6706),
+          weatherAlerts: {
+            totalAlerts: 1,
+            extremeOrSevere: 1,
+            alerts: [
+              {
+                id: "a", event: "Flash Flood Warning", severity: "Severe", urgency: "Immediate", areaDesc: "Okanogan",
+                headline: null, effective: null, onset: null, expires: null,
+                ends: new Date(Date.now() + 6 * 3_600_000).toISOString(), url: null,
+              },
+            ],
+          },
+        },
+      }),
+    );
+    await page.reload();
+    await expect(page.locator("#evidence-panel").getByText("Flash Flood Warning")).toBeInViewport({ timeout: 60_000 });
   });
 
   test("See all sources opens them", async ({ page }) => {
@@ -245,13 +309,50 @@ test.describe("lenses and keys on a computer", () => {
     await expect(page).toHaveURL(/profile=emergency-response/);
     await expect(page).not.toHaveURL(/lens=/);
     await expect(picker.getByRole("radio", { checked: true })).toHaveCount(0);
-    await lens("Trail").click();
+    // Its link opens the same one again.
+    await page.reload();
+    await expect(page.getByText("Older lenses, Emergency Response is on")).toBeVisible({ timeout: 60_000 });
+    // The first press can land before the page hydrates.
+    await expect(async () => {
+      await lens("Trail").click();
+      await expect(lens("Trail")).toHaveAttribute("aria-checked", "true", { timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
     await expect(page).toHaveURL(/lens=trail-scout/);
 
     // M opens Map Style and nothing else.
     await page.keyboard.press("m");
     await expect(page.getByRole("button", { name: /^Map Style/ })).toHaveAttribute("aria-expanded", "true");
     await expect(page.getByRole("button", { name: "Stop measure tool" })).toHaveCount(0);
+  });
+
+  test("the map opened with no lens, as from Saved, is on Discover", async ({ page }) => {
+    await answerBriefs(page);
+    await page.goto("/explore?lat=48.7207&lng=-120.6706&location=Harts%20Pass&profile=field-research&view=2d");
+    const picker = page.getByRole("radiogroup", { name: "Lens", exact: true });
+    await expect(picker.getByRole("radio", { name: "Discover", exact: true })).toHaveAttribute("aria-checked", "true", {
+      timeout: 90_000,
+    });
+    await expect(page.getByText("Field Research", { exact: true }).filter({ visible: true })).toHaveCount(0);
+  });
+
+  test("places saved with two lenses are both counted, and Compare says why it can't open", async ({ page }) => {
+    await answerBriefs(page);
+    await page.addInitScript(() => {
+      const coordinates = { lat: 48.7207, lng: -120.6706 };
+      const score = { total: 60, recommendation: "", factors: [] };
+      window.localStorage.setItem(
+        "geosight.saved-sites",
+        JSON.stringify(
+          ["field-research", "hiking"].map((profileId, index) => ({
+            id: String(index), name: `Place ${index}`, regionName: `Place ${index}`, profileId, coordinates, score,
+          })),
+        ),
+      );
+    });
+    await page.goto("/explore?lens=general-explore&lat=48.7207&lng=-120.6706&location=Harts%20Pass&view=2d");
+    await expect(page.getByRole("link", { name: "Saved places" })).toContainText("2", { timeout: 90_000 });
+    await page.getByRole("button", { name: "Compare saved places" }).click();
+    await expect(page.getByText("Compare works on places saved with the same lens.")).toBeVisible();
   });
 
   test("the System theme is still on after a reload", async ({ page }) => {

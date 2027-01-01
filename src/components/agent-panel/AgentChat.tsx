@@ -270,17 +270,26 @@ export default function AgentChat() {
     lastReportDraftTemplateRef.current = nextTemplate;
   }, [uiContext?.reportDraftTemplate]);
 
-  useEffect(() => {
-    const requestIds = requestIdsRef.current;
-    const abortControllers = abortControllersRef.current;
-    return () => {
-      for (const agentId of AGENT_IDS) {
-        requestIds[agentId] += 1;
-        abortControllers[agentId]?.abort();
-        abortControllers[agentId] = null;
-      }
-    };
+  const stopAll = useCallback(() => {
+    for (const agentId of AGENT_IDS) {
+      requestIdsRef.current[agentId] += 1;
+      abortControllersRef.current[agentId]?.abort();
+      abortControllersRef.current[agentId] = null;
+    }
   }, []);
+
+  // A new place starts a new conversation, and an answer still on its way for
+  // the last place is dropped. What's typed but not sent stays.
+  useEffect(() => {
+    stopAll();
+    setThreads(createAgentRecord(() => []));
+    setErrors(createAgentRecord(() => null));
+    setLoadingByAgent(createAgentRecord(() => false));
+    setResponseModeByAgent(createAgentRecord(() => null));
+    setFallbackReasonByAgent(createAgentRecord(() => null));
+  }, [geoContext?.lat, geoContext?.lng, stopAll]);
+
+  useEffect(() => stopAll, [stopAll]);
 
   const setLoadingState = useCallback((agentId: AgentId, value: boolean) => {
     setLoadingByAgent((current) => ({

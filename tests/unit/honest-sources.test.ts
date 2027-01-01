@@ -10,6 +10,7 @@ describe("industrial sites", () => {
   it("doesn't call European industrial sites Superfund", () => {
     const { value, detail } = describeIndustrialSites(
       hazards({ superfundCount: 3, nearestSuperfundName: "Werk Nord", nearestSuperfundDistanceKm: 4.2, source: "eea" }),
+      "metric",
     );
     expect(value).toBe("3 industrial sites");
     expect(detail).toContain("Nearest registered industrial site Werk Nord at 4.2 km.");
@@ -17,11 +18,11 @@ describe("industrial sites", () => {
   });
 
   it("doesn't say none when there are TRI facilities", () => {
-    expect(describeIndustrialSites(hazards({ triCount: 12 }))).toEqual({
+    expect(describeIndustrialSites(hazards({ triCount: 12 }), "us")).toEqual({
       value: "0 Superfund / 12 TRI",
-      detail: "No Superfund site within roughly 50 km, but 12 facilities that report toxic releases (TRI).",
+      detail: "No Superfund site within roughly 31 mi, but 12 facilities that report toxic releases (TRI).",
     });
-    expect(describeIndustrialSites(hazards({})).detail).toBe("No Superfund or TRI site was returned within roughly 50 km.");
+    expect(describeIndustrialSites(hazards({}), "us").detail).toBe("No Superfund or TRI site was returned within roughly 31 mi.");
   });
 });
 

@@ -1113,6 +1113,13 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
           sourceLastUpdated: "live",
         };
       case "terrainVariety":
+        return {
+          evidenceKind: "derived_live",
+          evidenceLabel: "Worked out from live data",
+          evidenceExplanation: "The height was measured. Reading hills and views from it is a rule of thumb.",
+          sourceIds: ["usgs-epqs", "opentopodata"],
+          sourceLastUpdated: "2024",
+        };
       case "remoteness":
       case "amenities":
       case "commercialDemand":
@@ -1122,7 +1129,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
           evidenceKind: "proxy",
           evidenceLabel: "Estimate",
           evidenceExplanation:
-            "An estimate made from other live readings. Good for comparing places, but nobody measured it.",
+            "A rough stand-in made from other live readings. Good for comparing places, but not a direct measure of what it's named for.",
           sourceIds: ["osm-overpass"],
           sourceLastUpdated: "live",
           proxyReason:
