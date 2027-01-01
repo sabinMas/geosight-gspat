@@ -175,9 +175,11 @@ export function useWorkspacePresentation(
 
   // Remove open cards that are no longer visible
   useEffect(() => {
-    setOpenCardIdsState((current) =>
-      current.filter((id) => visibleWorkspaceCardIds.includes(id)),
-    );
+    setOpenCardIdsState((current) => {
+      const kept = current.filter((id) => visibleWorkspaceCardIds.includes(id));
+      // The same list back means no new render. A fresh copy each time never settles.
+      return kept.length === current.length ? current : kept;
+    });
   }, [visibleWorkspaceCardIds]);
 
   useEffect(() => {
