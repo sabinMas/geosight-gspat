@@ -9,12 +9,25 @@ export interface FreshAlerts {
 
 const REQUEST_TIMEOUT_MS = 12_000;
 
+/** The last answer for each spot asked about since the page opened. */
+const latestAlerts = new Map<string, FreshAlerts>();
+
 export async function fetchFreshAlerts({ lat, lng }: Coordinates): Promise<FreshAlerts> {
   const response = await fetchWithTimeout(`/api/weather-alerts?lat=${lat}&lng=${lng}`, {}, REQUEST_TIMEOUT_MS);
   if (!response.ok) throw new Error(`Weather alerts failed (${response.status}).`);
   const body = (await response.json()) as Partial<FreshAlerts>;
   if (!body.checkedAt || !Array.isArray(body.summary?.alerts)) throw new Error("Weather alerts came back unreadable.");
+  latestAlerts.set(`${lat}:${lng}`, body as FreshAlerts);
   return body as FreshAlerts;
+}
+
+/**
+ * Puts the newest alert check for this spot into a brief that just arrived.
+ * The server may hold a brief for an hour, so it must not undo a later check.
+ */
+export function withLatestAlerts(geodata: GeodataResult, { lat, lng }: Coordinates): GeodataResult {
+  const latest = latestAlerts.get(`${lat}:${lng}`);
+  return latest && needsFreshAlerts(geodata) ? mergeFreshAlerts(geodata, latest) : geodata;
 }
 
 /** Only US briefs have weather alerts to refresh. */

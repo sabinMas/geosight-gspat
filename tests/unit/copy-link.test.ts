@@ -32,4 +32,8 @@ describe("the 2D map's note", () => {
     expect(text(true)).toContain("couldn&#x27;t start here");
     expect(text(true)).toContain("Try 3D again");
   });
+
+  it("has no button when trying again can't help", () => {
+    expect(renderToStaticMarkup(createElement(FlatMapNote, { globeFailed: true }))).not.toContain("<button");
+  });
 });

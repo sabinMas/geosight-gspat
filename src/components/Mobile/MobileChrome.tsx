@@ -35,6 +35,7 @@ import {
   fixFromPosition,
   type UserFix,
 } from "@/lib/way-back";
+import { describeScoreBasis } from "@/lib/scoring";
 import { Coordinates, GeodataResult, LocationSearchResult, SiteScore } from "@/types";
 
 interface MobileChromeProps {
@@ -51,6 +52,8 @@ interface MobileChromeProps {
   lookingUp?: boolean;
   /** Why that place didn't open, in plain words. */
   lookupError?: string | null;
+  /** Goes up with each picked spot; see SearchBar. */
+  pickCount?: number;
   /** Called when the person edits the search text. */
   onSearchEdit?: () => void;
   /** The selected spot, for the "way back" line while following your position. */
@@ -84,6 +87,7 @@ export function MobileChrome({
   lookupQuery = "",
   lookingUp = false,
   lookupError = null,
+  pickCount,
   onSearchEdit,
   spot = null,
   onUserPositionChange,
@@ -191,6 +195,7 @@ export function MobileChrome({
 
   const tabLabel = BRIEF_TABS.find((item) => item.id === tab)?.label;
   const scoreValue = score && score.total !== null && !loading ? Math.round(score.total) : null;
+  const scoreBasis = scoreValue !== null ? describeScoreBasis(score) : null;
   const wayToSpot = tracking && fix && spot && locationReady ? describeWayToSpot(fix, spot) : null;
   const wayBack =
     wayToSpot && fix ? [wayToSpot, describeAccuracy(fix.accuracyM)].filter(Boolean).join(" · ") : null;
@@ -261,7 +266,7 @@ export function MobileChrome({
         ) : lookupError && !locationReady ? null : (
           <div className="truncate text-xs text-[var(--muted-foreground)]">
             {locationReady
-              ? tabLabel
+              ? [tabLabel, scoreBasis && `Score ${scoreBasis}`].filter(Boolean).join(" · ")
               : finding
                 ? "This can take a few seconds"
                 : "Tap the search above"}
@@ -352,6 +357,7 @@ export function MobileChrome({
             compact
             placeholder="Search a place"
             submitLabel="Go"
+            pickCount={pickCount}
             syncValue={locationReady ? locationName : lookupQuery}
             onLocate={onLocate}
             onEdit={onSearchEdit}

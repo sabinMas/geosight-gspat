@@ -1,5 +1,6 @@
 import { Coordinates, GeodataResult, WeatherForecastDay } from "@/types";
 import { EXTERNAL_TIMEOUTS, fetchWithTimeout } from "@/lib/network";
+import { coolingDegreeDaysFor } from "@/lib/weather-freshness";
 import { fetchNwsSnapshot, isNwsCoordinate } from "@/lib/nws-forecast";
 
 export type WeatherProvider = "Open-Meteo" | "National Weather Service";
@@ -198,8 +199,7 @@ export async function fetchClimateSnapshot(coords: Coordinates): Promise<{
       averageTempC: averageTemp,
       dailyHighTempC: parseNullableNumber(forecastData?.daily?.temperature_2m_max?.[0]),
       dailyLowTempC: parseNullableNumber(forecastData?.daily?.temperature_2m_min?.[0]),
-      // Today's, against the usual 18 C base.
-      coolingDegreeDays: averageTemp === null ? null : Number(Math.max(averageTemp - 18, 0).toFixed(1)),
+      coolingDegreeDays: coolingDegreeDaysFor(averageTemp),
       precipitationMm: parseNullableNumber(forecastData?.daily?.precipitation_sum?.[0]),
       windSpeedKph: parseNullableNumber(forecastData?.current?.wind_speed_10m),
       airQualityIndex,

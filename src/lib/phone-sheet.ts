@@ -1,3 +1,6 @@
+import { roundCoordinate } from "@/lib/offline-briefs";
+import type { GeodataResult } from "@/types";
+
 /** How far the phone's brief sheet is open. */
 export type SheetSnap = "peek" | "half" | "full";
 
@@ -31,13 +34,48 @@ export function snapAfterTap(current: SheetSnap): SheetSnap {
   return ORDER[(ORDER.indexOf(current) + 1) % ORDER.length];
 }
 
+/** A press that ends this close to where it began, this fast, was meant as a tap. */
+const TAP_WOBBLE_PX = 16;
+const QUICK_MS = 400;
+
+/** True for a tap by a moving or gloved thumb, which slides a little. */
+export function wasTap(deltaY: number, heldMs: number): boolean {
+  return Math.abs(deltaY) <= TAP_WOBBLE_PX && heldMs <= QUICK_MS;
+}
+
+/** Where the sheet goes when the finger lifts: a tap, a short flick one stop its way, or a drag. */
+export function snapAfterRelease(
+  current: SheetSnap,
+  deltaY: number,
+  heldMs: number,
+  heights: Record<SheetSnap, number>,
+): SheetSnap {
+  if (wasTap(deltaY, heldMs)) return snapAfterTap(current);
+  if (heldMs <= QUICK_MS && Math.abs(deltaY) <= DRAG_THRESHOLD_PX) {
+    return ORDER[ORDER.indexOf(current) + (deltaY < 0 ? 1 : -1)] ?? current;
+  }
+  return snapAfterDrag(current, deltaY, heights);
+}
+
 export interface BriefWatch {
   /** The spot being watched, or null before one is picked. */
   spotKey: string | null;
   /** What was on screen when the spot changed, which is the old spot's brief. */
-  before: unknown;
+  before: BriefOnScreen;
   /** True once the sheet has opened for this spot, or the person moved it. */
   settled: boolean;
+}
+
+type BriefOnScreen = Partial<Pick<GeodataResult, "coordinates">> | null;
+
+/** Spots this close share one brief, see roundCoordinate. */
+function isBriefFor(brief: BriefOnScreen, spotKey: string): boolean {
+  if (!brief?.coordinates) return false;
+  const [lat, lng] = spotKey.split(",").map(Number);
+  return (
+    roundCoordinate(brief.coordinates.lat) === roundCoordinate(lat) &&
+    roundCoordinate(brief.coordinates.lng) === roundCoordinate(lng)
+  );
 }
 
 export const NO_BRIEF_WATCH: BriefWatch = { spotKey: null, before: null, settled: true };
@@ -49,11 +87,13 @@ export const NO_BRIEF_WATCH: BriefWatch = { spotKey: null, before: null, settled
  */
 export function watchBrief(
   watch: BriefWatch,
-  now: { spotKey: string | null; loading: boolean; brief: unknown; error: string | null },
+  now: { spotKey: string | null; loading: boolean; brief: BriefOnScreen; error: string | null },
 ): { watch: BriefWatch; open: boolean } {
   if (now.spotKey === null) return { watch: NO_BRIEF_WATCH, open: false };
   if (now.spotKey !== watch.spotKey) {
-    return { watch: { spotKey: now.spotKey, before: now.brief, settled: false }, open: false };
+    // A tap a few feet away keeps the brief already on screen, so nothing new will arrive.
+    const settled = isBriefFor(now.brief, now.spotKey);
+    return { watch: { spotKey: now.spotKey, before: now.brief, settled }, open: false };
   }
   if (watch.settled || now.loading) return { watch, open: false };
   const arrived = now.brief ? now.brief !== watch.before : Boolean(now.error);

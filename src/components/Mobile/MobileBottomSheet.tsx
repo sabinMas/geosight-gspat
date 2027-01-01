@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { snapAfterDrag, snapAfterTap, type SheetSnap } from "@/lib/phone-sheet";
+import { snapAfterRelease, snapAfterTap, wasTap, type SheetSnap } from "@/lib/phone-sheet";
 import { cn } from "@/lib/utils";
 
 interface MobileBottomSheetProps {
@@ -27,12 +27,15 @@ const HANDLE_LABELS: Record<SheetSnap, string> = {
   full: "Close the brief",
 };
 
-/** Movement under this is a tap, not a drag. */
+/** The sheet follows the finger once it has moved this far. */
 const TAP_SLOP_PX = 6;
 
 export function MobileBottomSheet({ snap, onSnapChange, peekContent, children }: MobileBottomSheetProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const handleRef = useRef<HTMLButtonElement | null>(null);
   const dragStartY = useRef<number | null>(null);
+  /** When the press began, and on what. */
+  const pressRef = useRef<{ at: number; target: Element | null }>({ at: 0, target: null });
   const draggedRef = useRef(false);
   const [dragDelta, setDragDelta] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
@@ -40,6 +43,7 @@ export function MobileBottomSheet({ snap, onSnapChange, peekContent, children }:
   const handlePointerDown = useCallback((e: React.PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     dragStartY.current = e.clientY;
+    pressRef.current = { at: e.timeStamp, target: e.target as Element };
     draggedRef.current = false;
   }, []);
 
@@ -74,8 +78,15 @@ export function MobileBottomSheet({ snap, onSnapChange, peekContent, children }:
         draggedRef.current = false;
       }, 50);
       if (e.type === "pointercancel") return;
+      const heldMs = e.timeStamp - pressRef.current.at;
+      // A tap that slid a little on a button in the row still presses that button.
+      const button = pressRef.current.target?.closest("button");
+      if (button && button !== handleRef.current && wasTap(delta, heldMs)) {
+        button.click();
+        return;
+      }
       const height = window.innerHeight;
-      onSnapChange(snapAfterDrag(snap, delta, { peek: 116, half: height * 0.48, full: height * 0.88 }));
+      onSnapChange(snapAfterRelease(snap, delta, heldMs, { peek: 116, half: height * 0.48, full: height * 0.88 }));
     },
     [onSnapChange, snap],
   );
@@ -116,6 +127,7 @@ export function MobileBottomSheet({ snap, onSnapChange, peekContent, children }:
         onClick={handleClick}
       >
         <button
+          ref={handleRef}
           type="button"
           aria-expanded={!closed}
           aria-controls="phone-brief"

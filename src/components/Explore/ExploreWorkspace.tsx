@@ -5,7 +5,7 @@ import type { UserFix } from "@/lib/way-back";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toPng } from "html-to-image";
 import {
   Bookmark,
@@ -77,6 +77,7 @@ import { Sidebar } from "@/components/Shell/Sidebar";
 import { isExplorerMode } from "@/lib/app-mode";
 import { WALKTHROUGH_STEPS } from "@/lib/demos/walkthrough";
 import { EXPLORER_LENSES, getExplorerLensById, lensNameFor } from "@/lib/explorer-lenses";
+import { toLensParam } from "@/lib/lenses";
 import { ClientErrorBoundary } from "@/components/ui/client-error-boundary";
 import { NoMapNotice } from "@/components/Globe/NoMapNotice";
 import { browserSupportsWebGL } from "@/lib/webgl";
@@ -109,7 +110,8 @@ import {
   serializeProject,
   type GeoSightProject,
 } from "@/lib/project";
-import { getProfileById } from "@/lib/profiles";
+import { DISCOVERY_PARAM, discoveryById } from "@/lib/lidar-discoveries";
+import { getProfileById, PROFILES } from "@/lib/profiles";
 import { shortPlaceName } from "@/lib/saved-places";
 import { formatHeight, unitsFor } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -118,6 +120,7 @@ import {
   CaptureFigureOptions,
   DrawnShape,
   GlobeViewSnapshot,
+  MissionProfile,
   RegionSelection,
   WorkspaceCardId,
 } from "@/types";
@@ -149,6 +152,9 @@ const MapLibreMap = dynamic(
     ),
   },
 );
+
+/** The 3D globe needs a Cesium Ion key. Without one, the 2D map stands in for it. */
+const GLOBE_AVAILABLE = Boolean(process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN?.trim());
 
 /** Commands the 2D map can't carry out. */
 const GLOBE_ONLY_COMMANDS = new Set([
@@ -260,9 +266,10 @@ export function ExploreWorkspace() {
   useEffect(() => {
     setWebglAvailable(browserSupportsWebGL());
   }, []);
-  /** The 3D globe couldn't start, so the 2D map stands in for it. */
-  const [globeFailed, setGlobeFailed] = useState(false);
+  /** The 3D globe crashed while starting, so the 2D map stands in for it. */
+  const [globeCrashed, setGlobeCrashed] = useState(false);
   const [globeTry, setGlobeTry] = useState(0);
+  const globeFailed = globeCrashed || (!GLOBE_AVAILABLE && state.mapEngine === "cesium");
   const flatMap = state.mapEngine === "maplibre" || globeFailed;
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [keyboardShortcutsOpen, setKeyboardShortcutsOpen] = useState(false);
@@ -279,7 +286,11 @@ export function ExploreWorkspace() {
   );
   /** Set by a demo step; undefined leaves the map's own switch alone. */
   const [demoForestSwipe, setDemoForestSwipe] = useState<boolean | undefined>(undefined);
-  const [discoveryShown, setDiscoveryShown] = useState(false);
+  const searchParams = useSearchParams();
+  // Known from the first render, so a fast brief can't open the phone's sheet over the tour.
+  const [discoveryShown, setDiscoveryShown] = useState(
+    () => discoveryById(searchParams.get(DISCOVERY_PARAM)) !== null,
+  );
   const [captureOverlayArmed, setCaptureOverlayArmed] = useState(false);
   const [captureViewSnapshot, setCaptureViewSnapshot] = useState<GlobeViewSnapshot | null>(null);
   /** Live GPS fix while the phone's locate button is following the user. */
@@ -337,13 +348,13 @@ export function ExploreWorkspace() {
         setLayersPanelOpen(false);
       }
       // Pressing 3D again after the globe failed gives it another go.
-      if (globeFailed) {
-        setGlobeFailed(false);
+      if (globeCrashed) {
+        setGlobeCrashed(false);
         setGlobeTry((current) => current + 1);
       }
       setMapEngine(engine);
     },
-    [globeFailed, setDrawingTool, setFeatureInspectMode, setMapEngine],
+    [globeCrashed, setDrawingTool, setFeatureInspectMode, setMapEngine],
   );
 
   const [workspaceNotice, setWorkspaceNotice] = useState<{
@@ -466,6 +477,20 @@ export function ExploreWorkspace() {
       const params = new URLSearchParams(window.location.search);
       params.set("lens", lens.id);
       params.delete("profile");
+      window.history.replaceState(window.history.state, "", `?${params.toString()}`);
+    },
+    [setActiveLensId, setActiveProfile],
+  );
+
+  /** Turns on one of the older profiles, which takes the lens off. */
+  const selectOlderLens = useCallback(
+    (profile: MissionProfile) => {
+      setActiveLensId(toLensParam(profile.id) ?? null);
+      setActiveProfile(profile);
+
+      const params = new URLSearchParams(window.location.search);
+      params.set("profile", profile.id);
+      params.delete("lens");
       window.history.replaceState(window.history.state, "", `?${params.toString()}`);
     },
     [setActiveLensId, setActiveProfile],
@@ -1751,6 +1776,12 @@ export function ExploreWorkspace() {
         selectLens(lensId);
         setSidebarOpen(false);
       }}
+      olderLenses={PROFILES}
+      activeOlderId={lensOn ? null : state.activeProfile.id}
+      onSelectOlder={(profile) => {
+        selectOlderLens(profile);
+        setSidebarOpen(false);
+      }}
       onSelectRegion={(region) => {
         const regionLabel = region.name;
         state.setSelectedRegion(region);
@@ -1997,6 +2028,7 @@ export function ExploreWorkspace() {
           <SearchBar
             compact
             submitLabel={state.locationReady ? "Update" : "Analyze"}
+            pickCount={state.pickCount}
             syncValue={
               state.locationReady
                 ? state.selectedLocationDisplayName
@@ -2266,7 +2298,8 @@ export function ExploreWorkspace() {
               ) : (
                 <GlobeErrorBoundary
                   key={globeTry}
-                  onError={() => setGlobeFailed(true)}
+                  available={GLOBE_AVAILABLE}
+                  onError={() => setGlobeCrashed(true)}
                   fallback={
                     <MapLibreMap
                       selectedPoint={state.selectedPoint}
@@ -2423,7 +2456,10 @@ export function ExploreWorkspace() {
           )}>
             <div data-walkthrough="drawing-tools" className="pointer-events-auto max-h-full overflow-y-auto scrollbar-thin rounded-[1.75rem] border border-[color:var(--border-soft)] bg-[var(--surface-overlay-light)] px-2.5 py-3 shadow-[var(--shadow-panel)] backdrop-blur-lg flex flex-col items-center gap-2">
               {flatMap ? (
-                <FlatMapNote globeFailed={globeFailed} onShowGlobe={() => showMap("cesium")} />
+                <FlatMapNote
+                  globeFailed={globeFailed}
+                  onShowGlobe={globeFailed && !GLOBE_AVAILABLE ? undefined : () => showMap("cesium")}
+                />
               ) : (
               <DrawingToolbar
                 drawingTool={state.drawingTool}
@@ -2786,6 +2822,7 @@ export function ExploreWorkspace() {
         lookupQuery={state.init.locationQuery}
         lookingUp={state.initStatus === "resolving"}
         lookupError={state.initError}
+        pickCount={state.pickCount}
         onSearchEdit={() => state.setInitError(null)}
         onOpenChat={() => {
           primeAgent("geo-analyst");

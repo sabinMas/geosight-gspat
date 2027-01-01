@@ -301,13 +301,21 @@ function mapLookupAnswered(geodata: GeodataResult) {
 }
 
 /**
+ * How far the map was searched, by the server or else by this device, which
+ * looks for roads and water closer in. Null when neither got an answer.
+ */
+function searchedRadiusKm(geodata: GeodataResult, source: DistanceSource): number | null {
+  if (mapLookupAnswered(geodata)) return MAP_SEARCH_RADIUS_KM;
+  return geodata.fieldAccess && source !== "power" ? geodata.fieldAccess.searchRadiusM / 1000 : null;
+}
+
+/**
  * Distance to the nearest mapped feature. When the map answered and has none,
  * the nearest is at least as far as the search reached; when it didn't answer,
  * the distance is unknown.
  */
 function knownDistanceKm(geodata: GeodataResult, source: DistanceSource): number | null {
-  const { distanceKm } = getDistanceReading(geodata, source);
-  return distanceKm ?? (mapLookupAnswered(geodata) ? MAP_SEARCH_RADIUS_KM : null);
+  return getDistanceReading(geodata, source).distanceKm ?? searchedRadiusKm(geodata, source);
 }
 
 function getDistanceReading(geodata: GeodataResult, source: DistanceSource) {
@@ -792,8 +800,12 @@ function buildFactorDetail(geodata: GeodataResult, factor: ScoringFactor) {
   const units = unitsFor(geodata.coordinates);
   if (factor.scoreFn === "distance") {
     const source = factor.params.source as DistanceSource;
-    if (knownDistanceKm(geodata, source) === null) {
+    const knownKm = knownDistanceKm(geodata, source);
+    if (knownKm === null) {
       return "Not checked: OpenStreetMap didn't answer.";
+    }
+    if (getDistanceReading(geodata, source).distanceKm === null) {
+      return `None mapped within ${formatDistance(knownKm, units)}.`;
     }
     return describeNearestFeature(getDistanceReading(geodata, source), source, units);
   }
@@ -922,18 +934,25 @@ function buildFactorDetail(geodata: GeodataResult, factor: ScoringFactor) {
       case "commercialDensity":
         return `${geodata.amenities.commercialCount ?? "?"} mapped commercial venues and ${geodata.amenities.foodAndDrinkCount ?? "?"} food/drink venues nearby.`;
       case "remoteness":
-        return `${geodata.amenities.trailheadCount ?? "?"} mapped trailheads or recreation access points in the area.`;
+        return geodata.amenities.trailheadCount === null
+          ? "Trailheads not checked."
+          : `${geodata.amenities.trailheadCount} mapped trailheads or recreation access points in the area.`;
       case "trailAccess": {
         const trailheadCount = geodata.amenities.trailheadCount;
         const roadDist = geodata.nearestRoad.distanceKm;
         const trailPart =
           trailheadCount === null
-            ? "No mapped trailheads or named hiking paths found in the OSM query area"
+            ? "Trailheads not checked"
             : trailheadCount === 0
               ? "0 mapped trailheads or named hiking paths in the OSM query area"
               : `${trailheadCount} mapped trailhead${trailheadCount !== 1 ? "s" : ""} or named hiking path${trailheadCount !== 1 ? "s" : ""} in the OSM query area`;
+        const searchedKm = searchedRadiusKm(geodata, "road");
         const roadPart =
-          roadDist === null ? "road access unknown" : `nearest road ${formatDistance(roadDist, units)}`;
+          roadDist !== null
+            ? `nearest road ${formatDistance(roadDist, units)}`
+            : searchedKm === null
+              ? "roads not checked"
+              : `no road mapped within ${formatDistance(searchedKm, units)}`;
         return `${trailPart}; ${roadPart}.`;
       }
       default:
@@ -1338,7 +1357,9 @@ export function buildHazardResilienceSummary(geodata: GeodataResult): HazardResi
         ? "GDACS global disaster alert feed unavailable"
         : nearbyDisasters(geodata.hazardAlerts).length === 0
           ? `No GDACS disaster alerts within ${NEARBY_DISASTER_KM} km`
-          : `${nearbyDisasters(geodata.hazardAlerts).length} GDACS disaster alerts within ${NEARBY_DISASTER_KM} km`,
+          : `${nearbyDisasters(geodata.hazardAlerts).length} GDACS disaster alert${
+              nearbyDisasters(geodata.hazardAlerts).length === 1 ? "" : "s"
+            } within ${NEARBY_DISASTER_KM} km`,
       available: geodata.hazardAlerts !== null,
       coverage: "global",
     },

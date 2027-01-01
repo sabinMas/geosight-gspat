@@ -202,14 +202,18 @@ function buildSignals(geodata: GeodataResult): ReadinessSignal[] {
     });
   } else {
     const dc = soil.drainageClass.toLowerCase();
+    // Sandy or gravelly ground: water runs straight through, the opposite of poorly drained.
+    const isFast = dc.includes("excessively");
     const isWell = dc.includes("well") && !dc.includes("mod");
     const isMod = dc.includes("moderately") || dc.includes("somewhat");
     signals.push(
-      isWell
+      isFast || isWell
         ? {
             label: "Soil drainage",
-            verdict: `${soil.drainageClass} — favorable`,
-            detail: `${soil.mapUnitName ?? "Mapped soil unit"} drains well. Good baseline for foundation design.`,
+            verdict: isFast ? `${soil.drainageClass}: water drains fast` : `${soil.drainageClass} — favorable`,
+            detail: isFast
+              ? `${soil.mapUnitName ?? "Mapped soil unit"} lets water straight through, as sand and gravel do, and holds little of it.`
+              : `${soil.mapUnitName ?? "Mapped soil unit"} drains well. Good baseline for foundation design.`,
             tone: "go",
           }
         : isMod

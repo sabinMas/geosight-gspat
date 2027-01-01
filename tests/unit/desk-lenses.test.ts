@@ -1,11 +1,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { KEYBOARD_SHORTCUTS } from "@/components/Shell/KeyboardShortcuts";
+import { LensPicker } from "@/components/Shell/LensPicker";
 import { hasWorkToRestore } from "@/lib/autosave";
 import { BRIEF_TABS } from "@/lib/brief-tabs";
 import { EXPLORER_LENSES, lensNameFor, resolveLensId } from "@/lib/explorer-lenses";
-import { getProfileById } from "@/lib/profiles";
+import { getProfileById, PROFILES } from "@/lib/profiles";
 import type { GeoSightProject } from "@/lib/project";
 import { describeQuickRegions, type CachedQuickRegion } from "@/lib/quick-regions";
 
@@ -16,6 +19,27 @@ describe("the lens picker", () => {
       expect(getProfileById(lens.profileId).id).toBe(lens.profileId);
       expect(lens.questions.length).toBeGreaterThan(0);
     }
+  });
+
+  it("keeps the four older ones, folded away below", () => {
+    const picker = (activeLensId: string | null, activeOlderId: string | null) =>
+      renderToStaticMarkup(
+        createElement(LensPicker, {
+          lenses: EXPLORER_LENSES, activeLensId, onSelectLens: () => {}, olderLenses: PROFILES, activeOlderId, onSelectOlder: () => {},
+        }),
+      );
+    const [three, older] = picker("hunt-planner", null).split("<details>");
+    expect(three.match(/role="radio"/g)).toHaveLength(3);
+    for (const name of ["Field Research", "Hiking / Recreation", "Emergency Response", "Energy &amp; Solar"]) {
+      expect(three).not.toContain(name);
+      expect(older).toContain(`aria-label="${name}"`);
+    }
+    expect(older).not.toContain('aria-checked="true"');
+
+    // With one of them on, the closed fold says so and none of the three is marked.
+    const on = picker(null, "energy-solar");
+    expect(on.match(/aria-checked="true"/g)).toHaveLength(1);
+    expect(on).toContain("Older lenses, Energy &amp; Solar is on</summary>");
   });
 
   it("names what's on by its lens, and old links by their profile", () => {

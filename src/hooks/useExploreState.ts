@@ -88,6 +88,8 @@ export interface ExploreState {
     label?: string,
     displayLabel?: string,
   ) => void;
+  /** Goes up each time the person picks a spot, by any means. */
+  pickCount: number;
   setSelectedRegion: Dispatch<SetStateAction<RegionSelection>>;
   quickRegions: RegionSelection[];
   quickRegionsLoading: boolean;
@@ -291,12 +293,12 @@ export function useExploreState(init: ExploreInitParams): ExploreState {
   const lookupEndedEmpty = Boolean(init.locationQuery) && !locationReady && initStatus === "idle";
   const selectedLocationName = lookupEndedEmpty ? "No place picked yet" : pointName;
   const selectedLocationDisplayName = lookupEndedEmpty ? "No place picked yet" : pointDisplayName;
-  /** Counts picked spots, so a slow lookup can't replace one picked meanwhile. */
+  /** Counts spots the person picked, so a slow lookup can't replace one picked meanwhile. */
+  const [pickCount, setPickCount] = useState(0);
   const pickCountRef = useRef(0);
 
-  const selectPoint = useCallback(
+  const goToPoint = useCallback(
     (coords: { lat: number; lng: number }, label?: string, displayLabel?: string) => {
-      pickCountRef.current += 1;
       setLocationReady(true);
       selectGlobePoint(coords, label, displayLabel);
       if (selectPointUrlSyncTimeoutRef.current !== null) {
@@ -330,6 +332,15 @@ export function useExploreState(init: ExploreInitParams): ExploreState {
       }, SHAPES_URL_SYNC_DEBOUNCE_MS);
     },
     [selectGlobePoint, router, pathname],
+  );
+
+  const selectPoint = useCallback<typeof goToPoint>(
+    (coords, label, displayLabel) => {
+      pickCountRef.current += 1;
+      setPickCount(pickCountRef.current);
+      goToPoint(coords, label, displayLabel);
+    },
+    [goToPoint],
   );
 
   const [layers, setLayers] = useState<LayerState>(activeProfile.defaultLayers);
@@ -774,7 +785,7 @@ export function useExploreState(init: ExploreInitParams): ExploreState {
         if (!superseded()) {
           const resolvedLabel = result.fullName ?? result.name;
           const resolvedDisplayLabel = result.shortName ?? result.name;
-          selectPoint(result.coordinates, resolvedLabel, resolvedDisplayLabel);
+          goToPoint(result.coordinates, resolvedLabel, resolvedDisplayLabel);
         }
       } catch (error) {
         if (!superseded()) {
@@ -793,7 +804,7 @@ export function useExploreState(init: ExploreInitParams): ExploreState {
     return () => {
       cancelled = true;
     };
-  }, [init.locationQuery, hasDirectCoords, selectPoint]);
+  }, [init.locationQuery, hasDirectCoords, goToPoint]);
 
   const drawnGeometry = useMemo(
     () => drawnShapesToFeatureCollection(drawnShapes),
@@ -817,6 +828,7 @@ export function useExploreState(init: ExploreInitParams): ExploreState {
     selectedLocationDisplayName,
     selectedRegion,
     selectPoint,
+    pickCount,
     setSelectedRegion,
     quickRegions,
     quickRegionsLoading,

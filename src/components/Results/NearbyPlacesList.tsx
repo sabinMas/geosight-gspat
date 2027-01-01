@@ -57,7 +57,13 @@ export function NearbyPlacesList({
             </span>
           ) : null}
           <span className="cursor-default select-none rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-soft)] px-3 py-1 text-[var(--muted-foreground)]">
-            {source === "live" ? "Live OpenStreetMap results" : error ? "OpenStreetMap didn't answer" : "Asking OpenStreetMap"}
+            {source === "live"
+              ? "Live OpenStreetMap results"
+              : error
+                ? "OpenStreetMap didn't answer"
+                : loading
+                  ? "Asking OpenStreetMap"
+                  : "Pick a place to see what's nearby"}
           </span>
         </div>
 

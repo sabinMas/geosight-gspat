@@ -1,4 +1,4 @@
-import type { GeodataResult, NwsAlertItem } from "@/types";
+import type { GeodataResult, NwsAlertItem, WeatherForecastDay } from "@/types";
 import { isAlertOver } from "@/lib/weather-freshness";
 
 /**
@@ -12,6 +12,10 @@ const OUTLOOK_DAYS = 3;
 const VERY_COLD_C = -18; // 0°F
 const VERY_HOT_C = 35; // 95°F
 const STRONG_WIND_KPH = 50; // 31 mph, where NWS wind advisories start
+
+const HEAVY_RAIN_MM = 25; // about an inch in a day
+/** Open-Meteo's codes for heavy rain and violent showers, which it labels only "Rain" and "Rain showers". */
+const HEAVY_RAIN_CODES = [65, 82];
 
 const STORM_WORDS =
   /thunder|t-storm|hail|snow|blizzard|sleet|\bice\b|icy|freezing|tornado|hurricane|tropical|heavy rain|wintry/i;
@@ -52,8 +56,21 @@ function bothUnits(celsius: number) {
   return `${Math.round(celsius)}°C (${Math.round((celsius * 9) / 5 + 32)}°F)`;
 }
 
-/** Storms, extreme temperatures and strong wind in the next few days. Null when there is no weather data. */
-export function weatherConcerns(geodata: GeodataResult): string[] | null {
+/** "Heavy Snow", "Heavy rain, about 70 mm (2.8 in)", or null for a day without a storm. */
+function stormOn(day: WeatherForecastDay): string | null {
+  const label = day.conditionLabel?.trim();
+  if (label && STORM_WORDS.test(label)) return label;
+  const mm = day.precipitationMm ?? 0;
+  if (mm >= HEAVY_RAIN_MM) return `Heavy rain, about ${Math.round(mm)} mm (${(mm / 25.4).toFixed(1)} in)`;
+  return HEAVY_RAIN_CODES.includes(day.weatherCode ?? -1) ? "Heavy rain" : null;
+}
+
+/** Storms, heavy rain, extreme temperatures and strong wind in the next few days. Null when there is no forecast. */
+export function weatherConcerns(
+  geodata: Pick<GeodataResult, "weatherForecast"> & {
+    climate?: Pick<GeodataResult["climate"], "currentTempC" | "windSpeedKph"> | null;
+  },
+): string[] | null {
   const days = (geodata.weatherForecast ?? []).slice(0, OUTLOOK_DAYS);
   const nowC = geodata.climate?.currentTempC ?? null;
   // A reading for right now says nothing about the storm due tonight.
@@ -61,8 +78,8 @@ export function weatherConcerns(geodata: GeodataResult): string[] | null {
 
   const concerns: string[] = [];
   days.forEach((day, index) => {
-    const label = day.conditionLabel?.trim();
-    if (label && STORM_WORDS.test(label)) concerns.push(`${index === 0 ? "Today" : day.dayLabel}: ${label}`);
+    const storm = stormOn(day);
+    if (storm) concerns.push(`${index === 0 ? "Today" : day.dayLabel}: ${storm}`);
   });
 
   const known = (values: Array<number | null | undefined>) =>
@@ -81,6 +98,14 @@ export function weatherConcerns(geodata: GeodataResult): string[] | null {
   return concerns;
 }
 
+/** The forecast in one line, for a place whose alerts are told apart from it. */
+export function describeForecast(concerns: string[] | null): string {
+  if (concerns === null) return "Couldn't get a forecast just now.";
+  return concerns.length > 0
+    ? `In the next ${OUTLOOK_DAYS} days: ${concerns.join(". ")}.`
+    : `No storms, heavy rain, extreme temperatures or strong wind in the next ${OUTLOOK_DAYS} days of forecast.`;
+}
+
 /** The "Weather" line on the hazard card: alerts first, then the forecast, and always what wasn't checked. */
 export function describeWeatherRisk(
   geodata: GeodataResult | null,
@@ -90,12 +115,7 @@ export function describeWeatherRisk(
 
   const alerts = checkWeatherAlerts(geodata, now);
   const concerns = weatherConcerns(geodata);
-  const forecastText =
-    concerns === null
-      ? "Couldn't get a forecast just now."
-      : concerns.length > 0
-        ? `In the next ${OUTLOOK_DAYS} days: ${concerns.join(". ")}.`
-        : `No storms, extreme temperatures or strong wind in the next ${OUTLOOK_DAYS} days of forecast.`;
+  const forecastText = describeForecast(concerns);
 
   if (alerts.state === "active") {
     const headline = alerts.alerts[0].headline?.trim();
