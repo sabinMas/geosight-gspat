@@ -81,8 +81,12 @@ describe("far-away disasters", () => {
 describe("the disaster part of the hazard score", () => {
   const score = (alerts: GdacsAlertSummaryItem[]) => {
     const geodata = {
-      climate: {},
-      hazards: { activeFireCount7d: null, nearestFireKm: null },
+      climate: { airQualityIndex: null, currentTempC: null, weatherRiskSummary: null, windSpeedKph: null },
+      hazards: { activeFireCount7d: null, nearestFireKm: null, earthquakeCount30d: null, strongestEarthquakeMagnitude30d: null, nearestEarthquakeKm: null },
+      seismicDesign: null,
+      epaHazards: null,
+      airQuality: null,
+      floodZone: null,
       hazardAlerts: feed(alerts),
       sources: { floodZone: { status: "unavailable" }, climate: {}, epaHazards: {} },
     } as unknown as GeodataResult;
