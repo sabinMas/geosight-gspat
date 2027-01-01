@@ -24,8 +24,10 @@ export function LayerToggle({
         enabled ? `${accentClassName} border-current/30 bg-current/10` : "border-[color:var(--border-soft)] bg-[var(--surface-soft)]"
       }`}
     >
-      <span>{label}</span>
-      <span className={`h-2.5 w-2.5 rounded-full ${enabled ? "bg-current" : "bg-[var(--muted-foreground)]"}`} />
+      <span className="text-[var(--foreground)]">{label}</span>
+      <span className={`text-xs ${enabled ? "font-semibold text-[var(--foreground)]" : "text-[var(--muted-foreground)]"}`}>
+        {enabled ? "On" : "Off"}
+      </span>
     </button>
   );
 }

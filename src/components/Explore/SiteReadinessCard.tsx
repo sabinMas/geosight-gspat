@@ -315,11 +315,11 @@ export function SiteReadinessCard({ geodata }: { geodata: GeodataResult | null }
           >
             <ToneIcon tone={signal.tone} />
             <div className="min-w-0 space-y-0.5">
-              <div className="text-xs font-semibold uppercase tracking-[0.16em] opacity-70">
+              <div className="text-xs font-semibold uppercase tracking-[0.16em]">
                 {signal.label}
               </div>
               <div className="text-sm font-semibold leading-5">{signal.verdict}</div>
-              <div className="text-xs leading-5 opacity-80">{signal.detail}</div>
+              <div className="text-xs leading-5">{signal.detail}</div>
             </div>
           </div>
         ))}

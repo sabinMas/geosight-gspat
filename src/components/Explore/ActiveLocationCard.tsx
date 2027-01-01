@@ -89,7 +89,7 @@ function LocationSignalCard({
       </div>
       {source ? (
         <div
-          className="mt-1 truncate text-xs text-[var(--muted-foreground)] opacity-70"
+          className="mt-1 truncate text-xs text-[var(--muted-foreground)]"
           title={source.provider}
         >
           {source.provider}

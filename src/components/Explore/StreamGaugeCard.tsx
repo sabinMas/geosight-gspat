@@ -197,7 +197,7 @@ export function StreamGaugeCard({ geodata }: StreamGaugeCardProps) {
               <div key={gauge.siteNumber} className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <Droplets aria-hidden className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                    <Droplets aria-hidden className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
                     <span className="line-clamp-1 text-sm font-semibold text-[var(--foreground)]">
                       {gauge.siteName}
                     </span>

@@ -105,7 +105,7 @@ export function DiscoveryTourCard({ onGo, onShownChange }: DiscoveryTourCardProp
       </div>
       <div className="hidden items-start justify-between gap-3 lg:flex">
         <div className="min-w-0">
-          <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
+          <div className="text-xs uppercase tracking-wide text-[var(--muted-foreground)]">
             LiDAR discovery {index + 1} of {LIDAR_DISCOVERIES.length}
           </div>
           <div className="mt-0.5 text-base font-semibold">{current.name}</div>
@@ -129,7 +129,7 @@ export function DiscoveryTourCard({ onGo, onShownChange }: DiscoveryTourCardProp
       >
         <span className="font-semibold text-[var(--foreground)]">Look for: </span>
         {current.lookFor}{" "}
-        <a href="/discoveries" className="font-medium text-[var(--accent)] underline lg:hidden">
+        <a href="/discoveries" className="font-medium text-[var(--accent-text)] underline lg:hidden">
           All places
         </a>
       </p>
@@ -142,13 +142,13 @@ export function DiscoveryTourCard({ onGo, onShownChange }: DiscoveryTourCardProp
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           Previous
         </button>
-        <a href="/discoveries" className="text-xs font-medium text-[var(--accent)] underline">
+        <a href="/discoveries" className="text-xs font-medium text-[var(--accent-text)] underline">
           All places
         </a>
         <button
           type="button"
           onClick={() => go(1)}
-          className="inline-flex min-h-11 items-center gap-1 rounded-full bg-[var(--accent)] px-4 font-semibold text-[var(--accent-foreground)]"
+          className="inline-flex min-h-11 items-center gap-1 rounded-full bg-[var(--accent)] px-4 font-semibold text-[var(--on-accent)]"
         >
           Next
           <ChevronRight className="h-4 w-4" aria-hidden="true" />

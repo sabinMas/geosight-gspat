@@ -15,32 +15,32 @@ function featureTypeBadge(type: IdentifyHit["featureType"]) {
     case "imagery":
       return {
         label: "WMS",
-        className: "border-purple-300/30 bg-purple-400/12 text-purple-200",
+        className: "border-purple-300/30 bg-purple-400/12 text-[var(--foreground)]",
       };
     case "entity":
       return {
         label: "Feature",
-        className: "border-cyan-300/30 bg-cyan-400/12 text-cyan-200",
+        className: "border-cyan-300/30 bg-cyan-400/12 text-[var(--foreground)]",
       };
     case "drawn-shape":
       return {
         label: "AOI",
-        className: "border-teal-300/30 bg-teal-400/12 text-teal-200",
+        className: "border-teal-300/30 bg-teal-400/12 text-[var(--foreground)]",
       };
     case "saved-site":
       return {
         label: "Site",
-        className: "border-amber-300/30 bg-amber-400/12 text-amber-200",
+        className: "border-amber-300/30 bg-amber-400/12 text-[var(--foreground)]",
       };
     case "fire":
       return {
         label: "Fire",
-        className: "border-orange-300/30 bg-orange-400/12 text-orange-200",
+        className: "border-orange-300/30 bg-orange-400/12 text-[var(--foreground)]",
       };
     case "earthquake":
       return {
         label: "Quake",
-        className: "border-red-300/30 bg-red-400/12 text-red-200",
+        className: "border-red-300/30 bg-red-400/12 text-[var(--foreground)]",
       };
   }
 }
@@ -156,7 +156,7 @@ export function FeatureInspectorPanel({
       {/* Header */}
       <div className="flex items-center justify-between gap-2 border-b border-[color:var(--border-soft)] px-4 py-3">
         <div className="flex items-center gap-2">
-          <Crosshair className="h-4 w-4 text-[var(--accent)]" />
+          <Crosshair className="h-4 w-4 text-[var(--accent-text)]" />
           <span className="text-sm font-semibold text-[var(--foreground)]">
             Identify
           </span>

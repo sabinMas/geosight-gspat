@@ -151,7 +151,7 @@ export function GlobeLidarPanel({ viewerRef, viewerReady, hidden = false, forest
                   <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl px-2 py-2 hover:bg-[var(--surface-soft)]">
                     <input
                       type="checkbox"
-                      className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent)]"
+                      className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent-text)]"
                       checked={overlays.includes(overlay.id)}
                       onChange={() => toggleOverlay(overlay.id)}
                     />
@@ -180,7 +180,7 @@ export function GlobeLidarPanel({ viewerRef, viewerReady, hidden = false, forest
                   Drag a divider between satellite imagery and the ground under the trees.
                 </span>
               </span>
-              <span className="shrink-0 text-xs font-semibold text-[var(--accent)]">
+              <span className="shrink-0 text-xs font-semibold text-[var(--accent-text)]">
                 {swipeOn ? "On" : "Off"}
               </span>
             </button>
@@ -199,7 +199,7 @@ export function GlobeLidarPanel({ viewerRef, viewerReady, hidden = false, forest
           <Layers className="h-4 w-4" aria-hidden="true" />
           LiDAR layers
           {overlays.length + (swipeOn ? 1 : 0) > 0 ? (
-            <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs text-[var(--accent)]">
+            <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs text-[var(--accent-text)]">
               {overlays.length + (swipeOn ? 1 : 0)}
             </span>
           ) : null}

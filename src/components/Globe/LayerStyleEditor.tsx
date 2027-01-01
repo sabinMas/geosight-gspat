@@ -74,7 +74,7 @@ export function LayerStyleEditor({ style, onChange }: LayerStyleEditorProps) {
           max="100"
           step="5"
           value={Math.round(style.opacity * 100)}
-          className="h-2 w-full cursor-pointer accent-[var(--accent)]"
+          className="h-2 w-full cursor-pointer accent-[var(--accent-text)]"
           aria-label="Set layer opacity"
           onChange={(event) => onChange({ opacity: Number(event.target.value) / 100 })}
         />
@@ -94,7 +94,7 @@ export function LayerStyleEditor({ style, onChange }: LayerStyleEditorProps) {
           max="5"
           step="1"
           value={style.weight}
-          className="h-2 w-full cursor-pointer accent-[var(--accent)]"
+          className="h-2 w-full cursor-pointer accent-[var(--accent-text)]"
           aria-label="Set layer stroke width"
           onChange={(event) => onChange({ weight: Number(event.target.value) })}
         />
@@ -135,7 +135,7 @@ export function LayerStyleEditor({ style, onChange }: LayerStyleEditorProps) {
             max="100"
             step="5"
             value={Math.round(style.fillOpacity * 100)}
-            className="h-2 w-full cursor-pointer accent-[var(--accent)]"
+            className="h-2 w-full cursor-pointer accent-[var(--accent-text)]"
             aria-label="Set polygon fill opacity"
             onChange={(event) => onChange({ fillOpacity: Number(event.target.value) / 100 })}
           />

@@ -77,7 +77,7 @@ function PinLabelEditor({
         <input
           autoFocus
           aria-label={`Rename ${shape.label ?? "pin"}`}
-          className="h-7 w-32 rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-panel)] px-2.5 text-xs text-[var(--foreground)] outline-none focus:border-[color:var(--accent-strong)]"
+          className="h-7 w-32 rounded-full border border-[color:var(--border-control)] bg-[var(--surface-panel)] px-2.5 text-xs text-[var(--foreground)] outline-none focus:border-[color:var(--accent-strong)]"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -148,7 +148,7 @@ export function DrawingToolbar({
             className={cn(
               "rounded-full border transition",
               isActive
-                ? "border-[color:var(--accent-strong)] bg-[var(--accent)] text-[var(--accent-foreground)] shadow-[var(--shadow-soft)]"
+                ? "border-[color:var(--accent-strong)] bg-[var(--accent)] text-[var(--on-accent)] shadow-[var(--shadow-soft)]"
                 : "border-[color:var(--border-soft)] bg-[var(--surface-panel)] text-[var(--foreground)] shadow-[var(--shadow-panel)] hover:bg-[var(--surface-raised)]"
             )}
             aria-pressed={isActive}
@@ -183,7 +183,7 @@ export function DrawingToolbar({
           className={cn(
             "rounded-full border transition",
             snapToGrid
-              ? "border-[color:var(--accent-strong)] bg-[var(--accent)] text-[var(--accent-foreground)] shadow-[var(--shadow-soft)]"
+              ? "border-[color:var(--accent-strong)] bg-[var(--accent)] text-[var(--on-accent)] shadow-[var(--shadow-soft)]"
               : "border-[color:var(--border-soft)] bg-[var(--surface-panel)] text-[var(--foreground)] shadow-[var(--shadow-panel)] hover:bg-[var(--surface-raised)]"
           )}
           aria-pressed={snapToGrid}

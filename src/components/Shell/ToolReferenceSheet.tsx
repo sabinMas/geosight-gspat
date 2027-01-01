@@ -183,7 +183,7 @@ function ToolCard({ tool }: { tool: ToolEntry }) {
         <div className="flex items-center gap-2">
           <span className="text-sm font-semibold text-[var(--foreground)]">{tool.name}</span>
           {tool.shortcut && (
-            <kbd className="rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-panel)] px-2 py-0.5 font-[var(--font-jetbrains-mono)] text-[11px] text-[var(--muted-foreground)]">
+            <kbd className="rounded-full border border-[color:var(--border-soft)] bg-[var(--surface-panel)] px-2 py-0.5 font-[var(--font-jetbrains-mono)] text-xs text-[var(--muted-foreground)]">
               {tool.shortcut}
             </kbd>
           )}
@@ -191,7 +191,7 @@ function ToolCard({ tool }: { tool: ToolEntry }) {
         <p className="mt-1 text-sm leading-6 text-[var(--foreground-soft)]">{tool.description}</p>
         {tool.tip && (
           <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-            <span className="font-medium text-[var(--accent)]">Tip:</span> {tool.tip}
+            <span className="font-medium text-[var(--accent-text)]">Tip:</span> {tool.tip}
           </p>
         )}
       </div>
@@ -223,7 +223,7 @@ export function ToolReferenceSheet({ open, onClose }: ToolReferenceSheetProps) {
           <div>
             <div className="eyebrow">Help</div>
             <h2 className="mt-1 flex items-center gap-2 text-xl font-semibold text-[var(--foreground)]">
-              <BookOpen className="h-5 w-5 text-[var(--accent)]" />
+              <BookOpen className="h-5 w-5 text-[var(--accent-text)]" />
               Tool reference
             </h2>
             <p className="mt-1 text-sm text-[var(--muted-foreground)]">

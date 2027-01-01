@@ -62,7 +62,7 @@ export function BroadbandCard({ geodata, score }: BroadbandCardProps) {
     >
       {broadband ? (
         <>
-          <div className="inline-flex rounded-full border border-[color:var(--accent-strong)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs uppercase tracking-[0.18em] text-[var(--accent)]">
+          <div className="inline-flex rounded-full border border-[color:var(--accent-strong)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs uppercase tracking-[0.18em] text-[var(--accent-text)]">
             Internet:{" "}
             {broadband.kind === "regional_household_baseline"
               ? getRegionalBroadbandSummary(
@@ -143,7 +143,7 @@ export function BroadbandCard({ geodata, score }: BroadbandCardProps) {
                   {broadband.technologies.map((technology) => (
                     <span
                       key={technology}
-                      className="rounded-full border border-[color:var(--accent-strong)] bg-[var(--accent-soft)] px-3 py-1 text-xs uppercase tracking-[0.18em] text-[var(--accent)]"
+                      className="rounded-full border border-[color:var(--accent-strong)] bg-[var(--accent-soft)] px-3 py-1 text-xs uppercase tracking-[0.18em] text-[var(--accent-text)]"
                     >
                       {formatTechnologyLabel(technology)}
                     </span>
@@ -160,7 +160,7 @@ export function BroadbandCard({ geodata, score }: BroadbandCardProps) {
                     broadband.technologies.map((technology) => (
                       <span
                         key={technology}
-                        className="rounded-full border border-[color:var(--accent-strong)] bg-[var(--accent-soft)] px-3 py-1 text-xs uppercase tracking-[0.18em] text-[var(--accent)]"
+                        className="rounded-full border border-[color:var(--accent-strong)] bg-[var(--accent-soft)] px-3 py-1 text-xs uppercase tracking-[0.18em] text-[var(--accent-text)]"
                       >
                         {formatTechnologyLabel(technology)}
                       </span>

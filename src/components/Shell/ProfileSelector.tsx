@@ -124,7 +124,7 @@ export function ProfileSelector({
                   style={{
                     width: `${SIDEBAR_CARD_WIDTH}px`,
                     minHeight: "104px",
-                    borderColor: isActive ? "var(--accent)" : "var(--border-soft)",
+                    borderColor: isActive ? "var(--accent-text)" : "var(--border-soft)",
                     boxShadow: isActive
                       ? "0 0 0 1px var(--accent-strong), 0 14px 28px color-mix(in srgb, var(--accent) 12%, transparent)"
                       : undefined,
@@ -133,7 +133,7 @@ export function ProfileSelector({
                 >
                   <Icon
                     className="h-4 w-4 shrink-0"
-                    style={{ color: isActive ? "var(--accent)" : "var(--muted-foreground)" }}
+                    style={{ color: isActive ? "var(--accent-text)" : "var(--muted-foreground)" }}
                   />
                   <div className="mt-3 line-clamp-2 text-xs font-semibold leading-tight text-[var(--foreground)]">
                     {profile.name}
@@ -180,7 +180,7 @@ export function ProfileSelector({
           >
             <Icon
               className="h-4 w-4"
-              style={{ color: isActive ? profile.accentColor : "#cbd5e1" }}
+              style={{ color: isActive ? "var(--accent-text)" : "var(--muted-foreground)" }}
             />
             <div className="mt-3 text-sm font-semibold text-[var(--foreground)]">{profile.name}</div>
             <div className="mt-1 text-xs leading-4 text-[var(--muted-foreground)]">{profile.tagline}</div>

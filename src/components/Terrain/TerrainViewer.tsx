@@ -21,7 +21,7 @@ export function TerrainViewer({
       <CardContent className="space-y-4">
         <div className="grid gap-3 md:grid-cols-3">
           <div className="rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-3 text-sm text-[var(--foreground-soft)]">
-            <Waves className="mb-2 h-4 w-4 text-[var(--accent)]" />
+            <Waves className="mb-2 h-4 w-4 text-[var(--accent-text)]" />
             Water bodies can be highlighted as intake candidates.
           </div>
           <div className="rounded-2xl border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-3 text-sm text-[var(--foreground-soft)]">
@@ -43,7 +43,7 @@ export function TerrainViewer({
             step={0.1}
             value={exaggeration}
             onChange={(event) => onExaggerationChange(Number(event.target.value))}
-            className="mt-3 w-full accent-[var(--accent)]"
+            className="mt-3 w-full accent-[var(--accent-text)]"
           />
         </label>
 

@@ -99,7 +99,7 @@ export function SavedOnPhone({
           className={cn(
             "flex min-h-11 w-full items-center justify-center gap-2 rounded-full border px-4 text-sm font-semibold transition",
             pinned
-              ? "border-[color:var(--accent-strong)] text-[var(--accent)]"
+              ? "border-[color:var(--accent-strong)] text-[var(--accent-text)]"
               : "border-[color:var(--border-soft)] text-[var(--foreground)]",
           )}
         >
@@ -134,7 +134,7 @@ export function SavedOnPhone({
                     <MapPin
                       className={cn(
                         "h-4 w-4 shrink-0",
-                        entry.pinned ? "text-[var(--accent)]" : "text-[var(--muted-foreground)]",
+                        entry.pinned ? "text-[var(--accent-text)]" : "text-[var(--muted-foreground)]",
                       )}
                     />
                     <span className="min-w-0 flex-1">

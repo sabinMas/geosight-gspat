@@ -28,19 +28,19 @@ function formatPrecip(mm: number | null) {
 
 function getPrecipProbabilityTone(prob: number | null) {
   if (prob === null) return "text-[var(--muted-foreground)]";
-  if (prob >= 70) return "text-cyan-400";
-  if (prob >= 40) return "text-sky-400";
+  if (prob >= 70) return "font-semibold text-[var(--accent-text)]";
+  if (prob >= 40) return "text-[var(--accent-text)]";
   return "text-[var(--muted-foreground)]";
 }
 
 function getConditionTone(code: number | null) {
   if (code === null) return "text-[var(--muted-foreground)]";
-  if (code === 0 || code <= 2) return "text-amber-400";
-  if (code === 3) return "text-slate-400";
-  if (code <= 48) return "text-slate-400";
-  if (code <= 67 || (code >= 80 && code <= 82)) return "text-sky-400";
-  if (code <= 77 || (code >= 85 && code <= 86)) return "text-cyan-300";
-  if (code >= 95) return "text-orange-400";
+  if (code === 0 || code <= 2) return "text-[var(--warning-foreground)]";
+  if (code === 3) return "text-[var(--muted-foreground)]";
+  if (code <= 48) return "text-[var(--muted-foreground)]";
+  if (code <= 67 || (code >= 80 && code <= 82)) return "text-[var(--accent-text)]";
+  if (code <= 77 || (code >= 85 && code <= 86)) return "text-[var(--accent-text)]";
+  if (code >= 95) return "text-[var(--danger-foreground)]";
   return "text-[var(--muted-foreground)]";
 }
 

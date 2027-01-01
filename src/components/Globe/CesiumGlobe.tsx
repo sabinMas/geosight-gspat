@@ -1922,7 +1922,7 @@ export function CesiumGlobe({
       }}
     >
       {terrainUnavailable ? (
-        <div className="pointer-events-none absolute left-1/2 top-4 z-20 -translate-x-1/2 rounded-full border border-[color:var(--warning-border)] bg-[var(--warning-soft)] px-4 py-2 text-xs font-medium text-[var(--warning-foreground)] shadow-[var(--shadow-panel)]">
+        <div className="pointer-events-none absolute left-1/2 top-4 z-20 -translate-x-1/2 rounded-full border border-[color:var(--warning-border)] bg-[var(--warning-solid)] px-4 py-2 text-xs font-medium text-[var(--warning-foreground)] shadow-[var(--shadow-panel)]">
           Terrain data unavailable — showing flat globe
         </div>
       ) : null}
@@ -1981,7 +1981,7 @@ export function CesiumGlobe({
       {driveMode ? (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center pb-5">
           {/* Speed + alt bar */}
-          <div className="pointer-events-auto flex items-end gap-6 rounded-2xl border border-white/10 bg-black/60 px-6 py-3 backdrop-blur-md">
+          <div className="pointer-events-auto flex items-end gap-6 rounded-2xl border border-white/10 bg-black/80 px-6 py-3 backdrop-blur-md">
             <div className="flex flex-col items-center leading-none">
               <span
                 ref={driveHudSpeedRef}
@@ -1989,7 +1989,7 @@ export function CesiumGlobe({
               >
                 0
               </span>
-              <span className="mt-1 text-xs uppercase tracking-widest text-white/50">
+              <span className="mt-1 text-xs uppercase tracking-widest text-white/75">
                 km/h
               </span>
             </div>
@@ -2000,11 +2000,11 @@ export function CesiumGlobe({
               >
                 0
               </span>
-              <span className="mt-1 text-xs uppercase tracking-widest text-white/50">
+              <span className="mt-1 text-xs uppercase tracking-widest text-white/75">
                 m alt
               </span>
             </div>
-            <div className="ml-4 grid grid-cols-3 gap-0.5 text-center text-xs leading-tight text-white/40 select-none">
+            <div className="ml-4 grid grid-cols-3 gap-0.5 text-center text-xs leading-tight text-white/75 select-none">
               <span />
               <span className="rounded bg-white/10 px-1.5 py-0.5 text-white/70">W</span>
               <span />
@@ -2017,7 +2017,7 @@ export function CesiumGlobe({
               onClick={onExitDriveMode}
               className="ml-4 rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-xs font-medium text-white/80 transition hover:bg-white/20"
             >
-              <span className="mr-1.5 rounded bg-white/10 px-1 py-0.5 text-[10px] text-white/50">ESC</span>Exit drive
+              <span className="mr-1.5 rounded bg-white/10 px-1 py-0.5 text-xs text-white/75">ESC</span>Exit drive
             </button>
           </div>
         </div>

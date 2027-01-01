@@ -63,7 +63,7 @@ function TrendSignalCard({
       </div>
       <div className="mt-1.5 flex items-center gap-1.5 text-xs">
         <span
-          className="flex-1 truncate text-[var(--muted-foreground)] opacity-70"
+          className="flex-1 truncate text-[var(--muted-foreground)]"
           title={trend.source.provider}
         >
           {trend.source.provider}

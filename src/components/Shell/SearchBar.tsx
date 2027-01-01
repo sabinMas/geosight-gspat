@@ -318,7 +318,7 @@ export function SearchBar({
                 aria-expanded={listOpen}
                 aria-controls={listId}
                 aria-activedescendant={activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
-                className="h-9 pointer-coarse:h-11 rounded-full border-[color:var(--border-soft)] bg-[var(--background-elevated)] text-base lg:text-sm"
+                className="h-9 pointer-coarse:h-11 rounded-full border-[color:var(--border-control)] bg-[var(--background-elevated)] text-base lg:text-sm"
               />
             </div>
             <Button
@@ -391,7 +391,7 @@ export function SearchBar({
             aria-expanded={listOpen}
             aria-controls={listId}
             aria-activedescendant={activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
-            className="h-12 rounded-2xl border-[color:var(--border-soft)] bg-[var(--background)]/50 text-base lg:text-sm"
+            className="h-12 rounded-2xl border-[color:var(--border-control)] bg-[var(--background)]/50 text-base lg:text-sm"
           />
           {error && (
             <p role="alert" className="mt-1 px-1 text-xs text-[var(--danger-foreground)]">{error}</p>

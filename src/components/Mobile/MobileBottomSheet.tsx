@@ -122,7 +122,7 @@ export function MobileBottomSheet({ snap, onSnapChange, peekContent, children }:
           aria-label={HANDLE_LABELS[snap]}
           className="flex h-11 w-full cursor-grab items-center justify-center rounded-t-[1.75rem] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-[var(--foreground)] active:cursor-grabbing"
         >
-          <span aria-hidden="true" className="h-1.5 w-10 rounded-full bg-[var(--border-strong)]" />
+          <span aria-hidden="true" className="h-1.5 w-10 rounded-full bg-[var(--border-control)]" />
         </button>
         <div className="px-4 pb-3">{peekContent}</div>
       </div>

@@ -157,7 +157,7 @@ function Stat({
 }) {
   return (
     <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
-      <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
+      <div className="text-xs uppercase tracking-wide text-[var(--muted-foreground)]">
         {label}
       </div>
       {value !== null ? (
@@ -198,7 +198,7 @@ function AccessBox({
     if (fallback.length > 0) {
       return (
         <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
-          <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">Getting in</div>
+          <div className="text-xs uppercase tracking-wide text-[var(--muted-foreground)]">Getting in</div>
           <dl className="mt-1 grid grid-cols-[4.5rem_1fr] gap-x-2 gap-y-1 text-sm text-[var(--foreground)]">
             {fallback.map(([label, value]) => (
               <div key={label} className="contents">
@@ -207,7 +207,7 @@ function AccessBox({
               </div>
             ))}
           </dl>
-          <div className="mt-1 text-[11px] text-[var(--muted-foreground)]">
+          <div className="mt-1 text-xs text-[var(--muted-foreground)]">
             From a wider OpenStreetMap search. Trails couldn&apos;t be checked from this phone just now. Mapped is not
             the same as open to the public.
           </div>
@@ -233,7 +233,7 @@ function AccessBox({
   }
   return (
     <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
-      <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">Getting in</div>
+      <div className="text-xs uppercase tracking-wide text-[var(--muted-foreground)]">Getting in</div>
       <dl className="mt-1 grid grid-cols-[4.5rem_1fr] gap-x-2 gap-y-1 text-sm text-[var(--foreground)]">
         {rows.map(([label, value]) => (
           <div key={label} className="contents">
@@ -242,7 +242,7 @@ function AccessBox({
           </div>
         ))}
       </dl>
-      <div className="mt-1 text-[11px] text-[var(--muted-foreground)]">
+      <div className="mt-1 text-xs text-[var(--muted-foreground)]">
         Straight-line distances from OpenStreetMap. Mapped is not the same as open to the public.
       </div>
     </div>
@@ -273,13 +273,13 @@ function Forecast({ geodata, saved }: { geodata: GeodataResult; saved: boolean }
               <div className="text-sm tabular-nums text-[var(--foreground)]">
                 {fahrenheit(day.highTempC) ?? "–"} / {fahrenheit(day.lowTempC) ?? "–"}
               </div>
-              <div className="truncate text-[11px] text-[var(--muted-foreground)]">
+              <div className="truncate text-xs text-[var(--muted-foreground)]">
                 {[day.conditionLabel, typeof day.precipitationProbability === "number" && day.precipitationProbability >= 10 ? `${day.precipitationProbability}%` : null]
                   .filter(Boolean)
                   .join(", ")}
               </div>
               {typeof day.windSpeedKph === "number" ? (
-                <div className="text-[11px] text-[var(--muted-foreground)]">Wind to {mph(day.windSpeedKph)}</div>
+                <div className="text-xs text-[var(--muted-foreground)]">Wind to {mph(day.windSpeedKph)}</div>
               ) : null}
             </div>
           ))}
@@ -292,7 +292,7 @@ function Forecast({ geodata, saved }: { geodata: GeodataResult; saved: boolean }
         </p>
       ) : null}
       {fromNws ? (
-        <p className="text-[11px] leading-4 text-[var(--muted-foreground)]">
+        <p className="text-xs leading-4 text-[var(--muted-foreground)]">
           Forecast from the National Weather Service, because Open-Meteo didn&apos;t answer.
         </p>
       ) : null}
@@ -330,7 +330,7 @@ function LandBox({ geodata, check, use = "hunt" }: { geodata: GeodataResult; che
     <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
       <p className="text-sm font-semibold text-[var(--foreground)]">{headline}</p>
       {detail ? <p className="text-sm text-[var(--muted-foreground)]">{detail}</p> : null}
-      <p className="mt-1 text-[11px] leading-4 text-[var(--muted-foreground)]">
+      <p className="mt-1 text-xs leading-4 text-[var(--muted-foreground)]">
         {status.source}. Boundaries can be off by tens of meters, so check signs on the ground{rulesNote} before you go.
       </p>
     </div>
@@ -354,7 +354,7 @@ function SaddleBox({ check, saddles }: { check: SaddleCheck; saddles: Saddle[] }
               : null;
   return (
     <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
-      <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">Saddles nearby</div>
+      <div className="text-xs uppercase tracking-wide text-[var(--muted-foreground)]">Saddles nearby</div>
       {status ? (
         <p className="mt-1 text-sm text-[var(--muted-foreground)]">{status}</p>
       ) : (
@@ -369,7 +369,7 @@ function SaddleBox({ check, saddles }: { check: SaddleCheck; saddles: Saddle[] }
           ))}
         </ul>
       )}
-      <p className="mt-1 text-[11px] leading-4 text-[var(--muted-foreground)]">
+      <p className="mt-1 text-xs leading-4 text-[var(--muted-foreground)]">
         Low passes in a ridge, where animals and people often cross. Straight-line, from USGS 3DEP bare-earth elevation. A
         terrain shape, not a sighting.
       </p>
@@ -393,7 +393,7 @@ function ViewBox({ check, view, onRun }: { check: ViewCheck; view: Viewshed | nu
   const blocked = view?.sectors.filter((s) => s.farthestM < 150) ?? [];
   return (
     <div className="rounded-2xl bg-[var(--surface-soft)] px-3 py-2">
-      <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">View from here</div>
+      <div className="text-xs uppercase tracking-wide text-[var(--muted-foreground)]">View from here</div>
       {check === "idle" ? (
         <button
           type="button"
@@ -423,7 +423,7 @@ function ViewBox({ check, view, onRun }: { check: ViewCheck; view: Viewshed | nu
           ) : null}
         </ul>
       ) : null}
-      <p className="mt-1 text-[11px] leading-4 text-[var(--muted-foreground)]">
+      <p className="mt-1 text-xs leading-4 text-[var(--muted-foreground)]">
         From USGS 3DEP bare-earth elevation at eye height. Trees and buildings aren&apos;t in this data, so the real view
         is often smaller.
       </p>
@@ -526,7 +526,7 @@ function SpotBox({
               type="button"
               onClick={() => copy(format.label, format.value)}
               aria-label={`Copy ${format.label}`}
-              className="min-h-11 shrink-0 rounded-full px-3 text-xs font-medium text-[var(--accent)]"
+              className="min-h-11 shrink-0 rounded-full px-3 text-xs font-medium text-[var(--accent-text)]"
             >
               {copied === format.label ? "Copied" : "Copy"}
             </button>
@@ -550,11 +550,11 @@ function SpotBox({
         </button>
       </div>
       {shareNote ? (
-        <p role="status" className="pb-1 text-xs text-[var(--accent)]">
+        <p role="status" className="pb-1 text-xs text-[var(--accent-text)]">
           {shareNote}
         </p>
       ) : null}
-      <p className="text-[11px] leading-4 text-[var(--muted-foreground)]">
+      <p className="text-xs leading-4 text-[var(--muted-foreground)]">
         WGS 84. UTM and MGRS to the nearest meter. GPX opens in Gaia, onX, CalTopo and Garmin apps.
       </p>
     </details>
@@ -679,7 +679,7 @@ export function FieldBrief({
             className={cn(
               "min-h-11 rounded-full text-sm font-medium transition",
               tab === item.id
-                ? "bg-[var(--accent)] text-[var(--accent-foreground)] shadow-[var(--shadow-soft)]"
+                ? "bg-[var(--accent)] text-[var(--on-accent)] shadow-[var(--shadow-soft)]"
                 : "text-[var(--muted-foreground)]",
             )}
           >
@@ -740,7 +740,7 @@ export function FieldBrief({
         spotName={spotName}
       />
 
-      <p className="text-[11px] leading-4 text-[var(--muted-foreground)]">
+      <p className="text-xs leading-4 text-[var(--muted-foreground)]">
         {savedBriefAt
           ? `Saved on this phone ${describeSavedAge(savedBriefAt)}. It will refresh when you have signal. `
           : "Live data while you have signal, and saved on this phone for when you don't. "}

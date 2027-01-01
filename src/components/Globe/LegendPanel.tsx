@@ -199,14 +199,14 @@ export function LegendPanel({
                     <Icon
                       className={
                         active
-                          ? "h-4 w-4 text-[var(--accent)]"
+                          ? "h-4 w-4 text-[var(--accent-text)]"
                           : "h-4 w-4 text-[var(--muted-foreground)]"
                       }
                     />
                     <span
                       className={
                         active
-                          ? "text-sm font-medium text-[var(--accent)]"
+                          ? "text-sm font-medium text-[var(--accent-text)]"
                           : "text-sm text-[var(--muted-foreground)]"
                       }
                     >

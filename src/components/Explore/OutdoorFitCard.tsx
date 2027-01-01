@@ -37,11 +37,11 @@ export function OutdoorFitCard({ geodata }: OutdoorFitCardProps) {
             key={signal.label}
             className={`rounded-[1.35rem] border p-4 ${toneClasses(signal.tone)}`}
           >
-            <div className="text-xs uppercase tracking-[0.18em] opacity-70">
+            <div className="text-xs uppercase tracking-[0.18em]">
               {signal.label}
             </div>
             <div className="mt-1 text-sm font-semibold">{signal.verdict}</div>
-            <div className="mt-1 text-xs leading-5 opacity-80">{signal.detail}</div>
+            <div className="mt-1 text-xs leading-5">{signal.detail}</div>
           </div>
         ))
       )}
