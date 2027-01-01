@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ActiveLocationCard } from "@/components/Explore/ActiveLocationCard";
@@ -17,6 +19,9 @@ import { buildLocationTrends } from "@/lib/data-trends";
 import { getProfileById } from "@/lib/profiles";
 import { calculateProfileScore } from "@/lib/scoring";
 import { getWorkspaceCardDefaults, getWorkspaceCardsForProfile } from "@/lib/workspace-cards";
+import AppError from "@/app/error";
+import { GeoScribeReportPanel } from "@/components/Explore/GeoScribeReportPanel";
+import { DataLayers } from "@/components/Globe/DataLayers";
 import { briefFixture } from "../playwright/phone-fixtures";
 
 jest.mock("react-markdown", () => ({ __esModule: true, default: () => null }));
@@ -197,5 +202,32 @@ describe("computer cards", () => {
       expect(text).toContain(name);
     }
     expect(text.match(JARGON)?.[0] ?? null).toBeNull();
+  });
+});
+
+describe("the error page, the report and the globe's layers", () => {
+  const INSIDE_WORDS =
+    /application|\broute\b|GeoScribe|artifact|diligence|geospatial|overlay|endpoint|basemap|GetCapabilities|rendered|populate|signals/i;
+  const layers = { water: true, power: false, roads: true, heatmap: false, buildings: false };
+  const report = {
+    open: true, locationName: "Harts Pass", loading: false, error: null, markdown: "", mode: null, generatedAt: null,
+    sources: [], sourceNotes: [], onClose: noop,
+  };
+
+  it.each([
+    ["the error page", words(AppError, { error: new Error("x"), reset: noop }), "Try again"],
+    ["an empty report", words(GeoScribeReportPanel, report), "No report yet"],
+    ["a report that failed", words(GeoScribeReportPanel, { ...report, error: "Couldn't write it." }), "Couldn't write the report"],
+    ["a finished report", words(GeoScribeReportPanel, { ...report, markdown: "Hi", mode: "live" }), "Copy"],
+    ["the layers", words(DataLayers, { open: true, layers, onChange: noop, importedLayers: [] }), "More maps"],
+  ])("say it plainly: %s", (_name, text, expected) => {
+    expect(text).toContain(expected);
+    expect(text.match(INSIDE_WORDS)?.[0]).toBeUndefined();
+  });
+
+  it("keep the legend and the smaller window's bar plain too", () => {
+    const source = (file: string) => readFileSync(join(process.cwd(), "src/components", file), "utf8");
+    expect(source("Globe/LegendPanel.tsx")).not.toMatch(/Map Services|GeoSight [Oo]verlays|populate the legend/);
+    expect(source("Explore/AnalysisOverviewBanner.tsx")).not.toMatch(/primary signals|trust signals|proxy-estimated/);
   });
 });

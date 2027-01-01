@@ -2565,7 +2565,7 @@ export function ExploreWorkspace() {
                   onClick={handleGenerateReport}
                 >
                   <FileText className="mr-1.5 h-3 w-3" />
-                  {data.reportLoading ? "Building…" : "Report"}
+                  {data.reportLoading ? "Writing…" : "Report"}
                 </Button>
                 <button
                   type="button"
@@ -2647,7 +2647,7 @@ export function ExploreWorkspace() {
             />
           ) : (
             <span className="text-sm text-[var(--muted-foreground)]">
-              Search a location to begin analysis
+              Search for a place to start
             </span>
           )}
         </div>
@@ -2663,7 +2663,7 @@ export function ExploreWorkspace() {
           >
           <FileText className="mr-1.5 h-3.5 w-3.5" />
           <span className="hidden sm:inline">
-            {data.reportLoading ? "Building…" : "Generate report"}
+            {data.reportLoading ? "Writing…" : "Write a report"}
           </span>
           <span className="sm:hidden">Report</span>
           </Button>

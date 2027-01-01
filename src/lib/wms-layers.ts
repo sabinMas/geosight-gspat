@@ -15,7 +15,7 @@ export const WMS_CATALOG: readonly WmsLayerDefinition[] = [
     name: "USGS Topo Maps",
     url: "https://basemap.nationalmap.gov/arcgis/services/USGSTopo/MapServer/WMSServer",
     layers: "0",
-    category: "basemap",
+    category: "map",
     attribution: "USGS",
   },
   {

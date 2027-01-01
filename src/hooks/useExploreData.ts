@@ -48,11 +48,11 @@ async function readAgentRouteError(response: Response) {
 
   if (contentType.includes("application/json")) {
     const payload = (await response.json()) as { error?: string };
-    return payload.error ?? "GeoScribe could not generate a report right now.";
+    return payload.error ?? "Couldn't write the report just now. Try again in a minute.";
   }
 
   const text = (await response.text()).trim();
-  return text || "GeoScribe could not generate a report right now.";
+  return text || "Couldn't write the report just now. Try again in a minute.";
 }
 
 async function readResponseTextWithTimeout(response: Response, timeoutMs: number) {
@@ -85,7 +85,7 @@ async function readStreamChunkWithTimeout(
       reader.read(),
       new Promise<ReadableStreamReadResult<Uint8Array>>((_, reject) => {
         timeoutHandle = setTimeout(() => {
-          reject(new Error("GeoScribe timed out after 30 seconds without new report data."));
+          reject(new Error("The report stopped halfway. Try again in a minute."));
         }, timeoutMs);
       }),
     ]);
@@ -571,7 +571,7 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
       }
 
       if (!response.body) {
-        throw new Error("GeoScribe returned no response body.");
+        throw new Error("Couldn't write the report just now. Try again in a minute.");
       }
 
       const responseMode =
@@ -612,7 +612,7 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
       }
 
       if (!accumulated.trim()) {
-        throw new Error("GeoScribe returned an empty report.");
+        throw new Error("Couldn't write the report just now. Try again in a minute.");
       }
 
       setReportMode(responseMode);
@@ -625,7 +625,7 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
       setReportError(
         reportGenerationError instanceof Error
           ? reportGenerationError.message
-          : "GeoScribe could not generate a report right now.",
+          : "Couldn't write the report just now. Try again in a minute.",
       );
     } finally {
       if (requestId === reportRequestIdRef.current) {

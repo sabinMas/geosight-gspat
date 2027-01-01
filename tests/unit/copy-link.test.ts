@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FlatMapNote } from "@/components/Globe/FlatMapNote";
-import { copyLink } from "@/lib/copy-link";
+import { copyLink, copyText } from "@/lib/copy-link";
 
 describe("sharing a link", () => {
   it("says it worked", async () => {
@@ -20,6 +22,20 @@ describe("sharing a link", () => {
       expect(notice.tone).toBe("warning");
       expect(notice.message).toMatch(/Copy the address/);
     }
+  });
+});
+
+describe("copying the report", () => {
+  it("tells a copy from a refusal", async () => {
+    expect(await copyText("x", { writeText: async () => undefined })).toBe(true);
+    expect(await copyText("x", { writeText: () => Promise.reject(new Error("no")) })).toBe(false);
+    expect(await copyText("x", undefined)).toBe(false);
+  });
+
+  it("has a place on the panel to say it was refused", () => {
+    const panel = readFileSync(join(process.cwd(), "src/components/Explore/GeoScribeReportPanel.tsx"), "utf8");
+    expect(panel).not.toContain("clipboard.writeText");
+    expect(panel).toMatch(/copyResult === "failed"[\s\S]*Couldn&apos;t copy the report/);
   });
 });
 
