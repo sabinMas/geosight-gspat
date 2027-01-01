@@ -12,7 +12,8 @@ import { StatePanel } from "@/components/Status/StatePanel";
 import { useExploreData } from "@/hooks/useExploreData";
 import { useExploreState } from "@/hooks/useExploreState";
 import { getExplorerLensById, lensNameFor } from "@/lib/explorer-lenses";
-import { WORKSPACE_CARD_MAP } from "@/lib/workspace-cards";
+import { unitsFor } from "@/lib/units";
+import { cardLabel, cardSummary, WORKSPACE_CARD_MAP } from "@/lib/workspace-cards";
 import { WorkspaceCardId } from "@/types";
 
 // Cards load on demand: only the ones a lens shows get downloaded, which keeps
@@ -167,25 +168,25 @@ function WorkspaceCardPlaceholder({
   return (
     <Card>
       <CardHeader className="space-y-3">
-        <div className="eyebrow">Supporting view</div>
-        <CardTitle>{card.title}</CardTitle>
-        <p className="max-w-3xl text-sm leading-6 text-[var(--muted-foreground)]">{card.summary}</p>
+        <div className="eyebrow">Card</div>
+        <CardTitle>{cardLabel(card)}</CardTitle>
+        <p className="max-w-3xl text-sm leading-6 text-[var(--muted-foreground)]">{cardSummary(card)}</p>
       </CardHeader>
       <CardContent className="space-y-4">
         <StatePanel
           tone="partial"
-          eyebrow="Card status"
-          title={`${card.title} is waiting on supporting inputs`}
+          eyebrow="Nothing to show yet"
+          title={`${cardLabel(card)} is waiting for readings`}
           description={detail}
           compact
         />
         <div className="rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4">
           <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
-            What this view answers
+            What this card tells you
           </div>
           <p className="mt-2 text-sm leading-6 text-[var(--foreground)]">{card.questionAnswered}</p>
           <div className="mt-4 text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
-            Next best moves
+            What to do next
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
             {card.compactActions.map((action) => (
@@ -253,8 +254,8 @@ function getDataDependencyPlaceholder(
         cardId={cardId}
         detail={
           data.loading
-            ? `GeoSight is still preparing the live score inputs for ${locationLabel}. This view will populate as soon as the current location analysis completes.`
-            : `GeoSight does not have enough live scoring inputs for ${locationLabel} yet. Try re-running the location analysis or opening source awareness to inspect the coverage gap.`
+            ? `The readings for ${locationLabel} are still loading. This fills in when they arrive.`
+            : `Too little came back for ${locationLabel} to give it a score. Open Where this comes from to see what's missing.`
         }
       />
     );
@@ -269,7 +270,7 @@ function getDataDependencyPlaceholder(
       <WorkspaceCardPlaceholder
         cardId={cardId}
         detail={
-          `Live geodata is unavailable for ${locationLabel} right now, so GeoSight cannot populate this view yet. Try another region, rerun the search, or inspect the trust panel for provider status.`
+          `Couldn't get the readings for ${locationLabel} just now. Search for it again in a minute, or try another place.`
         }
       />
     );
@@ -299,7 +300,6 @@ export function ExplorePrimaryPanel({
         siteScore={data.siteScore}
         onSaveSite={onSaveCurrentSite}
         onOpenSources={() => onOpenCard("source-awareness")}
-        showSourceDetailsCta={data.showSourcePrompt}
         showCompareCta={data.showComparePrompt}
         onOpenCompare={() => onOpenCard("compare")}
         analysisCapabilities={data.analysisCapabilities}
@@ -346,6 +346,7 @@ export function ExplorePrimaryPanel({
         error={data.nearbyError}
         source={data.nearbySource}
         onCategoryChange={data.setCategory}
+        units={unitsFor(state.selectedPoint)}
         headerContent={headerContent}
       />
     );
@@ -380,7 +381,7 @@ export function ExploreWorkspacePanel({
       return (
         <FactorBreakdown
           score={data.siteScore}
-          title={`${lensName} factor breakdown`}
+          title={`${lensName} score, part by part`}
         />
       );
     case "compare":
@@ -396,7 +397,7 @@ export function ExploreWorkspacePanel({
             <CardTitle>Comparison</CardTitle>
           </CardHeader>
           <CardContent className="text-sm leading-6 text-[var(--muted-foreground)]">
-            Save at least two sites to unlock side-by-side comparison.
+            Save two places to compare them side by side.
           </CardContent>
         </Card>
       );

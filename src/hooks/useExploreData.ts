@@ -254,7 +254,6 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
 
   const showComparePrompt = sites.length >= 2 && !isCardVisible("compare");
   const showImagePrompt = Boolean(previewUrl) && !isCardVisible("land-classifier");
-  const showSourcePrompt = Boolean(geodata) && !isCardVisible("source-awareness");
   const [lastIntent, setLastIntent] = useState<WorkspaceIntent | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportLoading, setReportLoading] = useState(false);
@@ -823,7 +822,6 @@ export function useExploreData({ state, setGeoContext }: UseExploreDataArgs) {
     groundingFallbackSources,
     showComparePrompt,
     showImagePrompt,
-    showSourcePrompt,
     reportOpen,
     reportLoading,
     reportMarkdown,

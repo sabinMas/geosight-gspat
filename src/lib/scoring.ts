@@ -3,6 +3,14 @@ import { NEARBY_DISASTER_KM, alertLevelRank, nearbyDisasters } from "@/lib/disas
 import { DEFAULT_PROFILE } from "@/lib/profiles";
 import { describeFlood, floodLevel } from "@/lib/flood-risk";
 import { formatDistanceKm, getNearestStreamGauge } from "@/lib/stream-gauges";
+import {
+  formatDistance,
+  formatHeight,
+  formatRain,
+  formatTemp,
+  unitsFor,
+  type UnitSystem,
+} from "@/lib/units";
 import { clamp } from "@/lib/utils";
 import {
   GdacsAlertSummary,
@@ -758,39 +766,46 @@ const NONE_FOUND: Record<DistanceSource, string> = {
 export function describeNearestFeature(
   feature: { name: string; distanceKm: number | null },
   source: DistanceSource,
+  units: UnitSystem = "metric",
 ) {
   if (feature.distanceKm === null) {
     return NONE_FOUND[source] ?? NONE_FOUND.road;
   }
-  return `${feature.name} at ${formatDistanceKm(feature.distanceKm)}.`;
+  return `${feature.name}, ${formatDistance(feature.distanceKm, units)} away.`;
 }
 
 /** Only the weather readings that came back, or a plain note when none did. */
-export function describeClimateReading(climate: GeodataResult["climate"]) {
+export function describeClimateReading(
+  climate: GeodataResult["climate"],
+  units: UnitSystem = "metric",
+) {
   const parts = [
-    climate.averageTempC !== null ? `average ${climate.averageTempC} C` : null,
-    climate.precipitationMm !== null ? `${climate.precipitationMm} mm of rain or snow` : null,
+    climate.averageTempC !== null ? `average ${formatTemp(climate.averageTempC, units)}` : null,
+    climate.precipitationMm !== null
+      ? `${formatRain(climate.precipitationMm, units)} of rain or snow`
+      : null,
   ].filter(Boolean);
   return parts.length > 0 ? `Today: ${parts.join(", ")}.` : "Weather not available for this spot right now.";
 }
 
 function buildFactorDetail(geodata: GeodataResult, factor: ScoringFactor) {
+  const units = unitsFor(geodata.coordinates);
   if (factor.scoreFn === "distance") {
     const source = factor.params.source as DistanceSource;
     if (knownDistanceKm(geodata, source) === null) {
       return "Not checked: OpenStreetMap didn't answer.";
     }
-    return describeNearestFeature(getDistanceReading(geodata, source), source);
+    return describeNearestFeature(getDistanceReading(geodata, source), source, units);
   }
 
   if (factor.scoreFn === "elevation") {
     return geodata.elevationMeters === null
       ? "Elevation unavailable."
-      : `Elevation ${geodata.elevationMeters} m.`;
+      : `Elevation ${formatHeight(geodata.elevationMeters, units)}.`;
   }
 
   if (factor.scoreFn === "climate") {
-    return describeClimateReading(geodata.climate);
+    return describeClimateReading(geodata.climate, units);
   }
 
   if (factor.scoreFn === "landcover") {
@@ -804,12 +819,12 @@ function buildFactorDetail(geodata: GeodataResult, factor: ScoringFactor) {
     switch (String(factor.params.metric ?? "")) {
       case "waterAccess": {
         const nearestGauge = getNearestStreamGauge(geodata);
-        const waterLine = describeNearestFeature(geodata.nearestWaterBody, "water").replace(/\.$/, "");
+        const waterLine = describeNearestFeature(geodata.nearestWaterBody, "water", units).replace(/\.$/, "");
         if (!nearestGauge) {
           return `${waterLine}; no USGS stream gauge in range.`;
         }
 
-        return `${waterLine}; nearest USGS gauge ${nearestGauge.siteName} (${formatDistanceKm(nearestGauge.distanceKm)}) reporting ${
+        return `${waterLine}; nearest USGS gauge ${nearestGauge.siteName} (${formatDistance(nearestGauge.distanceKm, units)}) reporting ${
           nearestGauge.dischargeCfs === null
             ? "unknown discharge"
             : `${nearestGauge.dischargeCfs.toLocaleString()} cfs`
@@ -819,7 +834,7 @@ function buildFactorDetail(geodata: GeodataResult, factor: ScoringFactor) {
         return `${describeFlood(geodata)}.`;
       case "groundwaterDepth":
         return geodata.groundwater.nearestWell
-          ? `${geodata.groundwater.nearestWell.siteName} at ${formatDistanceKm(geodata.groundwater.nearestWell.distanceKm)} reports water ${geodata.groundwater.nearestWell.currentLevelFt === null ? "level unavailable" : `${geodata.groundwater.nearestWell.currentLevelFt.toFixed(1)} ft below land surface`}.`
+          ? `${geodata.groundwater.nearestWell.siteName} at ${formatDistance(geodata.groundwater.nearestWell.distanceKm, units)} reports water ${geodata.groundwater.nearestWell.currentLevelFt === null ? "level unavailable" : `${geodata.groundwater.nearestWell.currentLevelFt.toFixed(1)} ft below land surface`}.`
           : "Groundwater monitoring well data unavailable.";
       case "soilBuildability":
         return geodata.soilProfile
@@ -838,7 +853,7 @@ function buildFactorDetail(geodata: GeodataResult, factor: ScoringFactor) {
       case "terrainVariety":
         return geodata.elevationMeters === null
           ? "Elevation unavailable."
-          : `Elevation ${geodata.elevationMeters} m.`;
+          : `Elevation ${formatHeight(geodata.elevationMeters, units)}.`;
       case "seismicRisk":
         return geodata.seismicDesign?.pga !== null && geodata.seismicDesign?.pga !== undefined
           ? `USGS design values: PGA ${geodata.seismicDesign.pga.toFixed(2)} g, Ss ${geodata.seismicDesign.ss === null ? "--" : geodata.seismicDesign.ss.toFixed(2)} g, S1 ${geodata.seismicDesign.s1 === null ? "--" : geodata.seismicDesign.s1.toFixed(2)} g.`
@@ -918,7 +933,7 @@ function buildFactorDetail(geodata: GeodataResult, factor: ScoringFactor) {
               ? "0 mapped trailheads or named hiking paths in the OSM query area"
               : `${trailheadCount} mapped trailhead${trailheadCount !== 1 ? "s" : ""} or named hiking path${trailheadCount !== 1 ? "s" : ""} in the OSM query area`;
         const roadPart =
-          roadDist === null ? "road access unknown" : `nearest road ${roadDist.toFixed(1)} km`;
+          roadDist === null ? "road access unknown" : `nearest road ${formatDistance(roadDist, units)}`;
         return `${trailPart}; ${roadPart}.`;
       }
       default:
@@ -934,15 +949,15 @@ type FactorEvidenceResult = Pick<
   "evidenceKind" | "evidenceLabel" | "evidenceExplanation" | "sourceIds" | "sourceLastUpdated" | "proxyReason"
 >;
 
-const EVIDENCE_DIRECT_LIVE = "This factor is scored from a live measurement or nearest-feature reading returned directly by the current geodata pipeline.";
-const EVIDENCE_DERIVED_MULTI = "This factor translates one or more live source measurements into a normalized mission score while preserving the underlying source context in the detail text.";
-const EVIDENCE_DERIVED_COMPUTED = "This factor is computed from multiple live inputs rather than a single direct reading.";
+const EVIDENCE_DIRECT_LIVE = "Scored from a live reading, or from the nearest feature on the map, just as the source gave it.";
+const EVIDENCE_DERIVED_MULTI = "Live readings turned into a score. The readings themselves are in the text above.";
+const EVIDENCE_DERIVED_COMPUTED = "Worked out from several live readings, not one.";
 
 function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
   if (factor.scoreFn === "distance") {
     return {
       evidenceKind: "direct_live",
-      evidenceLabel: "Direct live signal",
+      evidenceLabel: "From live data",
       evidenceExplanation: EVIDENCE_DIRECT_LIVE,
       sourceIds: ["osm-overpass"],
       sourceLastUpdated: "live",
@@ -952,7 +967,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
   if (factor.scoreFn === "elevation") {
     return {
       evidenceKind: "direct_live",
-      evidenceLabel: "Direct live signal",
+      evidenceLabel: "From live data",
       evidenceExplanation: EVIDENCE_DIRECT_LIVE,
       sourceIds: ["usgs-epqs", "opentopodata"],
       sourceLastUpdated: "2024",
@@ -962,7 +977,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
   if (factor.scoreFn === "climate") {
     return {
       evidenceKind: "direct_live",
-      evidenceLabel: "Direct live signal",
+      evidenceLabel: "From live data",
       evidenceExplanation: EVIDENCE_DIRECT_LIVE,
       sourceIds: ["open-meteo"],
       sourceLastUpdated: "2024-12",
@@ -972,7 +987,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
   if (factor.scoreFn === "landcover") {
     return {
       evidenceKind: "derived_live",
-      evidenceLabel: "Derived live analysis",
+      evidenceLabel: "Worked out from live data",
       evidenceExplanation:
         "This factor is scored from land-cover analysis derived from live or recently fetched map context rather than a single raw measurement.",
       sourceIds: [],
@@ -984,7 +999,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       case "floodRisk":
         return {
           evidenceKind: "derived_live",
-          evidenceLabel: "Derived live analysis",
+          evidenceLabel: "Worked out from live data",
           evidenceExplanation: EVIDENCE_DERIVED_MULTI,
           sourceIds: ["fema-nfhl"],
           sourceLastUpdated: "2024-Q3",
@@ -992,7 +1007,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       case "groundwaterDepth":
         return {
           evidenceKind: "derived_live",
-          evidenceLabel: "Derived live analysis",
+          evidenceLabel: "Worked out from live data",
           evidenceExplanation: EVIDENCE_DERIVED_MULTI,
           sourceIds: ["usgs-groundwater"],
           sourceLastUpdated: "2023",
@@ -1002,7 +1017,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       case "soilBuildability":
         return {
           evidenceKind: "derived_live",
-          evidenceLabel: "Derived live analysis",
+          evidenceLabel: "Worked out from live data",
           evidenceExplanation: EVIDENCE_DERIVED_MULTI,
           sourceIds: ["nrcs-ssurgo"],
           sourceLastUpdated: "2023",
@@ -1013,7 +1028,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       case "slopeRuggedness":
         return {
           evidenceKind: "direct_live",
-          evidenceLabel: "Direct live signal",
+          evidenceLabel: "From live data",
           evidenceExplanation:
             "This factor is scored from a 3x3 elevation grid around the spot: slope via Horn's method (gradient direction and magnitude) and terrain ruggedness via TRI (mean absolute elevation difference from center cell).",
           sourceIds: ["usgs-epqs"],
@@ -1022,7 +1037,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       case "seismicRisk":
         return {
           evidenceKind: "derived_live",
-          evidenceLabel: "Derived live analysis",
+          evidenceLabel: "Worked out from live data",
           evidenceExplanation: EVIDENCE_DERIVED_MULTI,
           sourceIds: ["usgs-seismic-design"],
           sourceLastUpdated: "2023",
@@ -1032,7 +1047,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       case "broadbandConnectivity":
         return {
           evidenceKind: "derived_live",
-          evidenceLabel: "Derived live analysis",
+          evidenceLabel: "Worked out from live data",
           evidenceExplanation: EVIDENCE_DERIVED_MULTI,
           sourceIds: ["fcc-broadband", "eurostat"],
           sourceLastUpdated: "2024",
@@ -1040,7 +1055,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       case "airQuality":
         return {
           evidenceKind: "derived_live",
-          evidenceLabel: "Derived live analysis",
+          evidenceLabel: "Worked out from live data",
           evidenceExplanation: EVIDENCE_DERIVED_MULTI,
           sourceIds: ["openaq", "open-meteo"],
           sourceLastUpdated: "2024-12",
@@ -1048,7 +1063,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       case "contaminationRisk":
         return {
           evidenceKind: "derived_live",
-          evidenceLabel: "Derived live analysis",
+          evidenceLabel: "Worked out from live data",
           evidenceExplanation: EVIDENCE_DERIVED_MULTI,
           sourceIds: ["epa-envirofacts"],
           sourceLastUpdated: "2024-12",
@@ -1056,7 +1071,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       case "waterAccess":
         return {
           evidenceKind: "derived_live",
-          evidenceLabel: "Derived live analysis",
+          evidenceLabel: "Worked out from live data",
           evidenceExplanation: EVIDENCE_DERIVED_MULTI,
           sourceIds: ["usgs-streamgauges", "osm-overpass"],
           sourceLastUpdated: "live",
@@ -1064,7 +1079,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       case "trailAccess":
         return {
           evidenceKind: "derived_live",
-          evidenceLabel: "Derived live analysis",
+          evidenceLabel: "Worked out from live data",
           evidenceExplanation: EVIDENCE_DERIVED_MULTI,
           sourceIds: ["osm-overpass"],
           sourceLastUpdated: "live",
@@ -1072,7 +1087,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       case "hazardAlerts":
         return {
           evidenceKind: "direct_live",
-          evidenceLabel: "Direct live signal",
+          evidenceLabel: "From live data",
           evidenceExplanation:
             "This factor is scored from the GDACS live global disaster alert feed, using current alert counts and severity levels at the time of the request.",
           sourceIds: ["gdacs"],
@@ -1086,9 +1101,9 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       case "landCost":
         return {
           evidenceKind: "proxy",
-          evidenceLabel: "Proxy heuristic",
+          evidenceLabel: "Estimate",
           evidenceExplanation:
-            "This factor blends live signals into a heuristic score, so it is useful for first-pass comparison but should not be treated as a direct measurement.",
+            "An estimate made from other live readings. Good for comparing places, but nobody measured it.",
           sourceIds: ["osm-overpass"],
           sourceLastUpdated: "live",
           proxyReason:
@@ -1097,7 +1112,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
       default:
         return {
           evidenceKind: "derived_live",
-          evidenceLabel: "Derived live analysis",
+          evidenceLabel: "Worked out from live data",
           evidenceExplanation: EVIDENCE_DERIVED_COMPUTED,
           sourceIds: [],
         };
@@ -1106,7 +1121,7 @@ function buildFactorEvidence(factor: ScoringFactor): FactorEvidenceResult {
 
   return {
     evidenceKind: "derived_live",
-    evidenceLabel: "Derived live analysis",
+    evidenceLabel: "Worked out from live data",
     evidenceExplanation: "This factor is computed from the currently available geospatial inputs.",
     sourceIds: [],
   };

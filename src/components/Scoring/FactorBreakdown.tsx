@@ -45,12 +45,12 @@ export function FactorBreakdown({ score, title = "Factor breakdown", initialExpa
     return (
       <Card>
         <CardHeader className="space-y-3">
-          <div className="eyebrow">Evidence breakdown</div>
+          <div className="eyebrow">Why this score</div>
           <CardTitle>{title}</CardTitle>
         </CardHeader>
         <CardContent>
           <p className="text-sm leading-6 text-[var(--foreground-soft)]">
-            Score details are not available for this lens. Switch to a scored lens such as Home Buying, Site Development, or Data Center Cooling to see weighted factor breakdowns.
+            There is no score for this place yet, so there is nothing to break down.
           </p>
         </CardContent>
       </Card>
@@ -71,24 +71,24 @@ export function FactorBreakdown({ score, title = "Factor breakdown", initialExpa
   return (
     <Card>
       <CardHeader className="space-y-3">
-        <div className="eyebrow">Evidence breakdown</div>
+        <div className="eyebrow">Why this score</div>
         <CardTitle>{title}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap gap-2">
           {evidenceCounts.direct_live ? (
             <span className={`rounded-full border px-3 py-1 text-xs ${EVIDENCE_TONE.direct_live}`}>
-              {evidenceCounts.direct_live} direct live
+              {evidenceCounts.direct_live} from live data
             </span>
           ) : null}
           {evidenceCounts.derived_live ? (
             <span className={`rounded-full border px-3 py-1 text-xs ${EVIDENCE_TONE.derived_live}`}>
-              {evidenceCounts.derived_live} derived live
+              {evidenceCounts.derived_live} worked out
             </span>
           ) : null}
           {evidenceCounts.proxy ? (
             <span className={`rounded-full border px-3 py-1 text-xs ${EVIDENCE_TONE.proxy}`}>
-              {evidenceCounts.proxy} proxy heuristics
+              {evidenceCounts.proxy} estimated
             </span>
           ) : null}
         </div>
@@ -100,24 +100,24 @@ export function FactorBreakdown({ score, title = "Factor breakdown", initialExpa
         <div className="grid gap-3 lg:grid-cols-2">
           <div className="rounded-[1.25rem] border border-[color:var(--success-border)] bg-[var(--success-soft)] p-4">
             <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
-              Strongest contributors
+              What helped most
             </div>
             <div className="mt-2 space-y-2 text-sm leading-6 text-[var(--foreground)]">
               {strongestFactors.map((factor) => (
                 <div key={factor.key}>
-                  {factor.label} — {factor.impact.toFixed(1)} / {factor.maxImpact.toFixed(1)} pts
+                  {factor.label}: {factor.impact.toFixed(1)} of {factor.maxImpact.toFixed(1)} points
                 </div>
               ))}
             </div>
           </div>
           <div className="rounded-[1.25rem] border border-[color:var(--warning-border)] bg-[var(--warning-soft)] p-4">
             <div className="text-xs uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
-              Biggest improvement areas
+              What held it back most
             </div>
             <div className="mt-2 space-y-2 text-sm leading-6 text-[var(--foreground)]">
               {mainConstraints.map((factor) => (
                 <div key={factor.key}>
-                  {factor.label} — {factor.gap.toFixed(1)} pts uncaptured
+                  {factor.label}: {factor.gap.toFixed(1)} points short
                 </div>
               ))}
             </div>

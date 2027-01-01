@@ -52,13 +52,13 @@ export function CapabilityLauncher({
     <div className="space-y-4 rounded-[1.5rem] border border-[color:var(--border-soft)] bg-[var(--surface-soft)] p-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <div className="eyebrow">AI analysis</div>
+          <div className="eyebrow">Ask AI about the readings</div>
           <div className="mt-2 text-base font-semibold text-[var(--foreground)]">
-            Run the scientific interpretations GeoSight can support right now
+            Get one part explained
           </div>
           <p className="mt-1 text-sm leading-6 text-[var(--muted-foreground)]">
-            GeoSight scans the loaded data first, then exposes only the analyses
-            that are actually grounded for this place.
+            Only the questions this place has readings for are listed. AI can be wrong, so check
+            anything that matters.
           </p>
         </div>
         {result ? (

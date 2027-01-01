@@ -38,7 +38,7 @@ export function AirQualityCard({ geodata }: AirQualityCardProps) {
 
   const trustSummary = summarizeSourceTrust(
     [geodata.sources.airQuality, geodata.sources.climate],
-    "Air-quality screening",
+    "Air quality",
   );
 
   const readingTime = formatReadingTime(geodata.airQuality?.measuredAt);

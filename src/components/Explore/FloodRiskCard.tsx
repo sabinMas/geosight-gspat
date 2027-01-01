@@ -44,7 +44,7 @@ export function FloodRiskCard({ geodata }: FloodRiskCardProps) {
     );
   }
 
-  const trustSummary = summarizeSourceTrust([geodata.sources.floodZone], "Flood screening");
+  const trustSummary = summarizeSourceTrust([geodata.sources.floodZone], "Flood risk");
   const flood = geodata.floodZone;
   const isGloFAS = flood?.source === "glofas";
   const check = femaFloodCheck(geodata);

@@ -1923,7 +1923,7 @@ export function CesiumGlobe({
     >
       {terrainUnavailable ? (
         <div className="pointer-events-none absolute left-1/2 top-4 z-20 -translate-x-1/2 lg:left-[calc((100%+var(--map-left)-var(--map-right))/2)] lg:top-16 rounded-full border border-[color:var(--warning-border)] bg-[var(--warning-soft)] px-4 py-2 text-xs font-medium text-[var(--warning-foreground)] shadow-[var(--shadow-panel)]">
-          Terrain data unavailable — showing flat globe
+          Hills didn&apos;t load. Showing a flat globe.
         </div>
       ) : null}
 

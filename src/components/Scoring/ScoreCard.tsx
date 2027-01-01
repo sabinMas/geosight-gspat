@@ -138,17 +138,17 @@ export function ScoreCard({ score, title = "Site score", profile, onOpenDetails 
         <div className="flex flex-wrap gap-2">
           {evidenceCounts.direct_live ? (
             <span className={`rounded-full border px-3 py-1 text-xs ${EVIDENCE_TONE.direct_live}`}>
-              {evidenceCounts.direct_live} direct live
+              {evidenceCounts.direct_live} from live data
             </span>
           ) : null}
           {evidenceCounts.derived_live ? (
             <span className={`rounded-full border px-3 py-1 text-xs ${EVIDENCE_TONE.derived_live}`}>
-              {evidenceCounts.derived_live} derived live
+              {evidenceCounts.derived_live} worked out
             </span>
           ) : null}
           {evidenceCounts.proxy ? (
             <span className={`rounded-full border px-3 py-1 text-xs ${EVIDENCE_TONE.proxy}`}>
-              {evidenceCounts.proxy} proxy heuristics
+              {evidenceCounts.proxy} estimated
             </span>
           ) : null}
         </div>

@@ -966,7 +966,14 @@ function getComplexity(cardId: WorkspaceCardId): CardComplexity {
 
 function getExplorerLabel(cardId: WorkspaceCardId): string | undefined {
   const labels: Partial<Record<WorkspaceCardId, string>> = {
-    "active-location": "You're here",
+    "active-location": "This spot",
+    "factor-breakdown": "Why this score",
+    "source-awareness": "Where this comes from",
+    "disaster-alerts": "Disaster alerts",
+    "wildfire-risk": "Wildfire risk",
+    "drought-risk": "How dry is it?",
+    "solar-resource": "Sun and solar",
+    "route-planner": "Plan a route",
     chat: "Ask anything",
     results: "Nearby places",
     compare: "Compare spots",
@@ -986,13 +993,20 @@ function getExplorerLabel(cardId: WorkspaceCardId): string | undefined {
 
 function getExplorerSummary(cardId: WorkspaceCardId): string | undefined {
   const summaries: Partial<Record<WorkspaceCardId, string>> = {
-    "active-location": "See where you are and what's around you.",
+    "active-location": "The place you picked and what's around it.",
+    "factor-breakdown": "What raised the score here and what lowered it.",
+    "source-awareness": "Who the readings come from, how fresh they are and what is missing.",
+    "disaster-alerts": "Big disasters worldwide right now, and how far off they are.",
+    "wildfire-risk": "An estimate of fire risk from fires nearby, dryness and plants.",
+    "drought-risk": "Recent rain and dryness next to the longer record.",
+    "solar-resource": "How much sun this place gets.",
+    "route-planner": "Walk or drive between points you pick.",
     chat: "Ask a plain-English question about this place.",
     results: "See what's nearby and what stands out.",
     compare: "Compare a few spots side by side.",
     "terrain-viewer": "See the lay of the land.",
     "elevation-profile": "See how steep the terrain is across this area.",
-    "hazard-context": "Quick look at nearby risks — quakes, fires, weather.",
+    "hazard-context": "A quick look at quakes, fires and weather nearby.",
     "climate-history": "Ten years of weather trends for this spot.",
     "flood-risk": "Is this area in a flood zone?",
     "air-quality": "How clean is the air here?",
@@ -1194,13 +1208,22 @@ export const WORKSPACE_CARD_REGISTRY: WorkspaceCardDefinition[] = [
 ];
 
 export const WORKSPACE_CARD_GROUPS = [
-  { key: "context", label: "Core context" },
+  { key: "context", label: "The basics" },
   { key: "analysis", label: "Analysis" },
   { key: "planning", label: "Planning" },
   { key: "terrain", label: "Terrain tools" },
   { key: "media", label: "Imagery tools" },
   { key: "comparison", label: "Comparison" },
 ] as const;
+
+/** The plain name and line to show for a card; the title is the older, technical one. */
+export function cardLabel(card: WorkspaceCardDefinition): string {
+  return card.explorerLabel ?? card.title;
+}
+
+export function cardSummary(card: WorkspaceCardDefinition): string {
+  return card.explorerSummary ?? card.summary;
+}
 
 export const WORKSPACE_CARD_MAP = Object.fromEntries(
   WORKSPACE_CARD_REGISTRY.map((card) => [card.id, card]),

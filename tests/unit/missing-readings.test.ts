@@ -6,7 +6,7 @@ describe("missing readings say so plainly", () => {
       "No mapped water found in the OpenStreetMap search area.",
     );
     expect(describeNearestFeature({ name: "Road network", distanceKm: null }, "road")).toMatch(/No mapped roads/);
-    expect(describeNearestFeature({ name: "Snow Lake", distanceKm: 1.2 }, "water")).toMatch(/^Snow Lake at /);
+    expect(describeNearestFeature({ name: "Snow Lake", distanceKm: 1.2 }, "water")).toMatch(/^Snow Lake, /);
   });
 
   it("lists only the weather readings that came back", () => {
@@ -22,7 +22,7 @@ describe("missing readings say so plainly", () => {
       weatherRiskSummary: null,
     };
     expect(describeClimateReading(empty)).toBe("Weather not available for this spot right now.");
-    expect(describeClimateReading({ ...empty, averageTempC: 2.5 })).toBe("Today: average 2.5 C.");
-    expect(describeClimateReading({ ...empty, averageTempC: 2.5, precipitationMm: 0 })).toBe("Today: average 2.5 C, 0 mm of rain or snow.");
+    expect(describeClimateReading({ ...empty, averageTempC: 2.5 })).toBe("Today: average 3°C.");
+    expect(describeClimateReading({ ...empty, averageTempC: 2.5, precipitationMm: 0 })).toBe("Today: average 3°C, 0 mm of rain or snow.");
   });
 });

@@ -9,7 +9,7 @@ export interface WorkspaceCommandItem {
   id: string;
   label: string;
   description: string;
-  section: "Actions" | "Quick regions" | "Panels" | "Lenses";
+  section: "Actions" | "Quick regions" | "Cards" | "Lenses";
   Icon: LucideIcon;
   keywords?: string;
 }
@@ -24,7 +24,7 @@ interface WorkspaceCommandPaletteProps {
 const SECTION_ORDER: WorkspaceCommandItem["section"][] = [
   "Actions",
   "Quick regions",
-  "Panels",
+  "Cards",
   "Lenses",
 ];
 
@@ -153,7 +153,7 @@ export function WorkspaceCommandPalette({
                   handleSelect(item);
                 }
               }}
-              placeholder="Search actions, tools, quick regions, and panels"
+              placeholder="Search actions, places and cards"
               className="h-auto border-0 bg-transparent px-0 py-0 shadow-none focus:bg-transparent"
             />
           </div>

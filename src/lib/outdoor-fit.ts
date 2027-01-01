@@ -1,5 +1,6 @@
 import type { GeodataResult } from "@/types";
 import { ACTIVE_FIRE_RADIUS_KM, describeHeatSpots } from "@/lib/fire-detections";
+import { formatDistance, formatHeight, unitsFor } from "@/lib/units";
 import {
   ALERTS_OUTSIDE,
   ALERTS_UNCHECKED,
@@ -28,6 +29,7 @@ const HIGH_ALTITUDE_M = 2400;
 export function buildOutdoorFit(geodata: GeodataResult, now: Date = new Date()): OutdoorFit {
   const signals: FitSignal[] = [];
   const unchecked: string[] = [];
+  const units = unitsFor(geodata.coordinates);
   const { elevationMeters, climate, hazards, amenities, nearestWaterBody, floodZone } = geodata;
 
   // Weather alerts come first, and decide the verdict.
@@ -97,13 +99,13 @@ export function buildOutdoorFit(geodata: GeodataResult, now: Date = new Date()):
   if (elevationMeters === null) {
     unchecked.push("elevation");
   } else {
-    const meters = Math.round(elevationMeters).toLocaleString();
+    const height = formatHeight(elevationMeters, units);
     const high = elevationMeters >= HIGH_ALTITUDE_M;
     signals.push({
       label: "Elevation",
-      verdict: high ? "High elevation, plan accordingly" : `${meters} m`,
+      verdict: high ? "High elevation, plan accordingly" : height,
       detail: high
-        ? `${meters} m. Altitude can affect exertion and weather.`
+        ? `${height}. Altitude can affect exertion and weather.`
         : "Low enough that altitude itself shouldn't bother most people.",
       tone: high ? "watch" : "neutral",
     });
@@ -118,10 +120,10 @@ export function buildOutdoorFit(geodata: GeodataResult, now: Date = new Date()):
       verdict: dist < 1 ? "Water very close" : dist < 5 ? "Water within reach" : "Water is distant",
       detail:
         dist < 1
-          ? `${nearestWaterBody.name} is less than 1 km away. Useful for camping or scouting.`
+          ? `${nearestWaterBody.name} is ${formatDistance(dist, units)} away. Useful for camping or scouting.`
           : dist < 5
-            ? `${nearestWaterBody.name} is about ${dist.toFixed(1)} km away.`
-            : `Nearest water (${nearestWaterBody.name}) is ${dist.toFixed(1)} km away, so carry enough.`,
+            ? `${nearestWaterBody.name} is about ${formatDistance(dist, units)} away.`
+            : `Nearest water (${nearestWaterBody.name}) is ${formatDistance(dist, units)} away, so carry enough.`,
       tone: dist < 5 ? "positive" : "neutral",
     });
   }
@@ -146,13 +148,13 @@ export function buildOutdoorFit(geodata: GeodataResult, now: Date = new Date()):
     });
   }
 
-  const heatSpots = describeHeatSpots(hazards, "km");
+  const heatSpots = describeHeatSpots(hazards, units === "us" ? "mi" : "km");
   if (heatSpots === null) {
     unchecked.push("fires nearby");
   } else if (heatSpots.count > 0) {
     signals.push({
       label: "Fires nearby",
-      verdict: `${heatSpots.value} satellite heat spot${heatSpots.value === "1" ? "" : "s"} within ${ACTIVE_FIRE_RADIUS_KM} km`,
+      verdict: `${heatSpots.value} satellite heat spot${heatSpots.value === "1" ? "" : "s"} within ${units === "us" ? "about 30 mi" : `${ACTIVE_FIRE_RADIUS_KM} km`}`,
       detail: `${heatSpots.sentence} Check local fire maps before heading out.`,
       tone: "watch",
     });

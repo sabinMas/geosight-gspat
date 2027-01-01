@@ -17,11 +17,11 @@ export default function ExploreError({
   return (
     <main className="flex min-h-screen items-center justify-center bg-[var(--background)] px-6 py-16 text-[var(--foreground)]">
       <div className="w-full max-w-xl rounded-[2rem] border border-[color:var(--border-soft)] bg-[var(--surface-raised)] p-8 shadow-[0_24px_80px_rgba(0,0,0,0.28)]">
-        <div className="eyebrow">Workspace recovery</div>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight">GeoSight hit a runtime issue.</h1>
+        <div className="eyebrow">Something went wrong</div>
+        <h1 className="mt-3 text-3xl font-semibold tracking-tight">The map didn&apos;t load.</h1>
         <p className="mt-4 text-sm leading-7 text-[var(--muted-foreground)]">
-          Live data can occasionally arrive in an unexpected shape. The workspace did not load
-          cleanly, but you can retry without losing the rest of the application.
+          Something broke while opening this place. Try again. If it keeps happening, go home and
+          pick the place again.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <button
@@ -29,7 +29,7 @@ export default function ExploreError({
             onClick={() => reset()}
             className="inline-flex items-center justify-center rounded-full bg-[var(--accent)] px-5 py-2.5 text-sm font-medium text-[var(--accent-foreground)] transition-opacity hover:opacity-90"
           >
-            Reload workspace
+            Try again
           </button>
           <Link
             href="/"

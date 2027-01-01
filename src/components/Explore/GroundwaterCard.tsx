@@ -42,7 +42,7 @@ export function GroundwaterCard({ geodata }: GroundwaterCardProps) {
   const nearestWell = geodata.groundwater.nearestWell;
   const trustSummary = summarizeSourceTrust(
     [geodata.sources.groundwater],
-    "Groundwater screening",
+    "Groundwater",
   );
 
   return (

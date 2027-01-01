@@ -65,7 +65,7 @@ function AgentPanelDrawer() {
                   Ask about the active place
                 </h2>
                 <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-                  Run analysis, ask follow-up questions, or generate a grounded report from the current location context.
+                  Ask about the spot, or have a report written from its readings.
                 </p>
               </div>
 

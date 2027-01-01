@@ -9,6 +9,7 @@ import { formatResolution } from "@/lib/lidar-terrain";
 import { describeHeatSpots } from "@/lib/fire-detections";
 import { cn } from "@/lib/utils";
 import { BRIEF_TABS, type BriefTab } from "@/lib/brief-tabs";
+import { formatDistance, formatHeight, formatTemp, formatWind } from "@/lib/units";
 import { describeLandStatus, type LandCheck, type LandUse } from "@/lib/land-status";
 import { describeDaylight } from "@/lib/daylight";
 import { useSaddles, type SaddleCheck } from "@/hooks/useSaddles";
@@ -37,11 +38,11 @@ interface FieldBriefProps {
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 
 function fahrenheit(celsius: number | null | undefined): string | null {
-  return typeof celsius === "number" ? `${Math.round((celsius * 9) / 5 + 32)}°F` : null;
+  return typeof celsius === "number" ? formatTemp(celsius, "us") : null;
 }
 
 function feet(meters: number | null | undefined): string {
-  return typeof meters === "number" ? `${Math.round(meters * 3.28084).toLocaleString()} ft` : "";
+  return typeof meters === "number" ? formatHeight(meters, "us") : "";
 }
 
 function feetOrNull(meters: number | null | undefined): string | null {
@@ -49,7 +50,7 @@ function feetOrNull(meters: number | null | undefined): string | null {
 }
 
 function mph(kph: number | null | undefined): string | null {
-  return typeof kph === "number" ? `${Math.round(kph * 0.621371)} mph` : null;
+  return typeof kph === "number" ? formatWind(kph, "us") : null;
 }
 
 /** Why a reading is missing, in plain words, from the brief's own source notes. */
@@ -103,9 +104,7 @@ const KIND_LABELS: Record<string, string> = {
 };
 
 function miles(km: number): string {
-  const mi = km * 0.621371;
-  if (mi < 0.1) return `${Math.round(km * 3280.84 / 10) * 10} ft`;
-  return `${mi < 10 ? mi.toFixed(1) : Math.round(mi)} mi`;
+  return formatDistance(km, "us");
 }
 
 function accessLine(

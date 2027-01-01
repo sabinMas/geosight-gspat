@@ -127,13 +127,13 @@ export function CompareTable({
         {factorColumns.length ? (
           <div className="flex flex-wrap gap-2">
             <span className={`rounded-full border px-3 py-1 text-xs ${evidenceTone.direct_live}`}>
-              Direct live
+              From live data
             </span>
             <span className={`rounded-full border px-3 py-1 text-xs ${evidenceTone.derived_live}`}>
-              Derived live
+              Worked out
             </span>
             <span className={`rounded-full border px-3 py-1 text-xs ${evidenceTone.proxy}`}>
-              Proxy heuristic
+              Estimated
             </span>
           </div>
         ) : null}
