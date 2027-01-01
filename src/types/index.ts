@@ -588,6 +588,8 @@ export interface AirQualityResult {
     | "Very Unhealthy"
     | "Hazardous";
   distanceKm: number;
+  /** When the station took the reading. Missing on older saved briefs. */
+  measuredAt?: string;
 }
 
 export interface EPAHazardResult {
