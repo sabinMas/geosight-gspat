@@ -5,7 +5,7 @@ import type { UserFix } from "@/lib/way-back";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toPng } from "html-to-image";
 import {
   Bookmark,
@@ -109,6 +109,7 @@ import {
   serializeProject,
   type GeoSightProject,
 } from "@/lib/project";
+import { DISCOVERY_PARAM, discoveryById } from "@/lib/lidar-discoveries";
 import { getProfileById } from "@/lib/profiles";
 import { shortPlaceName } from "@/lib/saved-places";
 import { formatHeight, unitsFor } from "@/lib/units";
@@ -279,7 +280,11 @@ export function ExploreWorkspace() {
   );
   /** Set by a demo step; undefined leaves the map's own switch alone. */
   const [demoForestSwipe, setDemoForestSwipe] = useState<boolean | undefined>(undefined);
-  const [discoveryShown, setDiscoveryShown] = useState(false);
+  const searchParams = useSearchParams();
+  // Known from the first render, so a fast brief can't open the phone's sheet over the tour.
+  const [discoveryShown, setDiscoveryShown] = useState(
+    () => discoveryById(searchParams.get(DISCOVERY_PARAM)) !== null,
+  );
   const [captureOverlayArmed, setCaptureOverlayArmed] = useState(false);
   const [captureViewSnapshot, setCaptureViewSnapshot] = useState<GlobeViewSnapshot | null>(null);
   /** Live GPS fix while the phone's locate button is following the user. */

@@ -38,16 +38,15 @@ function setDiscoveryParam(id: string | null) {
  */
 export function DiscoveryTourCard({ onGo, onShownChange }: DiscoveryTourCardProps) {
   const searchParams = useSearchParams();
-  const [current, setCurrent] = useState<LidarDiscovery | null>(null);
+  // Read the starting place once, on the first render, so the phone's sheet knows
+  // to stay down before a fast brief can open it. After that the card owns which
+  // place is shown.
+  const [current, setCurrent] = useState<LidarDiscovery | null>(() =>
+    discoveryById(searchParams.get(DISCOVERY_PARAM)),
+  );
   /** On a phone, "Look for" waits behind a tap so the card stays small. */
   const [lookForOpen, setLookForOpen] = useState(false);
   const cardRef = useRef<HTMLDivElement | null>(null);
-
-  // Read the starting place once; after that the card owns which place is shown.
-  useEffect(() => {
-    setCurrent(discoveryById(searchParams.get(DISCOVERY_PARAM)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const shown = current !== null;
   useEffect(() => {
