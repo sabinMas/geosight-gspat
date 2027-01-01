@@ -107,6 +107,7 @@ import {
   type GeoSightProject,
 } from "@/lib/project";
 import { getProfileById, PROFILES } from "@/lib/profiles";
+import { shortPlaceName } from "@/lib/saved-places";
 import { cn } from "@/lib/utils";
 import {
   CaptureFigureOptions,
@@ -346,7 +347,7 @@ export function ExploreWorkspace() {
 
     addSite({
       id: crypto.randomUUID(),
-      name: `${activeProfile.name} Site ${sites.length + 1}`,
+      name: shortPlaceName(selectedLocationName),
       regionName: selectedLocationName,
       profileId: activeProfile.id,
       coordinates: selectedPoint,
@@ -360,13 +361,11 @@ export function ExploreWorkspace() {
     });
   }, [
     activeProfile.id,
-    activeProfile.name,
     addSite,
     geodata,
     selectedLocationName,
     selectedPoint,
     siteScore,
-    sites.length,
   ]);
 
   const handleOpenGuidedMode = useCallback(() => {
@@ -1290,7 +1289,7 @@ export function ExploreWorkspace() {
       },
       {
         id: "action-view-saved",
-        label: `View saved sites${data.sites.length > 0 ? ` (${data.sites.length})` : ""}`,
+        label: `View saved places${data.sites.length > 0 ? ` (${data.sites.length})` : ""}`,
         description: "Browse and manage all locations you have saved.",
         section: "Actions",
         Icon: Bookmark,
